@@ -6,7 +6,11 @@ enum WindowCommand: Equatable {
     case resize(WindowResize)
 
     init?(arguments: [String]) {
-        if arguments.count == 1, let direction = Direction(rawValue: arguments[0]) {
+        if arguments.first == "focus" {
+            guard arguments.count == 2, let direction = Direction(rawValue: arguments[1]) else {
+                return nil
+            }
+
             self = .focus(direction)
             return
         }

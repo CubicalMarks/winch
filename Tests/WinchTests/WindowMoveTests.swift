@@ -14,7 +14,6 @@ import Testing
         == .move(WindowMove(direction: .up, step: 10, force: true)))
     #expect(WindowCommand(arguments: ["move", "up", "--force", "--step", "20"])
         == .move(WindowMove(direction: .up, step: 20, force: true)))
-    #expect(WindowCommand(arguments: ["left"]) == .focus(.left))
 }
 
 @Test(arguments: [
