@@ -3,11 +3,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "window-focus",
+    name: "winch",
     platforms: [.macOS(.v26)],
-    products: [.executable(name: "window-focus", targets: ["WindowFocus"])],
+    products: [.executable(name: "winch", targets: ["Winch"])],
     targets: [
-        .executableTarget(name: "WindowFocus"),
-        .testTarget(name: "WindowFocusTests", dependencies: ["WindowFocus"]),
+        .executableTarget(name: "Winch"),
+        .testTarget(name: "WinchTests", dependencies: ["Winch"]),
     ]
 )

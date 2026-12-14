@@ -118,6 +118,7 @@ private func withoutEnhancedUI(in app: AXUIElement, _ update: (Bool) -> Bool) ->
 
 func withWindowGeometryLock(_ update: () -> Void) {
     // Prevent interleaved size and position writes without queuing key repeats.
+    // Share the lock with older builds during the command rename.
     let lockPath = (NSTemporaryDirectory() as NSString).appendingPathComponent("window-focus-resize.lock")
     let lock = open(lockPath, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
     guard lock >= 0 else { fail("Could not open the window geometry lock.") }

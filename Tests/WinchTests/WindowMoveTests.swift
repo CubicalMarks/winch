@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import WindowFocus
+@testable import Winch
 
 @Test func parsesMoveWithDefaultAndExplicitSteps() {
     #expect(WindowCommand(arguments: ["move", "left"]) == .move(WindowMove(direction: .left, step: 10)))

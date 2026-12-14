@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import WindowFocus
+@testable import Winch
 
 @Test func parsesFocusAndResizeCommands() throws {
     #expect(WindowCommand(arguments: ["right"]) == .focus(.right))

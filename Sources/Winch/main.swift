@@ -96,9 +96,9 @@ func fail(_ message: String) -> Never {
 // MARK: - Main
 guard let command = WindowCommand(arguments: Array(CommandLine.arguments.dropFirst())) else {
     fail("""
-    Usage: window-focus left|right|up|down
-           window-focus move left|right|up|down [-step POINTS] [-force]
-           window-focus increase|decrease horizontal|vertical [-step POINTS]
+    Usage: winch left|right|up|down
+           winch move left|right|up|down [-step POINTS] [-force]
+           winch increase|decrease horizontal|vertical [-step POINTS]
     """)
 }
 
