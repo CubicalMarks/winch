@@ -45,7 +45,7 @@ private func sameGeometry(_ a: CGRect, _ b: CGRect) -> Bool {
     return overlap / largerArea >= 0.90
 }
 
-private func displayIndex(for frame: CGRect, in displays: [CGRect]) -> Int? {
+func displayIndex(for frame: CGRect, in displays: [CGRect]) -> Int? {
     if frame.isEmpty {
         return displays.firstIndex { $0.contains(frame.origin) }
     }
