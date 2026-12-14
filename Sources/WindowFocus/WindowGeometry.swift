@@ -45,11 +45,54 @@ private func sameGeometry(_ a: CGRect, _ b: CGRect) -> Bool {
     return overlap / largerArea >= 0.90
 }
 
+private func displayIndex(for frame: CGRect, in displays: [CGRect]) -> Int? {
+    if frame.isEmpty {
+        return displays.firstIndex { $0.contains(frame.origin) }
+    }
+
+    var largestArea: CGFloat = 0
+    var bestIndex: Int?
+    for (index, display) in displays.enumerated() {
+        let overlap = display.intersection(frame)
+        let area = overlap.width * overlap.height
+        if area > largestArea {
+            largestArea = area
+            bestIndex = index
+        }
+    }
+    return bestIndex
+}
+
+private func windowsByDisplay(
+    _ windows: [Window],
+    from frame: CGRect,
+    toward direction: Direction,
+    displays: [CGRect]
+) -> (local: [Window], across: [Window]) {
+    guard displays.count > 1, let current = displayIndex(for: frame, in: displays) else {
+        return (windows, [])
+    }
+
+    let currentEdge = direction.farEdgePosition(of: displays[current])
+    var local: [Window] = []
+    var across: [Window] = []
+    for window in windows {
+        guard let display = displayIndex(for: window.frame, in: displays) else { continue }
+        if display == current {
+            local.append(window)
+        } else if direction.edgePosition(of: displays[display]) >= currentEdge {
+            across.append(window)
+        }
+    }
+    return (local, across)
+}
+
 func rankedCandidates(
     in windows: [Window],
     from sourceFrame: CGRect,
     toward direction: Direction,
-    focusedWindowID: CGWindowID?
+    focusedWindowID: CGWindowID?,
+    displays: [CGRect] = []
 ) -> [Window] {
     let ordered = windows.sorted { first, second in
         let firstEdge = direction.edgePosition(of: first.frame)
@@ -60,11 +103,13 @@ func rankedCandidates(
         return firstEdge < secondEdge
     }
 
+    let focusedFrame = ordered.first { $0.id == focusedWindowID }?.frame ?? sourceFrame
+    let (local, across) = windowsByDisplay(ordered, from: focusedFrame, toward: direction, displays: displays)
+
     if let focusedWindowID,
-       let index = ordered.firstIndex(where: { $0.id == focusedWindowID }) {
-        let focusedFrame = ordered[index].frame
-        let ahead = ordered[(index + 1)...]
-        let behind = ordered[..<index]
+       let index = local.firstIndex(where: { $0.id == focusedWindowID }) {
+        let ahead = local[(index + 1)...]
+        let behind = local[..<index]
         let isStacked = { (window: Window) in sameGeometry(focusedFrame, window.frame) }
 
         let focusedFarEdge = direction.farEdgePosition(of: focusedFrame)
@@ -83,19 +128,28 @@ func rankedCandidates(
                 + enclosingByDistance.filter { !isInNearestStack($0) }
         }
 
-        let directional = ahead.filter { !isStacked($0) }
+        var directional = ahead.filter { !isStacked($0) }
+        if direction == .left || direction == .right {
+            let bySharedRow = Dictionary(grouping: directional) { window in
+                let frame = window.frame
+                let overlap = min(focusedFrame.maxY, frame.maxY) - max(focusedFrame.minY, frame.minY)
+                return overlap >= min(focusedFrame.height, frame.height) / 2
+            }
+            directional = (bySharedRow[true] ?? []) + (bySharedRow[false] ?? [])
+        }
         let stackInsertion = directional.firstIndex { focusedFrame.contains($0.frame) }
             ?? directional.endIndex
 
         return Array(directional[..<stackInsertion])
             + ahead.filter(isStacked)
             + directional[stackInsertion...]
+            + across
             + enclosingByDistance
             + behind.filter(isStacked)
     }
 
     let sourceEdge = direction.edgePosition(of: sourceFrame)
-    let start = ordered.firstIndex { direction.edgePosition(of: $0.frame) >= sourceEdge }
-        ?? ordered.endIndex
-    return Array(ordered[start...])
+    let start = local.firstIndex { direction.edgePosition(of: $0.frame) >= sourceEdge }
+        ?? local.endIndex
+    return Array(local[start...]) + across
 }

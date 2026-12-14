@@ -29,6 +29,20 @@ func frame(_ window: AXUIElement) -> CGRect? {
     return CGRect(origin: p, size: s)
 }
 
+func activeDisplayBounds() -> [CGRect] {
+    var count: UInt32 = 0
+    guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
+        return []
+    }
+
+    var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    guard CGGetActiveDisplayList(UInt32(displays.count), &displays, &count) == .success else {
+        return []
+    }
+
+    return displays.prefix(Int(count)).map(CGDisplayBounds)
+}
+
 func visibleWindows() -> [Window] {
     guard let list = CGWindowListCopyWindowInfo(
         [.optionOnScreenOnly, .excludeDesktopElements],
@@ -114,7 +128,8 @@ let candidates = rankedCandidates(
     in: visibleWindows(),
     from: sourceFrame,
     toward: direction,
-    focusedWindowID: focusedWindow.flatMap(windowID)
+    focusedWindowID: focusedWindow.flatMap(windowID),
+    displays: activeDisplayBounds()
 )
 
 for candidate in candidates {
