@@ -24,7 +24,13 @@ Run `make install` again after updating the source.
 
 ## Use
 
+Winch needs Accessibility access. If you see `Accessibility permission required.`, open **System Settings → Privacy & Security → Accessibility** and enable access for the app launching Winch, such as your terminal or hotkey runner. [Apple's Accessibility settings guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
+
+For keyboard shortcuts, use `~/.local/bin/winch` with the arguments shown below. Move and resize accept `-step` in whole screen points and default to 10. A window that spans displays belongs to the one containing most of its area.
+
 ### Focus a window
+
+Switch focus to a window in the requested direction.
 
 ```sh
 winch focus left
@@ -33,26 +39,15 @@ winch focus up
 winch focus down
 ```
 
-Each command moves focus in order of a specific window edge. It tries forward windows on the current display first. At the end, it can cross to a display in the requested direction before trying enclosing windows or cycling back through the current stack. A window spanning displays belongs to the one containing the largest part of it. With no focused window, the pointer determines the starting display.
-
-| Command | Edge | Order |
-| --- | --- | --- |
-| `winch focus right` | Left | Left to right |
-| `winch focus left` | Right | Right to left |
-| `winch focus down` | Top | Top to bottom |
-| `winch focus up` | Bottom | Bottom to top |
-
-Left and Right prefer windows beside the focused one. A window counts as beside it when they overlap vertically by at least half the shorter window's height. Edge order applies within the aligned and offset candidates.
-
-Windows that share an edge keep a consistent order as focus changes. At the end of the edge order, focus can move to a window that encloses the current one and extends farther in the requested direction.
-
-Windows are in the same stack when they overlap by at least 90% of the larger window's area. Focus advances through the remaining windows in a stack before entering a smaller window inside it. When returning from that smaller window, focus enters the enclosing stack in edge order. With no directional or enclosing candidate, focus can cycle within the current stack.
-
-The command needs Accessibility access to focus, move, or resize windows. If it prints `Accessibility permission required.`, go to **System Settings → Privacy & Security → Accessibility** and enable access for the app launching it, such as your terminal or hotkey runner. [Apple's Accessibility settings guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
-
-For keyboard shortcuts, use `~/.local/bin/winch` and pass the arguments for the command you want to run.
+- Winch starts from the focused window or uses the pointer when no focused window is available.
+- Right orders windows by their left edge, left by their right edge, down by their top edge, and up by their bottom edge. Windows that share an edge keep a consistent order as focus changes.
+- Left and right prefer windows that overlap vertically by at least half the shorter window's height. Edge order applies within each group.
+- Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.
+- Windows that overlap by at least 90% of the larger window's area form a stack. Focus advances through the remaining windows in a stack before entering a smaller window inside it. When returning from that smaller window, focus enters the enclosing stack in edge order.
 
 ### Move the focused window
+
+Shift the focused window left, right, up, or down.
 
 ```sh
 winch move left -step 10
@@ -61,9 +56,12 @@ winch move right
 winch move right -step 40 -force
 ```
 
-Use `left`, `right`, `up`, or `down`. The step defaults to 10 screen points. Movement stops at the usable edge of the display containing most of the window. Use `-force` to allow the window to move past it, subject to macOS and app restrictions.
+- `-step` sets how far the window moves.
+- Movement stops at the current display's usable edge. Use `-force` to move past it where macOS and the app allow.
 
 ### Resize the focused window
+
+Increase or decrease the width or height of the focused window.
 
 ```sh
 winch increase horizontal -step 10
@@ -71,9 +69,9 @@ winch decrease vertical -step 20
 winch increase vertical
 ```
 
-The step is the total size change in screen points, split equally between the two edges along the chosen axis. For example, decreasing vertically by 20 points moves the top and bottom edges inward by 10 points each. The default is 10 points.
-
-If one edge runs out of space, the remaining growth goes to the opposite edge, up to the usable bounds of the display containing most of the window. An app may round the change to its supported sizes.
+- `-step` sets the total size change along the chosen axis. For example, decreasing vertically by 20 points moves the top and bottom edges inward by 10 points each.
+- Growth goes to both edges equally while there is room. Once one edge reaches the usable display boundary, the opposite edge takes the remaining growth.
+- An app may round the change to its supported sizes.
 
 ## Test
 
