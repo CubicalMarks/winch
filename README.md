@@ -1,4 +1,4 @@
-# window-focus
+# winch
 
 A small macOS command-line tool for switching focus between visible windows and moving or resizing the focused window.
 
@@ -6,7 +6,7 @@ A small macOS command-line tool for switching focus between visible windows and 
 
 The executable requires macOS 26 or later. To build it, use Swift 6.2 or later and the macOS 26 SDK, available with Xcode 26 or its Command Line Tools.
 
-Run `make install` from the project directory to build the release executable and install it at `~/.local/bin/window-focus`.
+Run `make install` from the project directory to build the release executable and install it at `~/.local/bin/winch`.
 
 ```sh
 make install
@@ -25,20 +25,20 @@ Run `make install` again after updating the source.
 ## Use
 
 ```sh
-window-focus left
-window-focus right
-window-focus up
-window-focus down
+winch left
+winch right
+winch up
+winch down
 ```
 
 Each command moves focus in order of a specific window edge. It tries forward windows on the current display first. At the end, it can cross to a display in the requested direction before trying enclosing windows or cycling back through the current stack. A window spanning displays belongs to the one containing the largest part of it. With no focused window, the pointer determines the starting display.
 
 | Command | Edge | Order |
 | --- | --- | --- |
-| `window-focus right` | Left | Left to right |
-| `window-focus left` | Right | Right to left |
-| `window-focus down` | Top | Top to bottom |
-| `window-focus up` | Bottom | Bottom to top |
+| `winch right` | Left | Left to right |
+| `winch left` | Right | Right to left |
+| `winch down` | Top | Top to bottom |
+| `winch up` | Bottom | Bottom to top |
 
 Left and Right prefer windows beside the focused one. A window counts as beside it when they overlap vertically by at least half the shorter window's height. Edge order applies within the aligned and offset candidates.
 
@@ -48,15 +48,15 @@ Windows are in the same stack when they overlap by at least 90% of the larger wi
 
 The command needs Accessibility access to focus, move, or resize windows. If it prints `Accessibility permission required.`, go to **System Settings → Privacy & Security → Accessibility** and enable access for the app launching it, such as your terminal or hotkey runner. [Apple's Accessibility settings guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
 
-For keyboard shortcuts, use the absolute path to the installed executable under `~/.local/bin` and pass the arguments for the command you want to run.
+For keyboard shortcuts, use `~/.local/bin/winch` and pass the arguments for the command you want to run.
 
 ### Move the focused window
 
 ```sh
-window-focus move left -step 10
-window-focus move down -step 25
-window-focus move right
-window-focus move right -step 40 -force
+winch move left -step 10
+winch move down -step 25
+winch move right
+winch move right -step 40 -force
 ```
 
 Use `left`, `right`, `up`, or `down`. The step defaults to 10 screen points. Movement stops at the usable edge of the display containing most of the window. Use `-force` to allow the window to move past it, subject to macOS and app restrictions.
@@ -64,9 +64,9 @@ Use `left`, `right`, `up`, or `down`. The step defaults to 10 screen points. Mov
 ### Resize the focused window
 
 ```sh
-window-focus increase horizontal -step 10
-window-focus decrease vertical -step 20
-window-focus increase vertical
+winch increase horizontal -step 10
+winch decrease vertical -step 20
+winch increase vertical
 ```
 
 The step is the total size change in screen points, split equally between the two edges along the chosen axis. For example, decreasing vertically by 20 points moves the top and bottom edges inward by 10 points each. The default is 10 points.
