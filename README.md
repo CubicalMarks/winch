@@ -1,6 +1,10 @@
-# winch
+<p align="center">
+  <img src="docs/assets/winch-terminal-hauler.png" width="640" alt="A pixel-art winch hauls a tilted green terminal window into alignment">
+</p>
 
-A small macOS command-line tool for switching focus between visible windows and moving or resizing the focused window.
+<h1 align="center">winch</h1>
+
+<p align="center">A small macOS command-line tool for switching focus between visible windows and moving or resizing the focused window.</p>
 
 ## Build and install
 
