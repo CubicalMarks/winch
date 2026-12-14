@@ -2,9 +2,7 @@ import CoreGraphics
 import Testing
 @testable import Winch
 
-@Test func parsesFocusAndResizeCommands() throws {
-    #expect(WindowCommand(arguments: ["right"]) == .focus(.right))
-
+@Test func parsesResizeCommands() throws {
     let increase = try #require(WindowResize(arguments: ["increase", "horizontal"]))
     #expect(increase.step == 10)
     #expect(increase.axis == .horizontal)

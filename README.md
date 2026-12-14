@@ -24,21 +24,23 @@ Run `make install` again after updating the source.
 
 ## Use
 
+### Focus a window
+
 ```sh
-winch left
-winch right
-winch up
-winch down
+winch focus left
+winch focus right
+winch focus up
+winch focus down
 ```
 
 Each command moves focus in order of a specific window edge. It tries forward windows on the current display first. At the end, it can cross to a display in the requested direction before trying enclosing windows or cycling back through the current stack. A window spanning displays belongs to the one containing the largest part of it. With no focused window, the pointer determines the starting display.
 
 | Command | Edge | Order |
 | --- | --- | --- |
-| `winch right` | Left | Left to right |
-| `winch left` | Right | Right to left |
-| `winch down` | Top | Top to bottom |
-| `winch up` | Bottom | Bottom to top |
+| `winch focus right` | Left | Left to right |
+| `winch focus left` | Right | Right to left |
+| `winch focus down` | Top | Top to bottom |
+| `winch focus up` | Bottom | Bottom to top |
 
 Left and Right prefer windows beside the focused one. A window counts as beside it when they overlap vertically by at least half the shorter window's height. Edge order applies within the aligned and offset candidates.
 
