@@ -34,19 +34,19 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
 @Test func growsHorizontallyAroundTheCenter() throws {
     let resize = try #require(WindowResize(arguments: ["increase", "horizontal", "-step", "10"]))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
-    let size = try #require(resize.targetSize(from: frame.size, backingScale: 1))
+    let size = try #require(resize.targetSize(from: frame.size))
 
     #expect(resize.positionedFrame(from: frame, applying: size)
         == CGRect(x: 95, y: 200, width: 410, height: 300))
 }
 
-@Test func shrinksVerticallyAroundTheCenterAtRetinaScale() throws {
+@Test func shrinksVerticallyAroundTheCenter() throws {
     let resize = try #require(WindowResize(arguments: ["decrease", "vertical", "-step", "20"]))
     let frame = CGRect(x: -200, y: -300, width: 400, height: 300)
-    let size = try #require(resize.targetSize(from: frame.size, backingScale: 2))
+    let size = try #require(resize.targetSize(from: frame.size))
 
     #expect(resize.positionedFrame(from: frame, applying: size)
-        == CGRect(x: -200, y: -295, width: 400, height: 290))
+        == CGRect(x: -200, y: -290, width: 400, height: 280))
 }
 
 @Test func centersTheActualSizeWhenTheAppRoundsIt() throws {
@@ -62,20 +62,20 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
 @Test func rejectsAResizeThatWouldRemoveTheWindowHeight() throws {
     let resize = try #require(WindowResize(arguments: ["decrease", "vertical", "-step", "20"]))
 
-    #expect(resize.targetSize(from: CGSize(width: 400, height: 20), backingScale: 1) == nil)
+    #expect(resize.targetSize(from: CGSize(width: 400, height: 20)) == nil)
 }
 
 @Test(arguments: [
-    (305.0, 300.0), (595.0, 575.0),
+    (305.0, 300.0), (595.0, 550.0),
 ])
 func shiftsVerticalGrowthToTheFreeEdge(_ originalY: CGFloat, _ expectedY: CGFloat) throws {
     let resize = try #require(WindowResize(arguments: ["increase", "vertical", "-step", "50"]))
     let bounds = CGRect(x: 0, y: 300, width: 900, height: 600)
     let frame = CGRect(x: 100, y: originalY, width: 400, height: 300)
-    let size = try #require(resize.targetSize(from: frame.size, backingScale: 2, within: bounds))
+    let size = try #require(resize.targetSize(from: frame.size, within: bounds))
 
     #expect(resize.positionedFrame(from: frame, applying: size, within: bounds)
-        == CGRect(x: 100, y: expectedY, width: 400, height: 325))
+        == CGRect(x: 100, y: expectedY, width: 400, height: 350))
 }
 
 @Test(arguments: [
@@ -85,7 +85,7 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
     let resize = try #require(WindowResize(arguments: ["increase", "horizontal", "-step", "50"]))
     let bounds = CGRect(x: -400, y: 0, width: 1000, height: 700)
     let frame = CGRect(x: originalX, y: 100, width: 400, height: 300)
-    let size = try #require(resize.targetSize(from: frame.size, backingScale: 1, within: bounds))
+    let size = try #require(resize.targetSize(from: frame.size, within: bounds))
 
     #expect(resize.positionedFrame(from: frame, applying: size, within: bounds)
         == CGRect(x: expectedX, y: 100, width: 450, height: 300))
@@ -95,7 +95,7 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
     let resize = try #require(WindowResize(arguments: ["increase", "vertical", "-step", "50"]))
     let bounds = CGRect(x: 0, y: 24, width: 900, height: 620)
     let frame = CGRect(x: 100, y: 28, width: 400, height: 600)
-    let size = try #require(resize.targetSize(from: frame.size, backingScale: 1, within: bounds))
+    let size = try #require(resize.targetSize(from: frame.size, within: bounds))
 
     let grown = try #require(resize.positionedFrame(from: frame, applying: size, within: bounds))
     #expect(grown == CGRect(x: 100, y: 24, width: 400, height: 620))
@@ -105,7 +105,7 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
 @Test func horizontalDecreaseMovesEachEdgeByHalfTheStep() throws {
     let resize = try #require(WindowResize(arguments: ["decrease", "horizontal", "-step", "20"]))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
-    let target = try #require(resize.targetSize(from: frame.size, backingScale: 1))
+    let target = try #require(resize.targetSize(from: frame.size))
     let result = try #require(resize.positionedFrame(from: frame, applying: target))
 
     #expect(result.minX == frame.minX + 10)

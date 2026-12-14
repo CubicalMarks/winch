@@ -56,9 +56,10 @@ For keyboard shortcuts, use the absolute path to the installed executable under 
 window-focus move left -step 10
 window-focus move down -step 25
 window-focus move right
+window-focus move right -step 40 -force
 ```
 
-Use `left`, `right`, `up`, or `down`. The step defaults to 10 backing pixels on the display containing most of the window.
+Use `left`, `right`, `up`, or `down`. The step defaults to 10 screen points. Movement stops at the usable edge of the display containing most of the window. Use `-force` to allow the window to move past it, subject to macOS and app restrictions.
 
 ### Resize the focused window
 
@@ -68,9 +69,9 @@ window-focus decrease vertical -step 20
 window-focus increase vertical
 ```
 
-The step is the total size change, split equally between the two edges along the chosen axis. For example, decreasing vertically by 20 pixels moves the top and bottom edges inward by 10 pixels each. The default is 10 pixels.
+The step is the total size change in screen points, split equally between the two edges along the chosen axis. For example, decreasing vertically by 20 points moves the top and bottom edges inward by 10 points each. The default is 10 points.
 
-The step uses backing pixels on the display containing most of the window. When growing, if one edge runs out of space, the remaining growth goes to the opposite edge. If both edges run out of space, growth stops at the usable display bounds. An app may round the change to its supported sizes.
+If one edge runs out of space, the remaining growth goes to the opposite edge, up to the usable bounds of the display containing most of the window. An app may round the change to its supported sizes.
 
 ## Test
 

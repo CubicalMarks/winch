@@ -3,26 +3,25 @@ import ApplicationServices
 import Darwin
 
 @MainActor
-private func windowDisplay(for frame: CGRect) -> (scale: CGFloat, visibleBounds: CGRect?) {
+private func windowVisibleBounds(for frame: CGRect) -> CGRect? {
     let screens = NSScreen.screens.compactMap { screen -> (bounds: CGRect, screen: NSScreen)? in
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
         return (CGDisplayBounds(number.uint32Value), screen)
     }
     guard let index = displayIndex(for: frame, in: screens.map({ $0.bounds })) else {
-        return (NSScreen.main?.backingScaleFactor ?? 1, nil)
+        return nil
     }
 
     let (bounds, screen) = screens[index]
     let visible = screen.visibleFrame
     // AppKit places the screen origin at the bottom, while Accessibility puts it at the top.
-    let visibleBounds = CGRect(
+    return CGRect(
         x: bounds.minX + (visible.minX - screen.frame.minX),
         y: bounds.minY + (screen.frame.maxY - visible.maxY),
         width: visible.width,
         height: visible.height
     )
-    return (screen.backingScaleFactor, visibleBounds)
 }
 
 private func isSettable(_ name: String, on window: AXUIElement) -> Bool {
@@ -136,10 +135,13 @@ func moveWindow(_ window: AXUIElement, using move: WindowMove, in app: AXUIEleme
     guard let original = frame(window) else {
         fail("Could not read the focused window's bounds.")
     }
+    let bounds = windowVisibleBounds(for: original)
+    let position = move.position(from: original, within: bounds)
+    if position == original.origin { return }
+
     guard isSettable(kAXPositionAttribute, on: window) else {
         fail("The focused window does not support moving.")
     }
-    let position = move.position(from: original.origin, backingScale: windowDisplay(for: original).scale)
     guard withoutEnhancedUI(in: app, { _ in setPosition(position, on: window) }) else {
         fail("The focused window could not be moved as requested.")
     }
@@ -150,8 +152,8 @@ func resizeWindow(_ window: AXUIElement, using resize: WindowResize, in app: AXU
     guard let original = frame(window) else {
         fail("Could not read the focused window's bounds.")
     }
-    let (scale, bounds) = windowDisplay(for: original)
-    guard let target = resize.targetSize(from: original.size, backingScale: scale, within: bounds) else {
+    let bounds = windowVisibleBounds(for: original)
+    guard let target = resize.targetSize(from: original.size, within: bounds) else {
         fail("The requested resize would result in an invalid window size.")
     }
     guard let planned = resize.positionedFrame(from: original, applying: target, within: bounds) else {

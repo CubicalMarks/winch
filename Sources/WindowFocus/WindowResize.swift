@@ -25,8 +25,8 @@ struct WindowResize: Equatable {
         self.step = step
     }
 
-    func targetSize(from size: CGSize, backingScale: CGFloat, within bounds: CGRect? = nil) -> CGSize? {
-        let amount = CGFloat(step) / backingScale
+    func targetSize(from size: CGSize, within bounds: CGRect? = nil) -> CGSize? {
+        let amount = CGFloat(step)
         let change = operation == .increase ? amount : -amount
         var target = size
         switch axis {

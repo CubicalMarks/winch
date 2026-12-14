@@ -12,12 +12,24 @@ enum WindowCommand: Equatable {
         }
 
         if arguments.first == "move" {
-            guard arguments.count >= 2,
-                  let direction = Direction(rawValue: arguments[1]),
-                  let step = parseWindowStep(arguments.dropFirst(2))
-            else { return nil }
+            guard arguments.count >= 2, let direction = Direction(rawValue: arguments[1]) else {
+                return nil
+            }
 
-            self = .move(WindowMove(direction: direction, step: step))
+            var options = arguments.dropFirst(2)
+            let force: Bool
+            switch (options.first, options.last) {
+            case ("-force", _), ("--force", _):
+                options = options.dropFirst()
+                force = true
+            case (_, "-force"), (_, "--force"):
+                options = options.dropLast()
+                force = true
+            default:
+                force = false
+            }
+            guard let step = parseWindowStep(options) else { return nil }
+            self = .move(WindowMove(direction: direction, step: step, force: force))
             return
         }
 
@@ -38,14 +50,33 @@ func parseWindowStep(_ arguments: ArraySlice<String>) -> Int? {
 struct WindowMove: Equatable {
     let direction: Direction
     let step: Int
+    var force = false
 
-    func position(from origin: CGPoint, backingScale: CGFloat) -> CGPoint {
-        let distance = CGFloat(step) / backingScale
-        switch direction {
-        case .left: return CGPoint(x: origin.x - distance, y: origin.y)
-        case .right: return CGPoint(x: origin.x + distance, y: origin.y)
-        case .up: return CGPoint(x: origin.x, y: origin.y - distance)
-        case .down: return CGPoint(x: origin.x, y: origin.y + distance)
+    func position(from frame: CGRect, within bounds: CGRect? = nil) -> CGPoint {
+        let distance = CGFloat(step)
+
+        func advance(_ origin: CGFloat, by offset: CGFloat, limit: CGFloat?) -> CGFloat {
+            let destination = origin + offset
+            guard !force, let limit else { return destination }
+
+            // An overhanging window can move back in, but a limit never reverses the requested move.
+            if offset < 0 {
+                return min(origin, max(destination, limit))
+            }
+            return max(origin, min(destination, limit))
         }
+
+        var position = frame.origin
+        switch direction {
+        case .left:
+            position.x = advance(position.x, by: -distance, limit: bounds?.minX)
+        case .right:
+            position.x = advance(position.x, by: distance, limit: bounds.map { $0.maxX - frame.width })
+        case .up:
+            position.y = advance(position.y, by: -distance, limit: bounds?.minY)
+        case .down:
+            position.y = advance(position.y, by: distance, limit: bounds.map { $0.maxY - frame.height })
+        }
+        return position
     }
 }
