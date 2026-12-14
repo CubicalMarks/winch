@@ -1,6 +1,6 @@
 # window-focus
 
-A small macOS command-line tool for moving focus between visible windows and resizing the focused window.
+A small macOS command-line tool for switching focus between visible windows and moving or resizing the focused window.
 
 ## Build and install
 
@@ -46,9 +46,19 @@ Windows that share an edge keep a consistent order as focus changes. At the end 
 
 Windows are in the same stack when they overlap by at least 90% of the larger window's area. Focus advances through the remaining windows in a stack before entering a smaller window inside it. When returning from that smaller window, focus enters the enclosing stack in edge order. With no directional or enclosing candidate, focus can cycle within the current stack.
 
-The command needs Accessibility access to focus windows. If it prints `Accessibility permission required.`, go to **System Settings → Privacy & Security → Accessibility** and enable access for the app launching it, such as your terminal or hotkey runner. [Apple's Accessibility settings guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
+The command needs Accessibility access to focus, move, or resize windows. If it prints `Accessibility permission required.`, go to **System Settings → Privacy & Security → Accessibility** and enable access for the app launching it, such as your terminal or hotkey runner. [Apple's Accessibility settings guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
 
-For keyboard shortcuts, use the absolute path to the installed executable under `~/.local/bin` and pass the direction as the argument.
+For keyboard shortcuts, use the absolute path to the installed executable under `~/.local/bin` and pass the arguments for the command you want to run.
+
+### Move the focused window
+
+```sh
+window-focus move left -step 10
+window-focus move down -step 25
+window-focus move right
+```
+
+Use `left`, `right`, `up`, or `down`. The step defaults to 10 backing pixels on the display containing most of the window.
 
 ### Resize the focused window
 
@@ -68,7 +78,7 @@ The step uses backing pixels on the display containing most of the window. When 
 make test
 ```
 
-The tests cover directional edge ordering, enclosing windows, stack cycling, and pointer fallback without requiring Accessibility permissions.
+The tests cover directional edge ordering, enclosing windows, stack cycling, pointer fallback, and window movement and resize geometry without requiring Accessibility permissions.
 
 ## License
 

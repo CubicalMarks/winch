@@ -1,20 +1,5 @@
 import CoreGraphics
 
-enum WindowCommand: Equatable {
-    case focus(Direction)
-    case resize(WindowResize)
-
-    init?(arguments: [String]) {
-        if arguments.count == 1, let direction = Direction(rawValue: arguments[0]) {
-            self = .focus(direction)
-            return
-        }
-
-        guard let resize = WindowResize(arguments: arguments) else { return nil }
-        self = .resize(resize)
-    }
-}
-
 struct WindowResize: Equatable {
     enum Operation: String {
         case increase, decrease
@@ -29,20 +14,11 @@ struct WindowResize: Equatable {
     let step: Int
 
     init?(arguments: [String]) {
-        guard arguments.count == 2 || arguments.count == 4,
+        guard arguments.count >= 2,
               let operation = Operation(rawValue: arguments[0]),
-              let axis = Axis(rawValue: arguments[1])
+              let axis = Axis(rawValue: arguments[1]),
+              let step = parseWindowStep(arguments.dropFirst(2))
         else { return nil }
-
-        let step: Int
-        if arguments.count == 4 {
-            guard arguments[2] == "-step" || arguments[2] == "--step",
-                  let requestedStep = Int(arguments[3]), requestedStep > 0
-            else { return nil }
-            step = requestedStep
-        } else {
-            step = 10
-        }
 
         self.operation = operation
         self.axis = axis

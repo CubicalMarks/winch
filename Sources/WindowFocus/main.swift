@@ -97,6 +97,7 @@ func fail(_ message: String) -> Never {
 guard let command = WindowCommand(arguments: Array(CommandLine.arguments.dropFirst())) else {
     fail("""
     Usage: window-focus left|right|up|down
+           window-focus move left|right|up|down [-step PIXELS]
            window-focus increase|decrease horizontal|vertical [-step PIXELS]
     """)
 }
@@ -119,9 +120,16 @@ let focusedWindow: AXUIElement? = attribute(
 )
 
 switch command {
+case .move(let move):
+    guard let focusedWindow else { fail("No focused window to move.") }
+    withWindowGeometryLock {
+        moveWindow(focusedWindow, using: move, in: activeElement)
+    }
 case .resize(let resize):
     guard let focusedWindow else { fail("No focused window to resize.") }
-    resizeWindow(focusedWindow, using: resize, in: activeElement)
+    withWindowGeometryLock {
+        resizeWindow(focusedWindow, using: resize, in: activeElement)
+    }
 case .focus(let direction):
     let sourceFrame: CGRect
 

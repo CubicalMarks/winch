@@ -3,7 +3,7 @@ import ApplicationServices
 import Darwin
 
 @MainActor
-private func resizeDisplay(for frame: CGRect) -> (scale: CGFloat, visibleBounds: CGRect?) {
+private func windowDisplay(for frame: CGRect) -> (scale: CGFloat, visibleBounds: CGRect?) {
     let screens = NSScreen.screens.compactMap { screen -> (bounds: CGRect, screen: NSScreen)? in
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
@@ -72,6 +72,37 @@ private func applyResize(
         return false
     }
 
+    return withoutEnhancedUI(in: app) { suspended in
+        // Make room before growing if the current origin would put the new size off-screen.
+        var origin = original.origin
+        if resize.operation == .increase, let bounds {
+            let overflowsFromOriginal = resize.axis == .horizontal
+                ? original.minX + planned.width > bounds.maxX
+                : original.minY + planned.height > bounds.maxY
+            if overflowsFromOriginal && planned.origin != original.origin {
+                guard setPosition(planned.origin, on: window) else { return false }
+                origin = planned.origin
+            }
+        }
+
+        if setSize(planned.size, on: window) {
+            let applied = windowSize(window) ?? planned.size
+            // An animated app may still report its old size while applying the request.
+            let result = applied == original.size && !suspended ? planned : resize.positionedFrame(
+                from: original, applying: applied, within: bounds
+            )
+            if let result, result.origin == origin || setPosition(result.origin, on: window) {
+                return true
+            }
+        }
+
+        _ = setSize(original.size, on: window)
+        _ = setPosition(original.origin, on: window)
+        return false
+    }
+}
+
+private func withoutEnhancedUI(in app: AXUIElement, _ update: (Bool) -> Bool) -> Bool {
     // Enhanced UI can animate each write and interrupt the previous one.
     let enhancedUI = "AXEnhancedUserInterface"
     let wasEnhanced: Bool = attribute(app, enhancedUI) ?? false
@@ -83,50 +114,43 @@ private func applyResize(
         }
     }
 
-    // Make room before growing if the current origin would put the new size off-screen.
-    var origin = original.origin
-    if resize.operation == .increase, let bounds {
-        let overflowsFromOriginal = resize.axis == .horizontal
-            ? original.minX + planned.width > bounds.maxX
-            : original.minY + planned.height > bounds.maxY
-        if overflowsFromOriginal && planned.origin != original.origin {
-            guard setPosition(planned.origin, on: window) else { return false }
-            origin = planned.origin
-        }
+    return update(suspended)
+}
+
+func withWindowGeometryLock(_ update: () -> Void) {
+    // Prevent interleaved size and position writes without queuing key repeats.
+    let lockPath = (NSTemporaryDirectory() as NSString).appendingPathComponent("window-focus-resize.lock")
+    let lock = open(lockPath, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+    guard lock >= 0 else { fail("Could not open the window geometry lock.") }
+    defer { close(lock) }
+    if flock(lock, LOCK_EX | LOCK_NB) != 0 {
+        if errno == EWOULDBLOCK { return }
+        fail("Could not acquire the window geometry lock.")
     }
 
-    if setSize(planned.size, on: window) {
-        let applied = windowSize(window) ?? planned.size
-        // An animated app may still report its old size while applying the request.
-        let result = applied == original.size && !suspended ? planned : resize.positionedFrame(
-            from: original, applying: applied, within: bounds
-        )
-        if let result, result.origin == origin || setPosition(result.origin, on: window) {
-            return true
-        }
-    }
+    update()
+}
 
-    _ = setSize(original.size, on: window)
-    _ = setPosition(original.origin, on: window)
-    return false
+@MainActor
+func moveWindow(_ window: AXUIElement, using move: WindowMove, in app: AXUIElement) {
+    guard let original = frame(window) else {
+        fail("Could not read the focused window's bounds.")
+    }
+    guard isSettable(kAXPositionAttribute, on: window) else {
+        fail("The focused window does not support moving.")
+    }
+    let position = move.position(from: original.origin, backingScale: windowDisplay(for: original).scale)
+    guard withoutEnhancedUI(in: app, { _ in setPosition(position, on: window) }) else {
+        fail("The focused window could not be moved as requested.")
+    }
 }
 
 @MainActor
 func resizeWindow(_ window: AXUIElement, using resize: WindowResize, in app: AXUIElement) {
-    // Prevent interleaved size and position writes without queuing key repeats.
-    let lockPath = (NSTemporaryDirectory() as NSString).appendingPathComponent("window-focus-resize.lock")
-    let lock = open(lockPath, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
-    guard lock >= 0 else { fail("Could not open the window resize lock.") }
-    defer { close(lock) }
-    if flock(lock, LOCK_EX | LOCK_NB) != 0 {
-        if errno == EWOULDBLOCK { return }
-        fail("Could not acquire the window resize lock.")
-    }
-
     guard let original = frame(window) else {
         fail("Could not read the focused window's bounds.")
     }
-    let (scale, bounds) = resizeDisplay(for: original)
+    let (scale, bounds) = windowDisplay(for: original)
     guard let target = resize.targetSize(from: original.size, backingScale: scale, within: bounds) else {
         fail("The requested resize would result in an invalid window size.")
     }
