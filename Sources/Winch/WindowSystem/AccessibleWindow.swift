@@ -1,0 +1,92 @@
+import ApplicationServices
+import CoreGraphics
+
+func accessibilityAttribute<T>(_ element: AXUIElement, _ name: String) -> T? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(
+        element, name as CFString, &value
+    ) == .success else { return nil }
+
+    return value as? T
+}
+
+@_silgen_name("_AXUIElementGetWindow")
+private func AXUIElementGetWindow(
+    _ element: AXUIElement,
+    _ identifier: UnsafeMutablePointer<CGWindowID>
+) -> AXError
+
+
+struct AccessibleWindow {
+    private let element: AXUIElement
+
+    init(_ element: AXUIElement) {
+        self.element = element
+    }
+
+    var frame: CGRect? {
+        guard let value: AXValue = accessibilityAttribute(element, kAXPositionAttribute),
+              let size
+        else { return nil }
+
+        var position = CGPoint.zero
+        guard AXValueGetValue(value, .cgPoint, &position) else { return nil }
+        return CGRect(origin: position, size: size)
+    }
+
+    var size: CGSize? {
+        guard let value: AXValue = accessibilityAttribute(element, kAXSizeAttribute) else { return nil }
+        var size = CGSize.zero
+        return AXValueGetValue(value, .cgSize, &size) ? size : nil
+    }
+
+    var id: CGWindowID? {
+        var id: CGWindowID = 0
+        return AXUIElementGetWindow(element, &id) == .success ? id : nil
+    }
+
+    var canMove: Bool { isSettable(kAXPositionAttribute) }
+    var canResize: Bool { isSettable(kAXSizeAttribute) }
+
+    func matches(_ other: AccessibleWindow) -> Bool {
+        CFEqual(element, other.element)
+    }
+
+    private func isSettable(_ name: String) -> Bool {
+        var settable = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(element, name as CFString, &settable) == .success
+            && settable.boolValue
+    }
+
+    func setSize(_ size: CGSize) -> Bool {
+        var size = size
+        guard let value = AXValueCreate(.cgSize, &size) else { return false }
+        return AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value) == .success
+    }
+
+    func setPosition(_ origin: CGPoint) -> Bool {
+        var origin = origin
+        guard let value = AXValueCreate(.cgPoint, &origin) else { return false }
+        return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value) == .success
+    }
+
+    func setFrame(_ frame: CGRect, from original: CGRect) -> Bool {
+        let name = "AXFrame"
+        guard isSettable(name), let current: AXValue = accessibilityAttribute(element, name) else {
+            return false
+        }
+
+        var reported = CGRect.zero
+        guard AXValueGetValue(current, .cgRect, &reported), reported == original else { return false }
+
+        var frame = frame
+        guard let value = AXValueCreate(.cgRect, &frame) else { return false }
+        return AXUIElementSetAttributeValue(element, name as CFString, value) == .success
+    }
+
+    func raiseAndFocus() {
+        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    }
+}

@@ -3,17 +3,17 @@ import Testing
 @testable import Winch
 
 @Test func parsesMoveWithDefaultAndExplicitSteps() {
-    #expect(WindowCommand(arguments: ["move", "left"]) == .move(WindowMove(direction: .left, step: 10)))
+    #expect(WindowCommand(arguments: ["move", "left"]) == .move(MoveCommand(direction: .left, step: 10)))
     #expect(WindowCommand(arguments: ["move", "down", "-step", "25"])
-        == .move(WindowMove(direction: .down, step: 25)))
+        == .move(MoveCommand(direction: .down, step: 25)))
     #expect(WindowCommand(arguments: ["move", "down", "--step", "25"])
-        == .move(WindowMove(direction: .down, step: 25)))
+        == .move(MoveCommand(direction: .down, step: 25)))
     #expect(WindowCommand(arguments: ["move", "right", "-step", "40", "-force"])
-        == .move(WindowMove(direction: .right, step: 40, force: true)))
+        == .move(MoveCommand(direction: .right, step: 40, force: true)))
     #expect(WindowCommand(arguments: ["move", "up", "-force"])
-        == .move(WindowMove(direction: .up, step: 10, force: true)))
+        == .move(MoveCommand(direction: .up, step: 10, force: true)))
     #expect(WindowCommand(arguments: ["move", "up", "--force", "--step", "20"])
-        == .move(WindowMove(direction: .up, step: 20, force: true)))
+        == .move(MoveCommand(direction: .up, step: 20, force: true)))
 }
 
 @Test(arguments: [
@@ -33,7 +33,7 @@ func rejectsInvalidMoveArguments(_ arguments: [String]) {
     (.down, CGPoint(x: -100, y: -190)),
 ])
 func movesOnlyAlongTheRequestedAxis(_ direction: Direction, _ expected: CGPoint) {
-    let move = WindowMove(direction: direction, step: 10)
+    let move = MoveCommand(direction: direction, step: 10)
     let frame = CGRect(x: -100, y: -200, width: 400, height: 300)
     #expect(move.position(from: frame) == expected)
 }
@@ -45,7 +45,7 @@ func movesOnlyAlongTheRequestedAxis(_ direction: Direction, _ expected: CGPoint)
     (.down, CGPoint(x: 0, y: 290), CGPoint(x: 0, y: 300)),
 ])
 func stopsAtTheDisplayEdge(_ direction: Direction, _ origin: CGPoint, _ expected: CGPoint) {
-    let move = WindowMove(direction: direction, step: 40)
+    let move = MoveCommand(direction: direction, step: 40)
     let bounds = CGRect(x: -200, y: -100, width: 600, height: 500)
     let frame = CGRect(origin: origin, size: CGSize(width: 100, height: 100))
 
@@ -55,7 +55,7 @@ func stopsAtTheDisplayEdge(_ direction: Direction, _ origin: CGPoint, _ expected
 }
 
 @Test func forceAllowsCrossingTheDisplayEdge() {
-    let move = WindowMove(direction: .right, step: 40, force: true)
+    let move = MoveCommand(direction: .right, step: 40, force: true)
     let bounds = CGRect(x: 0, y: 0, width: 400, height: 400)
     let frame = CGRect(x: 290, y: 100, width: 100, height: 100)
 
@@ -65,8 +65,8 @@ func stopsAtTheDisplayEdge(_ direction: Direction, _ origin: CGPoint, _ expected
 @Test func anOverhangingWindowCanMoveInwardWithoutReversingDirection() {
     let bounds = CGRect(x: 0, y: 0, width: 400, height: 400)
     let frame = CGRect(x: -30, y: 100, width: 100, height: 100)
-    let outward = WindowMove(direction: .left, step: 10)
-    let inward = WindowMove(direction: .right, step: 10)
+    let outward = MoveCommand(direction: .left, step: 10)
+    let inward = MoveCommand(direction: .right, step: 10)
 
     #expect(outward.position(from: frame, within: bounds) == frame.origin)
     #expect(inward.position(from: frame, within: bounds) == CGPoint(x: -20, y: 100))
