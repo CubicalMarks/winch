@@ -4,7 +4,7 @@ import Testing
 
 @Test func ordersHorizontalMovementByTheRequestedEdge() {
     let middle = Window(pid: 1, frame: CGRect(x: 0, y: 0, width: 200, height: 100), id: 1)
-    let nearLeftEdge = Window(pid: 2, frame: CGRect(x: 10, y: 400, width: 180, height: 100), id: 2)
+    let nearLeftEdge = Window(pid: 2, frame: CGRect(x: 10, y: 20, width: 180, height: 100), id: 2)
     let nearRightEdge = Window(pid: 3, frame: CGRect(x: 70, y: 0, width: 125, height: 100), id: 3)
     let leftmost = Window(pid: 4, frame: CGRect(x: -150, y: 0, width: 100, height: 100), id: 4)
     let windows = [nearRightEdge, leftmost, middle, nearLeftEdge]
@@ -163,4 +163,121 @@ func visitsBothStackedWindowsAndTheSmallerWindow(_ direction: Direction, _ offse
     let candidates = rankedCandidates(in: [focused], from: frame, toward: .right, focusedWindowID: focused.id)
 
     #expect(candidates.isEmpty)
+}
+
+@Test func staysOnTheCurrentDisplayWhenMovingSidewaysAcrossStackedScreens() {
+    let lower = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let upper = lower.offsetBy(dx: 0, dy: -800)
+    let focused = Window(pid: 1, frame: CGRect(x: 100, y: 80, width: 180, height: 220), id: 1)
+    let remote = Window(pid: 1, frame: CGRect(x: 200, y: -200, width: 180, height: 260), id: 2)
+    let near = Window(pid: 1, frame: CGRect(x: 400, y: 70, width: 180, height: 100), id: 3)
+    let far = Window(pid: 1, frame: CGRect(x: 700, y: 70, width: 180, height: 100), id: 4)
+
+    let ranked = rankedCandidates(
+        in: [far, remote, focused, near],
+        from: focused.frame,
+        toward: .right,
+        focusedWindowID: focused.id,
+        displays: [upper, lower]
+    )
+
+    #expect(ranked.map(\.id) == [near.id, far.id])
+}
+
+@Test func crossesToTheUpperDisplayWhenTheCurrentDisplayHasNoCandidate() {
+    let lower = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let upper = lower.offsetBy(dx: 0, dy: -800)
+    let focused = Window(pid: 1, frame: CGRect(x: 400, y: 30, width: 200, height: 200), id: 1)
+    let below = Window(pid: 1, frame: CGRect(x: 400, y: 300, width: 200, height: 200), id: 2)
+    let above = Window(pid: 1, frame: CGRect(x: 400, y: -260, width: 200, height: 200), id: 3)
+
+    let ranked = rankedCandidates(
+        in: [below, focused, above],
+        from: focused.frame,
+        toward: .up,
+        focusedWindowID: focused.id,
+        displays: [upper, lower]
+    )
+
+    #expect(ranked.map(\.id) == [above.id])
+}
+
+@Test func usesThePointerDisplayWhenNoWindowIsFocused() {
+    let lower = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let upper = lower.offsetBy(dx: 0, dy: -800)
+    let near = Window(pid: 1, frame: CGRect(x: 200, y: 100, width: 200, height: 200), id: 1)
+    let far = Window(pid: 1, frame: CGRect(x: 400, y: -450, width: 200, height: 200), id: 2)
+
+    let ranked = rankedCandidates(
+        in: [near, far],
+        from: CGRect(origin: CGPoint(x: 100, y: -300), size: .zero),
+        toward: .right,
+        focusedWindowID: nil,
+        displays: [lower, upper]
+    )
+
+    #expect(ranked.map(\.id) == [far.id])
+}
+
+@Test func crossesBetweenOffsetStackedDisplaysBeforeLocalFallbacks() {
+    let lower = CGRect(x: 0, y: 0, width: 1800, height: 1169)
+    let upper = CGRect(x: -419, y: -1440, width: 2560, height: 1440)
+    let focused = Window(pid: 1, frame: CGRect(x: 400, y: 30, width: 200, height: 200), id: 2)
+    let stacked = Window(pid: 1, frame: focused.frame, id: 1)
+    let enclosing = Window(pid: 1, frame: lower, id: 3)
+    let above = Window(pid: 1, frame: CGRect(x: 400, y: -260, width: 200, height: 200), id: 4)
+    let windows = [stacked, above, focused, enclosing]
+
+    let up = rankedCandidates(
+        in: windows, from: focused.frame, toward: .up,
+        focusedWindowID: focused.id, displays: [lower, upper]
+    )
+    let down = rankedCandidates(
+        in: windows, from: above.frame, toward: .down,
+        focusedWindowID: above.id, displays: [lower, upper]
+    )
+
+    #expect(up.map(\.id) == [above.id, enclosing.id, stacked.id])
+    #expect(down.map(\.id) == [enclosing.id, stacked.id, focused.id])
+}
+
+@Test func prefersForwardWindowsBeforeCrossingToTheNextDisplay() {
+    let left = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let right = left.offsetBy(dx: 1200, dy: 0)
+    let focused = Window(pid: 1, frame: CGRect(x: 100, y: 90, width: 200, height: 200), id: 1)
+    let local = Window(pid: 1, frame: CGRect(x: 600, y: 90, width: 200, height: 200), id: 2)
+    let remote = Window(pid: 1, frame: CGRect(x: 1210, y: 90, width: 200, height: 200), id: 3)
+
+    let ranked = rankedCandidates(
+        in: [remote, local, focused], from: focused.frame, toward: .right,
+        focusedWindowID: focused.id, displays: [left, right]
+    )
+
+    #expect(ranked.map(\.id) == [local.id, remote.id])
+}
+
+@Test(arguments: [Direction.left, .right])
+func prefersWindowsBesideTheFocusedWindowOnTheUpperDisplay(_ direction: Direction) {
+    let upper = CGRect(x: -1000, y: -800, width: 2000, height: 800)
+    let lower = upper.offsetBy(dx: 0, dy: 800)
+
+    func window(_ id: CGWindowID, x: CGFloat, y: CGFloat) -> Window {
+        let width: CGFloat = 180
+        let minX = direction == .right ? x : -x - width
+        return Window(pid: 1, frame: CGRect(x: minX, y: y, width: width, height: 200), id: id)
+    }
+
+    let focused = window(1, x: 0, y: -650)
+    let below = window(2, x: 200, y: -480)
+    let beside = window(3, x: 440, y: -630)
+    let farther = window(4, x: 690, y: -630)
+    let otherDisplay = window(5, x: 190, y: 170)
+
+    let ranked = rankedCandidates(
+        in: [farther, otherDisplay, below, focused, beside],
+        from: focused.frame, toward: direction,
+        focusedWindowID: focused.id, displays: [lower, upper]
+    )
+
+    #expect(ranked.map(\.id) == [beside.id, farther.id, below.id])
 }

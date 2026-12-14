@@ -29,6 +29,20 @@ func frame(_ window: AXUIElement) -> CGRect? {
     return CGRect(origin: p, size: s)
 }
 
+func activeDisplayBounds() -> [CGRect] {
+    var count: UInt32 = 0
+    guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
+        return []
+    }
+
+    var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    guard CGGetActiveDisplayList(UInt32(displays.count), &displays, &count) == .success else {
+        return []
+    }
+
+    return displays.prefix(Int(count)).map(CGDisplayBounds)
+}
+
 func visibleWindows() -> [Window] {
     guard let list = CGWindowListCopyWindowInfo(
         [.optionOnScreenOnly, .excludeDesktopElements],
@@ -74,14 +88,18 @@ func matchingWindow(_ target: Window) -> AXUIElement? {
     return windows.first { windowID($0) == target.id }
 }
 
-// MARK: - Main
-
-guard
-    CommandLine.arguments.count == 2,
-    let direction = Direction(rawValue: CommandLine.arguments[1])
-else {
-    FileHandle.standardError.write(Data("Usage: window-focus left|right|up|down\n".utf8))
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
     exit(1)
+}
+
+// MARK: - Main
+guard let command = WindowCommand(arguments: Array(CommandLine.arguments.dropFirst())) else {
+    fail("""
+    Usage: window-focus left|right|up|down
+           window-focus move left|right|up|down [-step POINTS] [-force]
+           window-focus increase|decrease horizontal|vertical [-step POINTS]
+    """)
 }
 
 guard AXIsProcessTrusted() else {
@@ -101,52 +119,66 @@ let focusedWindow: AXUIElement? = attribute(
     activeElement, kAXFocusedWindowAttribute
 )
 
-let sourceFrame: CGRect
+switch command {
+case .move(let move):
+    guard let focusedWindow else { fail("No focused window to move.") }
+    withWindowGeometryLock {
+        moveWindow(focusedWindow, using: move, in: activeElement)
+    }
+case .resize(let resize):
+    guard let focusedWindow else { fail("No focused window to resize.") }
+    withWindowGeometryLock {
+        resizeWindow(focusedWindow, using: resize, in: activeElement)
+    }
+case .focus(let direction):
+    let sourceFrame: CGRect
 
-if let window = focusedWindow, let rect = frame(window) {
-    sourceFrame = rect
-} else {
-    let point = CGEvent(source: nil)?.location ?? .zero
-    sourceFrame = CGRect(origin: point, size: .zero)
-}
-
-let candidates = rankedCandidates(
-    in: visibleWindows(),
-    from: sourceFrame,
-    toward: direction,
-    focusedWindowID: focusedWindow.flatMap(windowID)
-)
-
-for candidate in candidates {
-    guard let window = matchingWindow(candidate) else {
-        continue
+    if let window = focusedWindow, let rect = frame(window) {
+        sourceFrame = rect
+    } else {
+        let point = CGEvent(source: nil)?.location ?? .zero
+        sourceFrame = CGRect(origin: point, size: .zero)
     }
 
-    if let focusedWindow, CFEqual(window, focusedWindow) {
-        continue
+    let candidates = rankedCandidates(
+        in: visibleWindows(),
+        from: sourceFrame,
+        toward: direction,
+        focusedWindowID: focusedWindow.flatMap(windowID),
+        displays: activeDisplayBounds()
+    )
+
+    for candidate in candidates {
+        guard let window = matchingWindow(candidate) else {
+            continue
+        }
+
+        if let focusedWindow, CFEqual(window, focusedWindow) {
+            continue
+        }
+
+        if candidate.pid != activeApp.processIdentifier {
+            NSRunningApplication(
+                processIdentifier: candidate.pid
+            )?.activate(options: [])
+        }
+
+        AXUIElementPerformAction(
+            window, kAXRaiseAction as CFString
+        )
+
+        AXUIElementSetAttributeValue(
+            window,
+            kAXMainAttribute as CFString,
+            kCFBooleanTrue
+        )
+
+        AXUIElementSetAttributeValue(
+            window,
+            kAXFocusedAttribute as CFString,
+            kCFBooleanTrue
+        )
+
+        break
     }
-
-    if candidate.pid != activeApp.processIdentifier {
-        NSRunningApplication(
-            processIdentifier: candidate.pid
-        )?.activate(options: [])
-    }
-
-    AXUIElementPerformAction(
-        window, kAXRaiseAction as CFString
-    )
-
-    AXUIElementSetAttributeValue(
-        window,
-        kAXMainAttribute as CFString,
-        kCFBooleanTrue
-    )
-
-    AXUIElementSetAttributeValue(
-        window,
-        kAXFocusedAttribute as CFString,
-        kCFBooleanTrue
-    )
-
-    break
 }
