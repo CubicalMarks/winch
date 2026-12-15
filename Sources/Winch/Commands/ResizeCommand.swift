@@ -1,7 +1,7 @@
 import CoreGraphics
 
 struct ResizeCommand: Equatable {
-    static let usage = "winch increase|decrease horizontal|vertical [-step POINTS]"
+    static let usage = "winch increase|decrease horizontal|vertical [-step POINTS] [-anchor ANCHOR]"
 
     enum Operation: String {
         case increase, decrease
@@ -11,20 +11,57 @@ struct ResizeCommand: Equatable {
         case horizontal, vertical
     }
 
+    enum Anchor: String {
+        case topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight
+
+        func fraction(along axis: Axis) -> CGFloat {
+            switch (axis, self) {
+            case (.horizontal, .topLeft), (.horizontal, .left), (.horizontal, .bottomLeft),
+                 (.vertical, .topLeft), (.vertical, .top), (.vertical, .topRight):
+                return 0
+            case (.horizontal, .topRight), (.horizontal, .right), (.horizontal, .bottomRight),
+                 (.vertical, .bottomLeft), (.vertical, .bottom), (.vertical, .bottomRight):
+                return 1
+            default:
+                return 0.5
+            }
+        }
+    }
+
     let operation: Operation
     let axis: Axis
     let step: Int
+    let anchor: Anchor?
 
     init?(arguments: ArraySlice<String>) {
         guard let verb = arguments.first, let axisName = arguments.dropFirst().first,
               let operation = Operation(rawValue: verb),
-              let axis = Axis(rawValue: axisName),
-              let step = parseWindowStep(arguments.dropFirst(2))
+              let axis = Axis(rawValue: axisName)
         else { return nil }
+
+        var options = arguments.dropFirst(2)
+        var step: Int?
+        var anchor: Anchor?
+        while let option = options.first {
+            let pair = options.prefix(2)
+            guard pair.count == 2, let value = pair.last else { return nil }
+            switch option {
+            case "-step", "--step":
+                guard step == nil, let points = parseWindowStep(pair) else { return nil }
+                step = points
+            case "-anchor", "--anchor":
+                guard anchor == nil, let selected = Anchor(rawValue: value) else { return nil }
+                anchor = selected
+            default:
+                return nil
+            }
+            options = options.dropFirst(2)
+        }
 
         self.operation = operation
         self.axis = axis
-        self.step = step
+        self.step = step ?? defaultWindowStep
+        self.anchor = anchor
     }
 
     @MainActor
@@ -32,7 +69,7 @@ struct ResizeCommand: Equatable {
         try desktop.updateFocusedWindow(
             missingWindow: "No focused window to resize."
         ) { (window, original, bounds) throws(WinchError) in
-            guard let target = targetSize(from: original.size, within: bounds) else {
+            guard let target = targetSize(from: original, within: bounds) else {
                 throw WinchError("The requested resize would result in an invalid window size.")
             }
             guard let planned = positionedFrame(from: original, applying: target, within: bounds) else {
@@ -44,18 +81,19 @@ struct ResizeCommand: Equatable {
         }
     }
 
-    func targetSize(from size: CGSize, within bounds: CGRect? = nil) -> CGSize? {
+    func targetSize(from original: CGRect, within bounds: CGRect? = nil) -> CGSize? {
         let amount = CGFloat(step)
         let change = operation == .increase ? amount : -amount
-        var target = size
+        var target = original.size
         switch axis {
         case .horizontal: target.width += change
         case .vertical: target.height += change
         }
         if operation == .increase, let bounds {
+            let limit = maximumLength(from: original, within: bounds)
             switch axis {
-            case .horizontal: target.width = min(target.width, bounds.width)
-            case .vertical: target.height = min(target.height, bounds.height)
+            case .horizontal: target.width = min(target.width, limit)
+            case .vertical: target.height = min(target.height, limit)
             }
         }
         guard target.width.isFinite, target.height.isFinite,
@@ -66,22 +104,29 @@ struct ResizeCommand: Equatable {
 
     func positionedFrame(from original: CGRect, applying size: CGSize, within bounds: CGRect? = nil) -> CGRect? {
         var origin = original.origin
+        let fraction = (anchor ?? .center).fraction(along: axis)
         let change: CGFloat
         switch axis {
         case .horizontal:
             guard size.height == original.height else { return nil }
             change = size.width - original.width
-            origin.x -= change / 2
+            origin.x -= change * fraction
         case .vertical:
             guard size.width == original.width else { return nil }
             change = size.height - original.height
-            origin.y -= change / 2
+            origin.y -= change * fraction
         }
 
         guard size.width > 0, size.height > 0, change.isFinite,
               operation == .increase ? change > 0 : change < 0
         else { return nil }
         if operation == .increase, let bounds {
+            if anchor != nil {
+                let length = axis == .horizontal ? size.width : size.height
+                guard length <= maximumLength(from: original, within: bounds) else { return nil }
+                return CGRect(origin: origin, size: size)
+            }
+
             // Moving the window toward the free edge preserves the full growth.
             switch axis {
             case .horizontal:
@@ -93,6 +138,23 @@ struct ResizeCommand: Equatable {
             }
         }
         return CGRect(origin: origin, size: size)
+    }
+
+    private func maximumLength(from original: CGRect, within bounds: CGRect) -> CGFloat {
+        let (nearRoom, farRoom, displayLength, windowLength) = switch axis {
+        case .horizontal:
+            (original.minX - bounds.minX, bounds.maxX - original.maxX, bounds.width, original.width)
+        case .vertical:
+            (original.minY - bounds.minY, bounds.maxY - original.maxY, bounds.height, original.height)
+        }
+        guard let anchor else { return displayLength }
+
+        // Only moving edges consume room on the display.
+        switch anchor.fraction(along: axis) {
+        case 0: return windowLength + max(0, farRoom)
+        case 1: return windowLength + max(0, nearRoom)
+        default: return windowLength + max(0, 2 * min(nearRoom, farRoom))
+        }
     }
 
     @MainActor
@@ -124,7 +186,8 @@ struct ResizeCommand: Equatable {
                 let result = applied == original.size && !suspended ? planned : positionedFrame(
                     from: original, applying: applied, within: bounds
                 )
-                if let result, result.origin == origin || window.setPosition(result.origin) {
+                // Some apps reposition themselves when AXSize changes.
+                if let result, (anchor == nil && result.origin == origin) || window.setPosition(result.origin) {
                     return true
                 }
             }

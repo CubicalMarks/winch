@@ -35,8 +35,10 @@ enum WindowCommand: Equatable {
     }
 }
 
+let defaultWindowStep = 10
+
 func parseWindowStep(_ arguments: ArraySlice<String>) -> Int? {
-    if arguments.isEmpty { return 10 }
+    if arguments.isEmpty { return defaultWindowStep }
     guard arguments.count == 2,
           let option = arguments.first, option == "-step" || option == "--step",
           let step = arguments.last.flatMap(Int.init), step > 0
