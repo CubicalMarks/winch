@@ -46,10 +46,10 @@ winch focus last
 
 - `focus last` returns to the window you left with a Winch focus command. Press it again to switch back. The previous window must still be visible.
 - Winch starts from the focused window or uses the pointer when no focused window is available.
-- Right orders windows by their left edge, left by their right edge, down by their top edge, and up by their bottom edge. Windows that share an edge keep a consistent order as focus changes.
+- Right orders windows by their left edge, left by their right edge, down by their top edge, and up by their bottom edge. Windows that share an edge keep a consistent order as focus changes within a stack.
 - Left and right prefer windows that overlap vertically by at least half the shorter window's height. Edge order applies within each group.
 - Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.
-- Windows that overlap by at least 90% of the larger window's area form a stack. Focus advances through the remaining windows in a stack before entering a smaller window inside it. When returning from that smaller window, focus enters the enclosing stack in edge order.
+- Windows that overlap by at least 90% of the larger window's area form a stack. Winch enters a stack at its frontmost window, then cycles through its members in a stable order before entering a smaller window inside it.
 
 ### Move the focused window
 

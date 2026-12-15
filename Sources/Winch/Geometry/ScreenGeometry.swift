@@ -1,6 +1,6 @@
 import CoreGraphics
 
-enum Direction: String {
+enum Direction: String, Codable {
     case left, right, up, down
 
     func edgePosition(of frame: CGRect) -> CGFloat {

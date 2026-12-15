@@ -140,7 +140,7 @@ func visitsBothStackedWindowsAndTheSmallerWindow(_ direction: Direction, _ offse
     ).first?.id == small.id)
     #expect(rankedCandidates(
         in: [small, second, first], from: small.frame, toward: direction, focusedWindowID: small.id
-    ).first?.id == first.id)
+    ).first?.id == second.id)
 }
 
 @Test func startsAtThePointerAndStopsAtTheEnd() {
@@ -280,4 +280,40 @@ func prefersWindowsBesideTheFocusedWindowOnTheUpperDisplay(_ direction: Directio
     )
 
     #expect(ranked.map(\.id) == [beside.id, farther.id, below.id])
+}
+
+@Test(arguments: [false, true])
+func entersAnExternalStackAtTheFrontmostWindow(_ offsetStack: Bool) {
+    let source = Window(pid: 1, frame: CGRect(x: 0, y: 0, width: 100, height: 100), id: 1)
+    let stack = source.frame.offsetBy(dx: 120, dy: 0)
+    let rear = Window(pid: 1, frame: stack, id: 2)
+    let frontFrame = offsetStack ? stack.offsetBy(dx: 5, dy: 0) : stack
+    let front = Window(pid: 1, frame: frontFrame, id: 3)
+    let far = Window(pid: 1, frame: stack.offsetBy(dx: 150, dy: 0), id: 4)
+
+    let ranked = rankedCandidates(in: [source, far, front, rear], from: source.frame, toward: .right,
+                                  focusedWindowID: source.id)
+    #expect(ranked.map(\.id) == [front.id, rear.id, far.id])
+}
+
+@Test func visitsTheRestOfTheStackAfterEnteringAtTheLastWindowInStableOrder() {
+    let stack = CGRect(x: 0, y: 0, width: 1000, height: 600)
+    let rear = Window(pid: 1, frame: stack, id: 1)
+    let middle = Window(pid: 1, frame: stack, id: 2)
+    let front = Window(pid: 1, frame: stack, id: 3)
+    let inner = Window(pid: 1, frame: CGRect(x: 200, y: 100, width: 300, height: 300), id: 4)
+    let entry = rankedCandidates(in: [inner, front, middle, rear], from: inner.frame, toward: .right,
+                                 focusedWindowID: inner.id)
+    #expect(entry.first?.id == front.id)
+
+    let first = rankedCandidates(in: [front, inner, middle, rear], from: stack, toward: .right,
+                                 focusedWindowID: front.id, stackEntryID: front.id)
+    let second = rankedCandidates(in: [rear, front, inner, middle], from: stack, toward: .right,
+                                  focusedWindowID: rear.id, stackEntryID: front.id)
+    let third = rankedCandidates(in: [middle, rear, front, inner], from: stack, toward: .right,
+                                 focusedWindowID: middle.id, stackEntryID: front.id)
+
+    #expect(first.first?.id == rear.id)
+    #expect(second.first?.id == middle.id)
+    #expect(third.first?.id == inner.id)
 }

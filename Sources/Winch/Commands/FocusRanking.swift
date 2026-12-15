@@ -1,12 +1,39 @@
 import CoreGraphics
 
-private func sameGeometry(_ a: CGRect, _ b: CGRect) -> Bool {
+func windowsShareStack(_ a: CGRect, _ b: CGRect) -> Bool {
     let intersection = a.intersection(b)
     guard !intersection.isNull else { return false }
 
     let overlap = intersection.width * intersection.height
     let largerArea = max(a.width * a.height, b.width * b.height)
     return overlap / largerArea >= 0.90
+}
+
+private func frontmostStacks(
+    in candidates: some Collection<Window>, zOrder: [CGWindowID: Int]
+) -> [Window] {
+    let edgeOrder = Array(candidates)
+    var ranked = edgeOrder
+    var grouped = Set<Int>()
+
+    for index in edgeOrder.indices where !grouped.contains(index) {
+        let stackSlots = edgeOrder.indices.dropFirst(index + 1).filter {
+            !grouped.contains($0) && windowsShareStack(edgeOrder[index].frame, edgeOrder[$0].frame)
+        }
+        guard !stackSlots.isEmpty else { continue }
+        grouped.formUnion(stackSlots)
+
+        // Reorder only the positions this stack already occupies.
+        let slots = [index] + stackSlots
+        let frontToBack = slots.map { edgeOrder[$0] }.sorted {
+            zOrder[$0.id, default: Int.max] < zOrder[$1.id, default: Int.max]
+        }
+        for (slot, window) in zip(slots, frontToBack) {
+            ranked[slot] = window
+        }
+    }
+
+    return ranked
 }
 
 private func windowsByDisplay(
@@ -38,8 +65,11 @@ func rankedCandidates(
     from sourceFrame: CGRect,
     toward direction: Direction,
     focusedWindowID: CGWindowID?,
-    displays: [CGRect] = []
+    displays: [CGRect] = [],
+    stackEntryID: CGWindowID? = nil
 ) -> [Window] {
+    // Desktop supplies windows in Core Graphics' front-to-back order.
+    let zOrder = Dictionary(windows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: min)
     let ordered = windows.sorted { first, second in
         let firstEdge = direction.edgePosition(of: first.frame)
         let secondEdge = direction.edgePosition(of: second.frame)
@@ -56,7 +86,7 @@ func rankedCandidates(
        let index = local.firstIndex(where: { $0.id == focusedWindowID }) {
         let ahead = local[(index + 1)...]
         let behind = local[..<index]
-        let isStacked = { (window: Window) in sameGeometry(focusedFrame, window.frame) }
+        let isStacked = { (window: Window) in windowsShareStack(focusedFrame, window.frame) }
 
         let focusedFarEdge = direction.farEdgePosition(of: focusedFrame)
         let enclosing = behind.filter { window in
@@ -68,8 +98,8 @@ func rankedCandidates(
             direction.farEdgePosition(of: $0.frame) < direction.farEdgePosition(of: $1.frame)
         }
         if let nearest = enclosingByDistance.first {
-            let isInNearestStack = { (window: Window) in sameGeometry(nearest.frame, window.frame) }
-            // Enter the enclosing stack in its usual edge order.
+            let isInNearestStack = { (window: Window) in windowsShareStack(nearest.frame, window.frame) }
+            // Keep the nearest enclosing stack ahead of other enclosing windows.
             enclosingByDistance = enclosing.filter(isInNearestStack)
                 + enclosingByDistance.filter { !isInNearestStack($0) }
         }
@@ -86,16 +116,32 @@ func rankedCandidates(
         let stackInsertion = directional.firstIndex { focusedFrame.contains($0.frame) }
             ?? directional.endIndex
 
-        return Array(directional[..<stackInsertion])
-            + ahead.filter(isStacked)
-            + directional[stackInsertion...]
-            + across
-            + enclosingByDistance
-            + behind.filter(isStacked)
+        var remainingStack = ahead.filter(isStacked)
+        var visitedStack = behind.filter(isStacked)
+        if let stackEntryID {
+            let stack = visitedStack + [local[index]] + remainingStack
+            if let entry = stack.firstIndex(where: { $0.id == stackEntryID }) {
+                // Keep the stable edge and ID order, starting at the member we entered.
+                let cycle = Array(stack[entry...]) + stack[..<entry]
+                if let current = cycle.firstIndex(where: { $0.id == focusedWindowID }) {
+                    remainingStack = Array(cycle[(current + 1)...])
+                    visitedStack = Array(cycle[..<current])
+                }
+            }
+        }
+
+        let directionalByStack = frontmostStacks(in: directional, zOrder: zOrder)
+        return Array(directionalByStack[..<stackInsertion])
+            + remainingStack
+            + directionalByStack[stackInsertion...]
+            + frontmostStacks(in: across, zOrder: zOrder)
+            + frontmostStacks(in: enclosingByDistance, zOrder: zOrder)
+            + visitedStack
     }
 
     let sourceEdge = direction.edgePosition(of: sourceFrame)
     let start = local.firstIndex { direction.edgePosition(of: $0.frame) >= sourceEdge }
         ?? local.endIndex
-    return Array(local[start...]) + across
+    return frontmostStacks(in: local[start...], zOrder: zOrder)
+        + frontmostStacks(in: across, zOrder: zOrder)
 }
