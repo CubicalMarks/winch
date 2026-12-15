@@ -116,6 +116,25 @@ winch undo
 
 Winch keeps the last 50 frame changes across windows and the previous focus target in shared memory for the current macOS login session. Each command can access that history without a background helper. A new login starts with empty history, and macOS releases the memory at reboot. Winch matches windows by macOS window ID, process ID, and app launch time.
 
+## Keyboard shortcuts with skhd
+
+Add these bindings to your skhd config, usually `~/.config/skhd/skhdrc`. Give `skhd` Accessibility access in **System Settings → Privacy & Security → Accessibility**. If you installed Winch elsewhere, replace `~/.local/bin/winch` with the full path to your binary. [skhd setup and configuration](https://github.com/asmvik/skhd#readme)
+
+```text
+shift + cmd - left    : ~/.local/bin/winch focus left
+shift + cmd - right   : ~/.local/bin/winch focus right
+shift + cmd - up      : ~/.local/bin/winch focus up
+shift + cmd - down    : ~/.local/bin/winch focus down
+
+ctrl + alt - left     : ~/.local/bin/winch snap left -cycle -gap 8
+ctrl + alt - space    : ~/.local/bin/winch snap center -cycle -gap 8
+ctrl + alt - right    : ~/.local/bin/winch snap right -cycle -gap 8
+ctrl + alt - return   : ~/.local/bin/winch snap fill
+ctrl + alt - backspace : ~/.local/bin/winch undo
+```
+
+Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run `skhd --reload`.
+
 ## Test
 
 ```sh
