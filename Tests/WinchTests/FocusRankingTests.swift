@@ -133,10 +133,10 @@ func visitsBothStackedWindowsAndTheSmallerWindow(_ direction: Direction, _ offse
     let second = Window(pid: 1, frame: secondFrame, id: 2)
     let smallFrame =
         switch direction {
-        case .left: CGRect(x: 180, y: 220, width: 470, height: 350)
-        case .right: CGRect(x: 550, y: 220, width: 470, height: 350)
-        case .up: CGRect(x: 365, y: 100, width: 470, height: 350)
-        case .down: CGRect(x: 365, y: 340, width: 470, height: 350)
+        case .left: CGRect(x: 305, y: 220, width: 470, height: 350)
+        case .right: CGRect(x: 425, y: 220, width: 470, height: 350)
+        case .up: CGRect(x: 365, y: 165, width: 470, height: 350)
+        case .down: CGRect(x: 365, y: 285, width: 470, height: 350)
         }
     let small = Window(pid: 1, frame: smallFrame, id: 3)
 
@@ -316,7 +316,7 @@ func entersAnExternalStackAtTheFrontmostWindow(_ offsetStack: Bool) {
     let rear = Window(pid: 1, frame: stack, id: 1)
     let middle = Window(pid: 1, frame: stack, id: 2)
     let front = Window(pid: 1, frame: stack, id: 3)
-    let inner = Window(pid: 1, frame: CGRect(x: 550, y: 100, width: 300, height: 300), id: 4)
+    let inner = Window(pid: 1, frame: CGRect(x: 425, y: 100, width: 300, height: 300), id: 4)
     let entry = rankedCandidates(
         in: [inner, front, middle, rear], from: inner.frame, toward: .right,
         focusedWindowID: inner.id)
@@ -440,8 +440,8 @@ func staysInAFilledStackWhenMovingAwayFromANestedWindow(_ direction: Direction, 
     #expect(targets.first?.id == browser.id)
 }
 
-@Test(arguments: [Direction.right, .left, .down, .up])
-func focusesASandwichedNestedWindowThenResumesThePeerCycle(_ direction: Direction) throws {
+@Test(arguments: [Direction.right, .left, .down, .up], [false, true])
+func ranksNestedWindowsByDirectionalAdvanceThenDepth(_ direction: Direction, _ materiallyAhead: Bool) throws {
     func orient(_ frame: CGRect) -> CGRect {
         switch direction {
         case .right: frame
@@ -452,7 +452,8 @@ func focusesASandwichedNestedWindowThenResumesThePeerCycle(_ direction: Directio
     }
 
     let front = Window(pid: 1, frame: orient(CGRect(x: 0, y: 47, width: 1796, height: 1128)), id: 1)
-    let browser = Window(pid: 2, frame: orient(CGRect(x: 604, y: 39, width: 1188, height: 1122)), id: 2)
+    let browserFrame = CGRect(x: materiallyAhead ? 604 : 340, y: 39, width: 1188, height: 1122)
+    let browser = Window(pid: 2, frame: orient(browserFrame), id: 2)
     let rear = Window(pid: 3, frame: orient(CGRect(x: 0, y: 39, width: 1794, height: 1127)), id: 3)
     let fromFront = rankedCandidates(
         in: [front, browser, rear], from: front.frame, toward: direction,
@@ -461,7 +462,8 @@ func focusesASandwichedNestedWindowThenResumesThePeerCycle(_ direction: Directio
     let fromFrontWithRearAboveBrowser = rankedCandidates(
         in: [front, rear, browser], from: front.frame, toward: direction, focusedWindowID: front.id
     )
-    #expect(fromFrontWithRearAboveBrowser.map(\.id) == [rear.id, browser.id])
+    let expected = materiallyAhead ? [browser.id, rear.id] : [rear.id, browser.id]
+    #expect(fromFrontWithRearAboveBrowser.map(\.id) == expected)
 
     let fromBrowser = [browser, front, rear]
     let nested = try #require(

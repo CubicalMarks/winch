@@ -226,8 +226,19 @@ func rankedCandidates(
         let enclosingStart = directional.count
         var afterStack = localTargets[stackInsertion..<enclosingStart]
         var stackTargets: [Window] = []
+        if !remainingStack.isEmpty {
+            let axisLength = direction.farEdgePosition(of: focusedFrame) - direction.edgePosition(of: focusedFrame)
+            let materialAdvance = axisLength * 0.10
+            let nestedTargets = afterStack.prefix(while: isNestedInStack)
+            stackTargets = nestedTargets.filter {
+                direction.centerPosition(of: $0.frame) - focusedCenter >= materialAdvance
+            }
+            let promoted = Set(stackTargets.map(\.id))
+            afterStack = afterStack.filter { !promoted.contains($0.id) }[...]
+        }
+
         for peer in remainingStack {
-            // Prefer a directional nested window already in front of the next stable peer.
+            // For a small directional shift, prefer a nested window in front of the next stable peer.
             while let target = afterStack.first, isNestedInStack(target),
                 zOrder[target.id, default: Int.max] < zOrder[peer.id, default: Int.max]
             {
