@@ -49,6 +49,7 @@ extension Desktop {
 
     func updateFocusedWindow(
         missingWindow: String,
+        confirmationTimeout: Duration = .milliseconds(20),
         _ update: (AccessibleWindow, CGRect, CGRect?) throws(WinchError) -> Bool
     ) throws(WinchError) {
         guard let window = focusedWindow else { throw WinchError(missingWindow) }
@@ -60,7 +61,7 @@ extension Desktop {
             }
             if try update(window, original, visibleDisplayBounds(for: original)),
                let identity = focusedWindowIdentity,
-               confirmAccessibilityChange({
+               confirmAccessibilityChange(timeout: confirmationTimeout, {
                    guard let applied = window.frame else { return false }
                    return applied != original
                }) {

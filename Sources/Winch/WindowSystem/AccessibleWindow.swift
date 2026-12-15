@@ -92,9 +92,12 @@ struct AccessibleWindow {
     }
 }
 
-func confirmAccessibilityChange(_ isApplied: () -> Bool) -> Bool {
+func confirmAccessibilityChange(
+    timeout: Duration = .milliseconds(20),
+    _ isApplied: () -> Bool
+) -> Bool {
     let clock = ContinuousClock()
-    let deadline = clock.now + .milliseconds(20)
+    let deadline = clock.now + timeout
     while !isApplied() {
         if clock.now >= deadline { return false }
         Thread.sleep(forTimeInterval: 0.005)

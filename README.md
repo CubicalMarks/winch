@@ -95,9 +95,14 @@ winch snap topRight
 winch snap bottomLeft
 winch snap bottomRight
 winch snap fill
+winch snap left -cycle thirds
+winch snap right -cycle -gap 12
+winch snap topLeft -gap 12
 ```
 
 - Left and right use the full height. Corners use a quarter of the display. Fill uses the entire usable area.
+- On `left` and `right`, repeat a command with `-cycle` to step through widths `½ → ⅔ → ¾ → ¼ → ⅓`. Use `-cycle thirds` for `½ → ⅔ → ⅓` or `-cycle fourths` for `½ → ¾ → ¼`. Winch uses the current window frame to choose the next step and starts at half width when the frame matches none of the steps.
+- `-gap` sets the spacing in whole screen points. A gap of 12 leaves 12 points between adjacent tiles that use the same gap and along the usable left, right, and bottom edges. Windows snap flush to the usable top edge. The default is 0.
 - An app may constrain the size or position it accepts.
 
 ### Undo a window change
