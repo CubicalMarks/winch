@@ -13,9 +13,18 @@ struct WindowHistory: Codable, Equatable {
         let frame: CGRect
     }
 
+    struct FocusStackTraversal: Codable, Equatable {
+        let direction: Direction
+        let entryID: CGWindowID
+        let focusedID: CGWindowID
+        var nestedFromPeerID: CGWindowID?
+        var visitedNestedIDs: Set<CGWindowID>?
+    }
+
     private static let frameLimit = 50
     private var frameChanges: [FrameChange] = []
     var previousFocus: WindowIdentity?
+    var focusStackTraversal: FocusStackTraversal?
     var lastSnapCycle: SnapCommand.CycleProgress?
 
     mutating func recordFrame(_ frame: CGRect, for window: WindowIdentity) {

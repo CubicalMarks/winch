@@ -1,12 +1,51 @@
 import CoreGraphics
 
-private func sameGeometry(_ a: CGRect, _ b: CGRect) -> Bool {
-    let intersection = a.intersection(b)
-    guard !intersection.isNull else { return false }
+private let peerOverlap: CGFloat = 0.90
 
-    let overlap = intersection.width * intersection.height
-    let largerArea = max(a.width * a.height, b.width * b.height)
-    return overlap / largerArea >= 0.90
+private func overlapArea(_ first: CGRect, _ second: CGRect) -> CGFloat {
+    let intersection = first.intersection(second)
+    return intersection.isNull ? 0 : intersection.width * intersection.height
+}
+
+func windowsShareStack(_ first: CGRect, _ second: CGRect) -> Bool {
+    let largerArea = max(first.width * first.height, second.width * second.height)
+    return overlapArea(first, second) / largerArea >= peerOverlap
+}
+
+private func isNested(_ inner: CGRect, in outer: CGRect) -> Bool {
+    let innerArea = inner.width * inner.height
+    let outerArea = outer.width * outer.height
+    guard innerArea > 0, innerArea < outerArea else { return false }
+
+    let overlap = overlapArea(inner, outer)
+    return overlap / innerArea >= 0.99 && overlap / outerArea < peerOverlap
+}
+
+private func frontmostStacks(
+    in candidates: some Collection<Window>, zOrder: [CGWindowID: Int]
+) -> [Window] {
+    let edgeOrder = Array(candidates)
+    var ranked = edgeOrder
+    var grouped = Set<Int>()
+
+    for index in edgeOrder.indices where !grouped.contains(index) {
+        let stackSlots = edgeOrder.indices.dropFirst(index + 1).filter {
+            !grouped.contains($0) && windowsShareStack(edgeOrder[index].frame, edgeOrder[$0].frame)
+        }
+        guard !stackSlots.isEmpty else { continue }
+        grouped.formUnion(stackSlots)
+
+        // Reorder only the positions this stack already occupies.
+        let slots = [index] + stackSlots
+        let frontToBack = slots.map { edgeOrder[$0] }.sorted {
+            zOrder[$0.id, default: Int.max] < zOrder[$1.id, default: Int.max]
+        }
+        for (slot, window) in zip(slots, frontToBack) {
+            ranked[slot] = window
+        }
+    }
+
+    return ranked
 }
 
 private func windowsByDisplay(
@@ -33,14 +72,8 @@ private func windowsByDisplay(
     return (local, across)
 }
 
-func rankedCandidates(
-    in windows: [Window],
-    from sourceFrame: CGRect,
-    toward direction: Direction,
-    focusedWindowID: CGWindowID?,
-    displays: [CGRect] = []
-) -> [Window] {
-    let ordered = windows.sorted { first, second in
+private func edgeOrdered(_ windows: [Window], toward direction: Direction) -> [Window] {
+    windows.sorted { first, second in
         let firstEdge = direction.edgePosition(of: first.frame)
         let secondEdge = direction.edgePosition(of: second.frame)
         if firstEdge == secondEdge {
@@ -48,6 +81,78 @@ func rankedCandidates(
         }
         return firstEdge < secondEdge
     }
+}
+
+private func peerCycle(
+    in stack: [Window], at focusedID: CGWindowID, enteredAt entryID: CGWindowID?
+) -> (remaining: [Window], visited: [Window])? {
+    guard let entry = stack.firstIndex(where: { $0.id == entryID }) else { return nil }
+
+    let cycle = Array(stack[entry...]) + stack[..<entry]
+    guard let current = cycle.firstIndex(where: { $0.id == focusedID }) else { return nil }
+    return (Array(cycle[(current + 1)...]), Array(cycle[..<current]))
+}
+
+private func enclosingStackResumption(
+    _ traversal: WindowHistory.FocusStackTraversal, from nestedFrame: CGRect,
+    in windows: [Window]
+) -> (peers: [Window], next: Window)? {
+    guard let prior = windows.first(where: { $0.id == traversal.nestedFromPeerID }) else { return nil }
+
+    let peers = windows.filter { windowsShareStack(prior.frame, $0.frame) }
+    guard peers.contains(where: { isNested(nestedFrame, in: $0.frame) }),
+          let next = peerCycle(
+              in: edgeOrdered(peers, toward: traversal.direction), at: prior.id, enteredAt: traversal.entryID
+          )?.remaining.first
+    else { return nil }
+
+    return (peers, next)
+}
+
+func nextStackTraversal(
+    toward direction: Direction, from focusedID: CGWindowID?, to candidate: Window,
+    in windows: [Window], continuing traversal: WindowHistory.FocusStackTraversal?
+) -> WindowHistory.FocusStackTraversal? {
+    if let focused = windows.first(where: { $0.id == focusedID }) {
+        let peers = windows.filter { windowsShareStack($0.frame, focused.frame) }
+        if let traversal, let resume = enclosingStackResumption(traversal, from: focused.frame, in: windows),
+           resume.next.id == candidate.id {
+            return .init(direction: direction, entryID: traversal.entryID, focusedID: candidate.id,
+                         visitedNestedIDs: traversal.visitedNestedIDs)
+        }
+        if windowsShareStack(focused.frame, candidate.frame) {
+            guard let traversal else { return nil }
+            let visited = candidate.id == traversal.entryID ? nil : traversal.visitedNestedIDs
+            return .init(direction: direction, entryID: traversal.entryID, focusedID: candidate.id,
+                         visitedNestedIDs: visited)
+        }
+        if peers.count > 1, peers.contains(where: { isNested(candidate.frame, in: $0.frame) }) {
+            let orderedPeers = edgeOrdered(peers, toward: direction)
+            let entryID = traversal?.entryID ?? orderedPeers[0].id
+            let cycle = peerCycle(in: orderedPeers, at: focused.id, enteredAt: entryID)
+            if let cycle, !cycle.remaining.isEmpty {
+                var visited = traversal?.visitedNestedIDs ?? []
+                visited.insert(candidate.id)
+                return .init(direction: direction, entryID: entryID, focusedID: candidate.id,
+                             nestedFromPeerID: focused.id, visitedNestedIDs: visited)
+            }
+        }
+    }
+    return .init(direction: direction, entryID: candidate.id, focusedID: candidate.id)
+}
+
+func rankedCandidates(
+    in windows: [Window],
+    from sourceFrame: CGRect,
+    toward direction: Direction,
+    focusedWindowID: CGWindowID?,
+    displays: [CGRect] = [],
+    stackEntryID: CGWindowID? = nil,
+    traversal: WindowHistory.FocusStackTraversal? = nil
+) -> [Window] {
+    // Desktop supplies windows in Core Graphics' front-to-back order.
+    let zOrder = Dictionary(windows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: min)
+    let ordered = edgeOrdered(windows, toward: direction)
 
     let focusedFrame = ordered.first { $0.id == focusedWindowID }?.frame ?? sourceFrame
     let (local, across) = windowsByDisplay(ordered, from: focusedFrame, toward: direction, displays: displays)
@@ -56,25 +161,40 @@ func rankedCandidates(
        let index = local.firstIndex(where: { $0.id == focusedWindowID }) {
         let ahead = local[(index + 1)...]
         let behind = local[..<index]
-        let isStacked = { (window: Window) in sameGeometry(focusedFrame, window.frame) }
+        let isStacked = { (window: Window) in windowsShareStack(focusedFrame, window.frame) }
 
         let focusedFarEdge = direction.farEdgePosition(of: focusedFrame)
         let enclosing = behind.filter { window in
-            window.frame.contains(focusedFrame)
+            isNested(focusedFrame, in: window.frame)
                 && direction.farEdgePosition(of: window.frame) > focusedFarEdge
-                && !isStacked(window)
         }
         var enclosingByDistance = enclosing.sorted {
             direction.farEdgePosition(of: $0.frame) < direction.farEdgePosition(of: $1.frame)
         }
         if let nearest = enclosingByDistance.first {
-            let isInNearestStack = { (window: Window) in sameGeometry(nearest.frame, window.frame) }
-            // Enter the enclosing stack in its usual edge order.
+            let isInNearestStack = { (window: Window) in windowsShareStack(nearest.frame, window.frame) }
+            // Keep the nearest enclosing stack ahead of other enclosing windows.
             enclosingByDistance = enclosing.filter(isInNearestStack)
                 + enclosingByDistance.filter { !isInNearestStack($0) }
         }
 
-        var directional = ahead.filter { !isStacked($0) }
+        var remainingStack = ahead.filter(isStacked)
+        var visitedStack = behind.filter(isStacked)
+        let stack = visitedStack + [local[index]] + remainingStack
+        let alignedEdgeTolerance: CGFloat = 16
+        var directional = ahead.filter { target in
+            guard !isStacked(target), traversal?.visitedNestedIDs?.contains(target.id) != true else { return false }
+            guard stack.count > 1 else { return true }
+
+            // A nested window flush with the entry edge is on the other side of the stack.
+            return !stack.contains { member in
+                isNested(target.frame, in: member.frame)
+                    && direction.edgePosition(of: target.frame) - direction.edgePosition(of: member.frame)
+                        <= alignedEdgeTolerance
+                    && direction.farEdgePosition(of: member.frame) - direction.farEdgePosition(of: target.frame)
+                        > alignedEdgeTolerance
+            }
+        }
         if direction == .left || direction == .right {
             let bySharedRow = Dictionary(grouping: directional) { window in
                 let frame = window.frame
@@ -83,19 +203,47 @@ func rankedCandidates(
             }
             directional = (bySharedRow[true] ?? []) + (bySharedRow[false] ?? [])
         }
-        let stackInsertion = directional.firstIndex { focusedFrame.contains($0.frame) }
-            ?? directional.endIndex
+        let entryID = traversal?.entryID ?? stackEntryID
+        if let cycle = peerCycle(in: stack, at: focusedWindowID, enteredAt: entryID) {
+            remainingStack = cycle.remaining
+            visitedStack = cycle.visited
+        }
 
-        return Array(directional[..<stackInsertion])
-            + ahead.filter(isStacked)
-            + directional[stackInsertion...]
-            + across
-            + enclosingByDistance
-            + behind.filter(isStacked)
+        let isNestedInStack = { (target: Window) in stack.contains { isNested(target.frame, in: $0.frame) } }
+        let stackInsertion = directional.firstIndex(where: isNestedInStack) ?? directional.endIndex
+
+        // An edge tie can split the same stack between the forward and enclosing slots.
+        let localTargets = frontmostStacks(in: directional + enclosingByDistance, zOrder: zOrder)
+        let enclosingStart = directional.count
+        var afterStack = localTargets[stackInsertion..<enclosingStart]
+        var stackTargets: [Window] = []
+        for peer in remainingStack {
+            // Prefer a directional nested window already in front of the next stable peer.
+            while let target = afterStack.first, isNestedInStack(target),
+                  zOrder[target.id, default: Int.max] < zOrder[peer.id, default: Int.max] {
+                stackTargets.append(target)
+                afterStack = afterStack.dropFirst()
+            }
+            stackTargets.append(peer)
+        }
+
+        let localForward = Array(localTargets[..<stackInsertion]) + stackTargets + afterStack
+        var ranked = localForward + frontmostStacks(in: across, zOrder: zOrder)
+            + localTargets[enclosingStart...] + visitedStack
+        if let traversal, let resume = enclosingStackResumption(traversal, from: focusedFrame, in: local) {
+            let destination = ranked.firstIndex { target in resume.peers.contains { $0.id == target.id } }
+                ?? localForward.count
+            if let position = ranked.firstIndex(where: { $0.id == resume.next.id }) {
+                ranked.remove(at: position)
+            }
+            ranked.insert(resume.next, at: destination)
+        }
+        return ranked
     }
 
     let sourceEdge = direction.edgePosition(of: sourceFrame)
     let start = local.firstIndex { direction.edgePosition(of: $0.frame) >= sourceEdge }
         ?? local.endIndex
-    return Array(local[start...]) + across
+    return frontmostStacks(in: local[start...], zOrder: zOrder)
+        + frontmostStacks(in: across, zOrder: zOrder)
 }

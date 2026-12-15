@@ -23,7 +23,7 @@ enum FocusCommand: Equatable {
             let source = desktop.focusedWindowIdentity
             switch self {
             case .direction(let direction):
-                if focus(toward: direction, in: desktop) {
+                if focus(toward: direction, in: desktop, history: &history) {
                     history.previousFocus = source
                 }
             case .last:
@@ -38,26 +38,38 @@ enum FocusCommand: Equatable {
                     throw WinchError("The previous window could not be focused.")
                 }
                 history.previousFocus = source
+                history.focusStackTraversal = nil
             }
         }
     }
 
     @MainActor
-    private func focus(toward direction: Direction, in desktop: Desktop) -> Bool {
+    private func focus(toward direction: Direction, in desktop: Desktop, history: inout WindowHistory) -> Bool {
         let focused = desktop.focusedWindow
+        let focusedID = focused?.id
         let sourceFrame = focused?.frame ?? CGRect(origin: desktop.pointerLocation, size: .zero)
+        let windows = desktop.visibleWindows()
+        let storedTraversal = history.focusStackTraversal
+        let traversal = storedTraversal?.direction == direction && storedTraversal?.focusedID == focusedID
+            ? storedTraversal : nil
         let candidates = rankedCandidates(
-            in: desktop.visibleWindows(),
+            in: windows,
             from: sourceFrame,
             toward: direction,
-            focusedWindowID: focused?.id,
-            displays: desktop.activeDisplayBounds()
+            focusedWindowID: focusedID,
+            displays: desktop.activeDisplayBounds(),
+            traversal: traversal
         )
 
         for candidate in candidates {
             guard let window = desktop.findWindow(candidate) else { continue }
             if let focused, window.matches(focused) { continue }
-            return desktop.focus(window, for: candidate)
+            guard desktop.focus(window, for: candidate) else { return false }
+
+            history.focusStackTraversal = nextStackTraversal(
+                toward: direction, from: focusedID, to: candidate, in: windows, continuing: traversal
+            )
+            return true
         }
         return false
     }

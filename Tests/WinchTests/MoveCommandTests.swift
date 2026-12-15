@@ -18,6 +18,7 @@ import Testing
 
 @Test(arguments: [
     ["move"], ["move", "diagonal"], ["move", "up", "-step"],
+    ["move", "center", "-step", "20"], ["move", "center", "-force"],
     ["move", "down", "-step", "0"], ["move", "left", "-step", "-10"],
     ["move", "right", "-step", "3.5"], ["move", "left", "-step", "10", "extra"],
     ["move", "left", "-force", "-force"], ["move", "left", "-step", "-force", "10"],
@@ -70,4 +71,18 @@ func stopsAtTheDisplayEdge(_ direction: Direction, _ origin: CGPoint, _ expected
 
     #expect(outward.position(from: frame, within: bounds) == frame.origin)
     #expect(inward.position(from: frame, within: bounds) == CGPoint(x: -20, y: 100))
+}
+
+@Test func movesTheWindowToTheCenterOfTheUsableDisplay() throws {
+    let move = try #require(MoveCommand(arguments: ["center"]))
+    #expect(WindowCommand(arguments: ["move", "center"]) == .move(move))
+    let bounds = CGRect(x: -1600, y: 48, width: 1201, height: 900)
+    let original = CGRect(x: -1550, y: 67, width: 400, height: 301)
+    let position = try #require(move.position(from: original, within: bounds))
+    let centered = CGRect(origin: position, size: original.size)
+
+    #expect(centered.midX == bounds.midX)
+    #expect(centered.midY == bounds.midY)
+    #expect(move.position(from: centered, within: bounds) == centered.origin)
+    #expect(move.position(from: original) == nil)
 }
