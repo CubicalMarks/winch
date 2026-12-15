@@ -49,7 +49,21 @@ extension Desktop {
 
     func updateFocusedWindow(
         missingWindow: String,
+        confirmationTimeout: Duration = .milliseconds(20),
         _ update: (AccessibleWindow, CGRect, CGRect?) throws(WinchError) -> Bool
+    ) throws(WinchError) {
+        try withFocusedWindow(missingWindow: missingWindow) { (window, original, bounds, identity, history) throws(WinchError) in
+            if try update(window, original, bounds), let identity,
+               let applied = window.frameAfterUpdate(from: original, timeout: confirmationTimeout),
+               applied != original {
+                history.recordFrame(original, for: identity)
+            }
+        }
+    }
+
+    func withFocusedWindow(
+        missingWindow: String,
+        _ update: (AccessibleWindow, CGRect, CGRect?, WindowIdentity?, inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
         guard let window = focusedWindow else { throw WinchError(missingWindow) }
 
@@ -58,14 +72,7 @@ extension Desktop {
             guard let original = window.frame else {
                 throw WinchError("Could not read the focused window's bounds.")
             }
-            if try update(window, original, visibleDisplayBounds(for: original)),
-               let identity = focusedWindowIdentity,
-               confirmAccessibilityChange({
-                   guard let applied = window.frame else { return false }
-                   return applied != original
-               }) {
-                history.recordFrame(original, for: identity)
-            }
+            try update(window, original, visibleDisplayBounds(for: original), focusedWindowIdentity, &history)
         }
     }
 }

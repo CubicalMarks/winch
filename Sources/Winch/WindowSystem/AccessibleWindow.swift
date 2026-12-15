@@ -35,6 +35,16 @@ struct AccessibleWindow {
         return CGRect(origin: position, size: size)
     }
 
+    func frameAfterUpdate(from original: CGRect, timeout: Duration) -> CGRect? {
+        var applied: CGRect?
+        _ = confirmAccessibilityChange(timeout: timeout) {
+            guard let frame else { return false }
+            applied = frame
+            return frame != original
+        }
+        return applied
+    }
+
     var size: CGSize? {
         guard let value: AXValue = accessibilityAttribute(element, kAXSizeAttribute) else { return nil }
         var size = CGSize.zero
@@ -92,9 +102,12 @@ struct AccessibleWindow {
     }
 }
 
-func confirmAccessibilityChange(_ isApplied: () -> Bool) -> Bool {
+func confirmAccessibilityChange(
+    timeout: Duration = .milliseconds(20),
+    _ isApplied: () -> Bool
+) -> Bool {
     let clock = ContinuousClock()
-    let deadline = clock.now + .milliseconds(20)
+    let deadline = clock.now + timeout
     while !isApplied() {
         if clock.now >= deadline { return false }
         Thread.sleep(forTimeInterval: 0.005)

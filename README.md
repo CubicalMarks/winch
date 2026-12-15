@@ -89,15 +89,21 @@ Fit the focused window to a region of its current display's usable area.
 
 ```sh
 winch snap left
+winch snap center
 winch snap right
 winch snap topLeft
 winch snap topRight
 winch snap bottomLeft
 winch snap bottomRight
 winch snap fill
+winch snap center -cycle thirds
+winch snap right -cycle -gap 12
+winch snap topLeft -gap 12
 ```
 
-- Left and right use the full height. Corners use a quarter of the display. Fill uses the entire usable area.
+- Left, center, and right use the full height and start at half width. Corners use a quarter of the display. Fill uses the entire usable area.
+- On `left`, `center`, and `right`, repeat a command with `-cycle` to step through widths `½ → ⅔ → ¾ → ¼ → ⅓`. Use `-cycle thirds` for `½ → ⅔ → ⅓` or `-cycle fourths` for `½ → ¾ → ¼`. Winch remembers the last requested step if the app limits the width. When starting a cycle, Winch uses the current frame to find a matching step or starts at half width.
+- `-gap` sets the spacing in whole screen points. A gap of 12 leaves 12 points between adjacent tiles that use the same gap and along the usable left, right, and bottom edges. Windows snap flush to the usable top edge. The default is 0.
 - An app may constrain the size or position it accepts.
 
 ### Undo a window change
@@ -109,6 +115,25 @@ winch undo
 ```
 
 Winch keeps the last 50 frame changes across windows and the previous focus target in shared memory for the current macOS login session. Each command can access that history without a background helper. A new login starts with empty history, and macOS releases the memory at reboot. Winch matches windows by macOS window ID, process ID, and app launch time.
+
+## Keyboard shortcuts with skhd
+
+Add these bindings to your skhd config, usually `~/.config/skhd/skhdrc`. Give `skhd` Accessibility access in **System Settings → Privacy & Security → Accessibility**. If you installed Winch elsewhere, replace `~/.local/bin/winch` with the full path to your binary. [skhd setup and configuration](https://github.com/asmvik/skhd#readme)
+
+```text
+shift + cmd - left    : ~/.local/bin/winch focus left
+shift + cmd - right   : ~/.local/bin/winch focus right
+shift + cmd - up      : ~/.local/bin/winch focus up
+shift + cmd - down    : ~/.local/bin/winch focus down
+
+ctrl + alt - left     : ~/.local/bin/winch snap left -cycle -gap 8
+ctrl + alt - space    : ~/.local/bin/winch snap center -cycle -gap 8
+ctrl + alt - right    : ~/.local/bin/winch snap right -cycle -gap 8
+ctrl + alt - return   : ~/.local/bin/winch snap fill
+ctrl + alt - backspace : ~/.local/bin/winch undo
+```
+
+Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run `skhd --reload`.
 
 ## Test
 
