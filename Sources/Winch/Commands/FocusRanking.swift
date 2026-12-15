@@ -104,7 +104,23 @@ func rankedCandidates(
                 + enclosingByDistance.filter { !isInNearestStack($0) }
         }
 
-        var directional = ahead.filter { !isStacked($0) }
+        var remainingStack = ahead.filter(isStacked)
+        var visitedStack = behind.filter(isStacked)
+        let stack = visitedStack + [local[index]] + remainingStack
+        let alignedEdgeTolerance: CGFloat = 16
+        var directional = ahead.filter { target in
+            guard !isStacked(target) else { return false }
+            guard stack.count > 1 else { return true }
+
+            // A nested window flush with the entry edge is on the other side of the stack.
+            return !stack.contains { member in
+                member.frame.contains(target.frame)
+                    && direction.edgePosition(of: target.frame) - direction.edgePosition(of: member.frame)
+                        <= alignedEdgeTolerance
+                    && direction.farEdgePosition(of: member.frame) - direction.farEdgePosition(of: target.frame)
+                        > alignedEdgeTolerance
+            }
+        }
         if direction == .left || direction == .right {
             let bySharedRow = Dictionary(grouping: directional) { window in
                 let frame = window.frame
@@ -113,29 +129,32 @@ func rankedCandidates(
             }
             directional = (bySharedRow[true] ?? []) + (bySharedRow[false] ?? [])
         }
-        let stackInsertion = directional.firstIndex { focusedFrame.contains($0.frame) }
-            ?? directional.endIndex
-
-        var remainingStack = ahead.filter(isStacked)
-        var visitedStack = behind.filter(isStacked)
+        var containingFrames = [focusedFrame]
         if let stackEntryID {
-            let stack = visitedStack + [local[index]] + remainingStack
             if let entry = stack.firstIndex(where: { $0.id == stackEntryID }) {
                 // Keep the stable edge and ID order, starting at the member we entered.
                 let cycle = Array(stack[entry...]) + stack[..<entry]
                 if let current = cycle.firstIndex(where: { $0.id == focusedWindowID }) {
                     remainingStack = Array(cycle[(current + 1)...])
                     visitedStack = Array(cycle[..<current])
+                    // Offset members can expose a window that another member fully encloses.
+                    containingFrames = stack.map(\.frame)
                 }
             }
         }
 
-        let directionalByStack = frontmostStacks(in: directional, zOrder: zOrder)
-        return Array(directionalByStack[..<stackInsertion])
+        let stackInsertion = directional.firstIndex { target in
+            containingFrames.contains { $0.contains(target.frame) }
+        } ?? directional.endIndex
+
+        // An edge tie can split the same stack between the forward and enclosing slots.
+        let localTargets = frontmostStacks(in: directional + enclosingByDistance, zOrder: zOrder)
+        let enclosingStart = directional.count
+        return Array(localTargets[..<stackInsertion])
             + remainingStack
-            + directionalByStack[stackInsertion...]
+            + localTargets[stackInsertion..<enclosingStart]
             + frontmostStacks(in: across, zOrder: zOrder)
-            + frontmostStacks(in: enclosingByDistance, zOrder: zOrder)
+            + localTargets[enclosingStart...]
             + visitedStack
     }
 
