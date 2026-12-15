@@ -2,11 +2,15 @@ enum WindowCommand: Equatable {
     case focus(FocusCommand)
     case move(MoveCommand)
     case resize(ResizeCommand)
+    case snap(SnapCommand)
+    case undo(UndoCommand)
 
     static let usage = """
     Usage: \(FocusCommand.usage)
            \(MoveCommand.usage)
            \(ResizeCommand.usage)
+           \(SnapCommand.usage)
+           \(UndoCommand.usage)
     """
 
     init?(arguments: [String]) {
@@ -20,6 +24,12 @@ enum WindowCommand: Equatable {
         case "increase", "decrease":
             guard let command = ResizeCommand(arguments: arguments[...]) else { return nil }
             self = .resize(command)
+        case "snap":
+            guard let command = SnapCommand(arguments: arguments.dropFirst()) else { return nil }
+            self = .snap(command)
+        case "undo":
+            guard let command = UndoCommand(arguments: arguments.dropFirst()) else { return nil }
+            self = .undo(command)
         default:
             return nil
         }
@@ -28,9 +38,11 @@ enum WindowCommand: Equatable {
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
         switch self {
-        case .focus(let command): command.run(in: desktop)
+        case .focus(let command): try command.run(in: desktop)
         case .move(let command): try command.run(in: desktop)
         case .resize(let command): try command.run(in: desktop)
+        case .snap(let command): try command.run(in: desktop)
+        case .undo(let command): try command.run(in: desktop)
         }
     }
 }

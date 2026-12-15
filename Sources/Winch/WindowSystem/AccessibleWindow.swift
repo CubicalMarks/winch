@@ -1,5 +1,6 @@
 import ApplicationServices
 import CoreGraphics
+import Foundation
 
 func accessibilityAttribute<T>(_ element: AXUIElement, _ name: String) -> T? {
     var value: CFTypeRef?
@@ -89,4 +90,14 @@ struct AccessibleWindow {
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     }
+}
+
+func confirmAccessibilityChange(_ isApplied: () -> Bool) -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now + .milliseconds(20)
+    while !isApplied() {
+        if clock.now >= deadline { return false }
+        Thread.sleep(forTimeInterval: 0.005)
+    }
+    return true
 }

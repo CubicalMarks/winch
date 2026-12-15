@@ -3,7 +3,7 @@ import Testing
 
 @Test(arguments: [Direction.left, .right, .up, .down])
 func parsesFocusWithADirection(_ direction: Direction) {
-    #expect(WindowCommand(arguments: ["focus", direction.rawValue]) == .focus(FocusCommand(direction: direction)))
+    #expect(WindowCommand(arguments: ["focus", direction.rawValue]) == .focus(.direction(direction)))
     #expect(WindowCommand(arguments: [direction.rawValue]) == nil)
 }
 

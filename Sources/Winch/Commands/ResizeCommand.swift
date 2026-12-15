@@ -68,7 +68,7 @@ struct ResizeCommand: Equatable {
     func run(in desktop: Desktop) throws(WinchError) {
         try desktop.updateFocusedWindow(
             missingWindow: "No focused window to resize."
-        ) { (window, original, bounds) throws(WinchError) in
+        ) { (window, original, bounds) throws(WinchError) -> Bool in
             guard let target = targetSize(from: original, within: bounds) else {
                 throw WinchError("The requested resize would result in an invalid window size.")
             }
@@ -78,6 +78,7 @@ struct ResizeCommand: Equatable {
             guard applyResize(from: original, to: planned, within: bounds, on: window, in: desktop) else {
                 throw WinchError("The focused window could not be resized as requested.")
             }
+            return true
         }
     }
 

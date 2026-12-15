@@ -11,9 +11,9 @@ struct MoveCommand: Equatable {
     func run(in desktop: Desktop) throws(WinchError) {
         try desktop.updateFocusedWindow(
             missingWindow: "No focused window to move."
-        ) { (window, original, bounds) throws(WinchError) in
+        ) { (window, original, bounds) throws(WinchError) -> Bool in
             let destination = position(from: original, within: bounds)
-            if destination == original.origin { return }
+            if destination == original.origin { return false }
 
             guard window.canMove else {
                 throw WinchError("The focused window does not support moving.")
@@ -22,6 +22,7 @@ struct MoveCommand: Equatable {
             guard moved else {
                 throw WinchError("The focused window could not be moved as requested.")
             }
+            return true
         }
     }
 

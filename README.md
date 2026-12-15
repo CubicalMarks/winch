@@ -41,8 +41,10 @@ winch focus left
 winch focus right
 winch focus up
 winch focus down
+winch focus last
 ```
 
+- `focus last` returns to the window you left with a Winch focus command. Press it again to switch back. The previous window must still be visible.
 - Winch starts from the focused window or uses the pointer when no focused window is available.
 - Right orders windows by their left edge, left by their right edge, down by their top edge, and up by their bottom edge. Windows that share an edge keep a consistent order as focus changes.
 - Left and right prefer windows that overlap vertically by at least half the shorter window's height. Edge order applies within each group.
@@ -81,13 +83,40 @@ winch decrease vertical -anchor bottom
 - With an anchor, growth stops when a moving edge reaches the usable display boundary. For example, increasing width with `topLeft` moves only the right edge, while decreasing height with `bottom` moves only the top edge.
 - An app may round the change to its supported sizes.
 
+### Snap the focused window
+
+Fit the focused window to a region of its current display's usable area.
+
+```sh
+winch snap left
+winch snap right
+winch snap topLeft
+winch snap topRight
+winch snap bottomLeft
+winch snap bottomRight
+winch snap fill
+```
+
+- Left and right use the full height. Corners use a quarter of the display. Fill uses the entire usable area.
+- An app may constrain the size or position it accepts.
+
+### Undo a window change
+
+Restore the frame from before the most recent Winch move, resize, or snap on the focused window. Repeating the command steps back through that window's history.
+
+```sh
+winch undo
+```
+
+Winch keeps the last 50 frame changes across windows and the previous focus target in shared memory for the current macOS login session. Each command can access that history without a background helper. A new login starts with empty history, and macOS releases the memory at reboot. Winch matches windows by macOS window ID, process ID, and app launch time.
+
 ## Test
 
 ```sh
 make test
 ```
 
-The tests cover directional edge ordering, enclosing windows, stack cycling, pointer fallback, and window movement and resize geometry without requiring Accessibility permissions.
+The tests cover directional edge ordering, enclosing windows, stack cycling, pointer fallback, window move, resize, and snap geometry, and shared-memory history without requiring Accessibility permissions.
 
 ## License
 
