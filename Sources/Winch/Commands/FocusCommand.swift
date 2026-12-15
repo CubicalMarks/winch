@@ -49,15 +49,16 @@ enum FocusCommand: Equatable {
         let focusedID = focused?.id
         let sourceFrame = focused?.frame ?? CGRect(origin: desktop.pointerLocation, size: .zero)
         let windows = desktop.visibleWindows()
-        let traversal = history.focusStackTraversal
-        let entryID = traversal?.direction == direction && traversal?.focusedID == focusedID ? traversal?.entryID : nil
+        let storedTraversal = history.focusStackTraversal
+        let traversal = storedTraversal?.direction == direction && storedTraversal?.focusedID == focusedID
+            ? storedTraversal : nil
         let candidates = rankedCandidates(
             in: windows,
             from: sourceFrame,
             toward: direction,
             focusedWindowID: focusedID,
             displays: desktop.activeDisplayBounds(),
-            stackEntryID: entryID
+            traversal: traversal
         )
 
         for candidate in candidates {
@@ -65,11 +66,9 @@ enum FocusCommand: Equatable {
             if let focused, window.matches(focused) { continue }
             guard desktop.focus(window, for: candidate) else { return false }
 
-            let previousFrame = windows.first { $0.id == focusedID }?.frame ?? sourceFrame
-            let stackEntry = windowsShareStack(previousFrame, candidate.frame) ? entryID : candidate.id
-            history.focusStackTraversal = stackEntry.map {
-                WindowHistory.FocusStackTraversal(direction: direction, entryID: $0, focusedID: candidate.id)
-            }
+            history.focusStackTraversal = nextStackTraversal(
+                toward: direction, from: focusedID, to: candidate, in: windows, continuing: traversal
+            )
             return true
         }
         return false

@@ -17,6 +17,8 @@ struct WindowHistory: Codable, Equatable {
         let direction: Direction
         let entryID: CGWindowID
         let focusedID: CGWindowID
+        var nestedFromPeerID: CGWindowID?
+        var visitedNestedIDs: Set<CGWindowID>?
     }
 
     private static let frameLimit = 50

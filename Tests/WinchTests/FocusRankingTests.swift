@@ -133,7 +133,7 @@ func visitsBothStackedWindowsAndTheSmallerWindow(_ direction: Direction, _ offse
     let small = Window(pid: 1, frame: CGRect(x: 550, y: 220, width: 470, height: 350), id: 3)
 
     #expect(rankedCandidates(
-        in: [first, small, second], from: first.frame, toward: direction, focusedWindowID: first.id
+        in: [first, second, small], from: first.frame, toward: direction, focusedWindowID: first.id
     ).first?.id == second.id)
     #expect(rankedCandidates(
         in: [second, first, small], from: second.frame, toward: direction, focusedWindowID: second.id
@@ -306,9 +306,9 @@ func entersAnExternalStackAtTheFrontmostWindow(_ offsetStack: Bool) {
                                  focusedWindowID: inner.id)
     #expect(entry.first?.id == front.id)
 
-    let first = rankedCandidates(in: [front, inner, middle, rear], from: stack, toward: .right,
+    let first = rankedCandidates(in: [front, middle, rear, inner], from: stack, toward: .right,
                                  focusedWindowID: front.id, stackEntryID: front.id)
-    let second = rankedCandidates(in: [rear, front, inner, middle], from: stack, toward: .right,
+    let second = rankedCandidates(in: [rear, front, middle, inner], from: stack, toward: .right,
                                   focusedWindowID: rear.id, stackEntryID: front.id)
     let third = rankedCandidates(in: [middle, rear, front, inner], from: stack, toward: .right,
                                  focusedWindowID: middle.id, stackEntryID: front.id)
@@ -346,9 +346,9 @@ func finishesAnEnteredOffsetStackBeforeLeavingForAPartlyExposedWindow(_ directio
 
     let fromInner = rankedCandidates(in: [inner, offset, entry, rear], from: inner.frame, toward: direction,
                                      focusedWindowID: inner.id)
-    let fromEntry = rankedCandidates(in: [entry, inner, offset, rear], from: entry.frame, toward: direction,
+    let fromEntry = rankedCandidates(in: [entry, offset, rear, inner], from: entry.frame, toward: direction,
                                      focusedWindowID: entry.id, stackEntryID: entry.id)
-    let fromOffset = rankedCandidates(in: [offset, entry, inner, rear], from: offset.frame, toward: direction,
+    let fromOffset = rankedCandidates(in: [offset, entry, rear, inner], from: offset.frame, toward: direction,
                                       focusedWindowID: offset.id, stackEntryID: entry.id)
     let fromRear = rankedCandidates(in: [rear, offset, entry, inner], from: rear.frame, toward: direction,
                                     focusedWindowID: rear.id, stackEntryID: entry.id)
@@ -359,10 +359,14 @@ func finishesAnEnteredOffsetStackBeforeLeavingForAPartlyExposedWindow(_ directio
     #expect(fromRear.first?.id == inner.id)
 }
 
-@Test(arguments: [
-    (Direction.left, Direction.right), (.right, .left), (.up, .down), (.down, .up),
-])
-func staysInAFilledStackAfterLeavingAnOppositeEdgeAlignedWindow(_ direction: Direction, _ reverse: Direction) {
+@Test(arguments: [Direction.left, .right, .up, .down], [0.0, 5.0])
+func staysInAFilledStackAfterLeavingAnOppositeEdgeAlignedWindow(_ direction: Direction, _ overhang: CGFloat) {
+    let reverse: Direction = switch direction {
+    case .left: .right
+    case .right: .left
+    case .up: .down
+    case .down: .up
+    }
     // Start with the measured leftward layout, then mirror or transpose the frames.
     func orient(_ frame: CGRect) -> CGRect {
         switch direction {
@@ -375,7 +379,7 @@ func staysInAFilledStackAfterLeavingAnOppositeEdgeAlignedWindow(_ direction: Dir
 
     let codex = Window(pid: 1, frame: orient(CGRect(x: 2, y: 39, width: 1796, height: 1128)), id: 1)
     let terminal = Window(pid: 2, frame: orient(CGRect(x: 2, y: 39, width: 1794, height: 1127)), id: 2)
-    let browser = Window(pid: 3, frame: orient(CGRect(x: 605, y: 39, width: 1185, height: 1120)), id: 3)
+    let browser = Window(pid: 3, frame: orient(CGRect(x: 605, y: 39 - overhang, width: 1185, height: 1120)), id: 3)
 
     let entering = rankedCandidates(in: [browser, codex, terminal], from: browser.frame, toward: direction,
                                     focusedWindowID: browser.id)
@@ -390,4 +394,52 @@ func staysInAFilledStackAfterLeavingAnOppositeEdgeAlignedWindow(_ direction: Dir
     #expect(fromCodex.map(\.id) == [terminal.id])
     #expect(fromTerminal.map(\.id) == [codex.id])
     #expect(backToBrowser.first?.id == browser.id)
+}
+
+@Test func largerOverhangLeavesAWindowAsAnIndependentTarget() {
+    let front = Window(pid: 1, frame: CGRect(x: 0, y: 40, width: 1800, height: 1120), id: 1)
+    let rear = Window(pid: 2, frame: front.frame, id: 2)
+    let browser = Window(pid: 3, frame: CGRect(x: 600, y: 20, width: 1193, height: 1120), id: 3)
+    let targets = rankedCandidates(in: [front, browser, rear], from: front.frame, toward: .left,
+                                    focusedWindowID: front.id, stackEntryID: front.id)
+
+    #expect(targets.first?.id == browser.id)
+}
+
+@Test(arguments: [Direction.right, .left, .down, .up])
+func focusesASandwichedNestedWindowThenResumesThePeerCycle(_ direction: Direction) throws {
+    func orient(_ frame: CGRect) -> CGRect {
+        switch direction {
+        case .right: frame
+        case .left: CGRect(x: -frame.maxX, y: frame.minY, width: frame.width, height: frame.height)
+        case .down: CGRect(x: frame.minY, y: frame.minX, width: frame.height, height: frame.width)
+        case .up: CGRect(x: frame.minY, y: -frame.maxX, width: frame.height, height: frame.width)
+        }
+    }
+
+    let front = Window(pid: 1, frame: orient(CGRect(x: 0, y: 47, width: 1796, height: 1128)), id: 1)
+    let browser = Window(pid: 2, frame: orient(CGRect(x: 604, y: 39, width: 1188, height: 1122)), id: 2)
+    let rear = Window(pid: 3, frame: orient(CGRect(x: 0, y: 39, width: 1794, height: 1127)), id: 3)
+    let fromFront = rankedCandidates(in: [front, browser, rear], from: front.frame, toward: direction,
+                                     focusedWindowID: front.id)
+    #expect(fromFront.map(\.id) == [browser.id, rear.id])
+    let fromFrontWithRearAboveBrowser = rankedCandidates(
+        in: [front, rear, browser], from: front.frame, toward: direction, focusedWindowID: front.id
+    )
+    #expect(fromFrontWithRearAboveBrowser.map(\.id) == [rear.id, browser.id])
+
+    let fromBrowser = [browser, front, rear]
+    let nested = try #require(nextStackTraversal(
+        toward: direction, from: front.id, to: browser, in: [front, browser, rear], continuing: nil
+    ))
+    let resume = rankedCandidates(in: fromBrowser, from: browser.frame, toward: direction,
+                                  focusedWindowID: browser.id, traversal: nested)
+    #expect(resume.first?.id == rear.id)
+
+    let resumed = try #require(nextStackTraversal(
+        toward: direction, from: browser.id, to: rear, in: fromBrowser, continuing: nested
+    ))
+    let wrap = rankedCandidates(in: [rear, browser, front], from: rear.frame, toward: direction,
+                                focusedWindowID: rear.id, traversal: resumed)
+    #expect(wrap.first?.id == front.id)
 }
