@@ -1,5 +1,6 @@
 import ApplicationServices
 import CoreGraphics
+import Foundation
 
 func accessibilityAttribute<T>(_ element: AXUIElement, _ name: String) -> T? {
     var value: CFTypeRef?
@@ -84,10 +85,19 @@ struct AccessibleWindow {
         return AXUIElementSetAttributeValue(element, name as CFString, value) == .success
     }
 
-    func raiseAndFocus() -> Bool {
-        let raised = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
-        let madeMain = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-        let focused = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        return raised == .success || madeMain == .success || focused == .success
+    func raiseAndFocus() {
+        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     }
+}
+
+func confirmAccessibilityChange(_ isApplied: () -> Bool) -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now + .milliseconds(20)
+    while !isApplied() {
+        if clock.now >= deadline { return false }
+        Thread.sleep(forTimeInterval: 0.005)
+    }
+    return true
 }

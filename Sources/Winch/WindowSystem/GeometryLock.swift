@@ -4,6 +4,7 @@ import Foundation
 
 extension Desktop {
     func withWindowHistory(
+        skipIfBusy: Bool = false,
         _ update: (inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
         // Use the same lock regardless of TMPDIR overrides in a terminal or hotkey runner.
@@ -19,7 +20,10 @@ extension Desktop {
         guard lock >= 0 else { throw WinchError("Could not open the window geometry lock.") }
         defer { close(lock) }
         if flock(lock, LOCK_EX | LOCK_NB) != 0 {
-            if errno == EWOULDBLOCK { return }
+            if errno == EWOULDBLOCK {
+                if skipIfBusy { return }
+                throw WinchError("Another Winch command is in progress.")
+            }
             throw WinchError("Could not acquire the window geometry lock.")
         }
 
@@ -49,12 +53,17 @@ extension Desktop {
     ) throws(WinchError) {
         guard let window = focusedWindow else { throw WinchError(missingWindow) }
 
-        try withWindowHistory { (history) throws(WinchError) in
+        // Drop overlapping geometry key repeats rather than letting them queue.
+        try withWindowHistory(skipIfBusy: true) { (history) throws(WinchError) in
             guard let original = window.frame else {
                 throw WinchError("Could not read the focused window's bounds.")
             }
             if try update(window, original, visibleDisplayBounds(for: original)),
-               let identity = focusedWindowIdentity {
+               let identity = focusedWindowIdentity,
+               confirmAccessibilityChange({
+                   guard let applied = window.frame else { return false }
+                   return applied != original
+               }) {
                 history.recordFrame(original, for: identity)
             }
         }

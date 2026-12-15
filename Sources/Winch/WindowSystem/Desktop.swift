@@ -52,7 +52,15 @@ struct Desktop {
         if candidate.pid != activeApplication.processIdentifier {
             NSRunningApplication(processIdentifier: candidate.pid)?.activate(options: [])
         }
-        return window.raiseAndFocus()
+        window.raiseAndFocus()
+        let system = AXUIElementCreateSystemWide()
+        return confirmAccessibilityChange {
+            guard let app: AXUIElement = accessibilityAttribute(system, kAXFocusedApplicationAttribute),
+                  let focused: AXUIElement = accessibilityAttribute(app, kAXFocusedWindowAttribute)
+            else { return false }
+
+            return window.matches(AccessibleWindow(focused))
+        }
     }
 
     func activeDisplayBounds() -> [CGRect] {
