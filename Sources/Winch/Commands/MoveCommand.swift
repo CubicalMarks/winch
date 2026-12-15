@@ -1,18 +1,23 @@
 import CoreGraphics
 
-struct MoveCommand: Equatable {
-    static let usage = "winch move left|right|up|down [-step POINTS] [-force]"
+enum MoveCommand: Equatable {
+    static let usage = "winch move left|right|up|down [-step POINTS] [-force]\n       winch move center"
 
-    let direction: Direction
-    let step: Int
-    var force = false
+    case directional(Direction, step: Int, force: Bool)
+    case center
+
+    init(direction: Direction, step: Int, force: Bool = false) {
+        self = .directional(direction, step: step, force: force)
+    }
 
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
         try desktop.updateFocusedWindow(
             missingWindow: "No focused window to move."
         ) { (window, original, bounds) throws(WinchError) -> Bool in
-            let destination = position(from: original, within: bounds)
+            guard let destination = position(from: original, within: bounds) else {
+                throw WinchError("Could not find a display for the focused window.")
+            }
             if destination == original.origin { return false }
 
             guard window.canMove else {
@@ -26,7 +31,10 @@ struct MoveCommand: Equatable {
         }
     }
 
-    func position(from frame: CGRect, within bounds: CGRect? = nil) -> CGPoint {
+    func position(from frame: CGRect, within bounds: CGRect? = nil) -> CGPoint? {
+        guard case let .directional(direction, step, force) = self else {
+            return bounds.map { CGPoint(x: $0.midX - frame.width / 2, y: $0.midY - frame.height / 2) }
+        }
         let distance = CGFloat(step)
 
         func advance(_ origin: CGFloat, by offset: CGFloat, limit: CGFloat?) -> CGFloat {
@@ -57,9 +65,13 @@ struct MoveCommand: Equatable {
 
 extension MoveCommand {
     init?(arguments: ArraySlice<String>) {
-        guard let value = arguments.first, let direction = Direction(rawValue: value) else {
-            return nil
+        guard let value = arguments.first else { return nil }
+        if value == "center" {
+            guard arguments.count == 1 else { return nil }
+            self = .center
+            return
         }
+        guard let direction = Direction(rawValue: value) else { return nil }
 
         var options = arguments.dropFirst()
         let force: Bool

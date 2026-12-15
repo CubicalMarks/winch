@@ -53,16 +53,18 @@ winch focus last
 
 ### Move the focused window
 
-Shift the focused window left, right, up, or down.
+Shift the focused window left, right, up, down, or to the center of its display.
 
 ```sh
 winch move left -step 10
 winch move down -step 25
 winch move right
 winch move right -step 40 -force
+winch move center
 ```
 
-- `-step` sets how far the window moves.
+- `move center` centers the window in its display’s usable area and keeps its current size.
+- For directional moves, `-step` sets how far the window moves.
 - Movement stops at the current display's usable edge. Use `-force` to move past it where macOS and the app allow.
 
 ### Resize the focused window
