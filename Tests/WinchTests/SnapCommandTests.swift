@@ -1,9 +1,11 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Winch
 
 @Test(arguments: [
     ("left", CGRect(x: -401, y: 24, width: 400, height: 601)),
+    ("center", CGRect(x: -200.5, y: 24, width: 400, height: 601)),
     ("right", CGRect(x: -1, y: 24, width: 401, height: 601)),
     ("topLeft", CGRect(x: -401, y: 24, width: 400, height: 300)),
     ("topRight", CGRect(x: -1, y: 24, width: 401, height: 300)),
@@ -107,4 +109,41 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
 
     #expect(left.frame(in: bounds, from: leftFrame) == CGRect(x: 0, y: 39, width: 1350, height: 1130))
     #expect(right.frame(in: bounds, from: rightFrame) == CGRect(x: 600, y: 39, width: 1200, height: 1130))
+}
+
+@Test func cyclesCenteredWidthsWithAGapAndKeepsTheMidpoint() throws {
+    let command = try #require(SnapCommand(arguments: ["center", "-cycle", "thirds", "-gap", "11"]))
+    let bounds = CGRect(x: -401, y: 24, width: 801, height: 601)
+    var current = CGRect(x: -320, y: 100, width: 400, height: 300)
+
+    for width: CGFloat in [389, 523, 256, 389] {
+        let frame = try #require(command.frame(in: bounds, from: current))
+        #expect(frame.width == width)
+        #expect(frame.midX == bounds.midX)
+        #expect(frame.minY == bounds.minY)
+        #expect(bounds.maxY - frame.maxY == 11)
+        current = frame
+    }
+}
+
+@Test func advancesPastAClampedStepToAReachableWidth() throws {
+    let command = try #require(SnapCommand(arguments: ["left", "-cycle"]))
+    let bounds = CGRect(x: 0, y: 0, width: 1800, height: 1000)
+    let launch = Date(timeIntervalSince1970: 12345)
+    let window = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
+    let anotherWindow = WindowIdentity(pid: 100, id: 2, launchedAt: launch)
+    let quarter = try #require(command.frame(
+        in: bounds, from: CGRect(x: 0, y: 0, width: 1350, height: 1000)
+    ))
+    let clamped = CGRect(x: 0, y: 0, width: 520, height: 1000)
+    let progress = SnapCommand.CycleProgress(
+        window: window, command: command, bounds: bounds, requested: quarter, applied: clamped
+    )
+
+    #expect(quarter.width == 450)
+    #expect(command.frame(in: bounds, from: clamped, for: window, continuing: progress)?.width == 600)
+    #expect(command.frame(in: bounds, from: clamped, for: anotherWindow, continuing: progress)?.width == 900)
+    #expect(command.frame(
+        in: bounds, from: clamped.offsetBy(dx: 30, dy: 0), for: window, continuing: progress
+    )?.width == 900)
 }

@@ -16,8 +16,10 @@ struct WindowHistory: Codable, Equatable {
     private static let frameLimit = 50
     private var frameChanges: [FrameChange] = []
     var previousFocus: WindowIdentity?
+    var lastSnapCycle: SnapCommand.CycleProgress?
 
     mutating func recordFrame(_ frame: CGRect, for window: WindowIdentity) {
+        clearSnapCycle(for: window)
         frameChanges.append(FrameChange(window: window, frame: frame))
         if frameChanges.count > Self.frameLimit {
             frameChanges.removeFirst(frameChanges.count - Self.frameLimit)
@@ -28,7 +30,12 @@ struct WindowHistory: Codable, Equatable {
         frameChanges.last { $0.window == window }?.frame
     }
 
+    mutating func clearSnapCycle(for window: WindowIdentity) {
+        if lastSnapCycle?.window == window { lastSnapCycle = nil }
+    }
+
     mutating func discardPreviousFrame(for window: WindowIdentity) {
+        clearSnapCycle(for: window)
         if let index = frameChanges.lastIndex(where: { $0.window == window }) {
             frameChanges.remove(at: index)
         }

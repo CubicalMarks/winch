@@ -35,6 +35,16 @@ struct AccessibleWindow {
         return CGRect(origin: position, size: size)
     }
 
+    func frameAfterUpdate(from original: CGRect, timeout: Duration) -> CGRect? {
+        var applied: CGRect?
+        _ = confirmAccessibilityChange(timeout: timeout) {
+            guard let frame else { return false }
+            applied = frame
+            return frame != original
+        }
+        return applied
+    }
+
     var size: CGSize? {
         guard let value: AXValue = accessibilityAttribute(element, kAXSizeAttribute) else { return nil }
         var size = CGSize.zero
