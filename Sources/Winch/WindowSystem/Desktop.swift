@@ -56,7 +56,7 @@ struct Desktop {
         let system = AXUIElementCreateSystemWide()
         return confirmAccessibilityChange {
             guard let app: AXUIElement = accessibilityAttribute(system, kAXFocusedApplicationAttribute),
-                  let focused: AXUIElement = accessibilityAttribute(app, kAXFocusedWindowAttribute)
+                let focused: AXUIElement = accessibilityAttribute(app, kAXFocusedWindowAttribute)
             else { return false }
 
             return window.matches(AccessibleWindow(focused))
@@ -99,10 +99,12 @@ struct Desktop {
     }
 
     func visibleWindows() -> [Window] {
-        guard let list = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return [] }
+        guard
+            let list = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else { return [] }
 
         return list.compactMap { info in
             guard
@@ -128,7 +130,7 @@ struct Desktop {
 
         let changesSize = target.size != original.size
         let changesPosition = target.origin != original.origin
-        guard (!changesSize || window.canResize), (!changesPosition || window.canMove) else {
+        guard !changesSize || window.canResize, !changesPosition || window.canMove else {
             return false
         }
 
@@ -137,8 +139,9 @@ struct Desktop {
             let expands = target.width > original.width || target.height > original.height
             if expands && changesPosition { _ = window.setPosition(target.origin) }
 
-            if (!changesSize || window.setSize(target.size)),
-               (!changesPosition && !window.canMove) || window.setPosition(target.origin) {
+            if !changesSize || window.setSize(target.size),
+                (!changesPosition && !window.canMove) || window.setPosition(target.origin)
+            {
                 return true
             }
 
@@ -152,7 +155,8 @@ struct Desktop {
         // Enhanced UI can animate each write and interrupt the previous one.
         let enhancedUI = "AXEnhancedUserInterface"
         let wasEnhanced: Bool = accessibilityAttribute(accessibleApplication, enhancedUI) ?? false
-        let suspended = wasEnhanced
+        let suspended =
+            wasEnhanced
             && AXUIElementSetAttributeValue(accessibleApplication, enhancedUI as CFString, kCFBooleanFalse) == .success
         defer {
             if suspended {

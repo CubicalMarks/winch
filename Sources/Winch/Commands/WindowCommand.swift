@@ -6,12 +6,12 @@ enum WindowCommand: Equatable {
     case undo(UndoCommand)
 
     static let usage = """
-    Usage: \(FocusCommand.usage)
-           \(MoveCommand.usage)
-           \(ResizeCommand.usage)
-           \(SnapCommand.usage)
-           \(UndoCommand.usage)
-    """
+        Usage: \(FocusCommand.usage)
+               \(MoveCommand.usage)
+               \(ResizeCommand.usage)
+               \(SnapCommand.usage)
+               \(UndoCommand.usage)
+        """
 
     init?(arguments: [String]) {
         switch arguments.first {
@@ -52,8 +52,8 @@ let defaultWindowStep = 10
 func parseWindowStep(_ arguments: ArraySlice<String>) -> Int? {
     if arguments.isEmpty { return defaultWindowStep }
     guard arguments.count == 2,
-          let option = arguments.first, option == "-step" || option == "--step",
-          let step = arguments.last.flatMap(Int.init), step > 0
+        let option = arguments.first, option == "-step" || option == "--step",
+        let step = arguments.last.flatMap(Int.init), step > 0
     else { return nil }
     return step
 }

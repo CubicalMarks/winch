@@ -2,6 +2,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import Testing
+
 @testable import Winch
 
 @Test func historySurvivesReopeningSharedMemoryAndRestoresEachWindowInOrder() throws {

@@ -1,7 +1,9 @@
 import CoreGraphics
 
 struct SnapCommand: Codable, Equatable {
-    static let usage = "winch snap left|center|right|topLeft|topRight|bottomLeft|bottomRight|fill [-cycle [all|thirds|fourths]] [-gap POINTS]"
+    static let usage =
+        "winch snap left|center|right|topLeft|topRight|bottomLeft|bottomRight|fill"
+        + " [-cycle [all|thirds|fourths]] [-gap POINTS]"
 
     private enum Placement: String, Codable {
         case left, center, right, topLeft, topRight, bottomLeft, bottomRight, fill
@@ -9,7 +11,11 @@ struct SnapCommand: Codable, Equatable {
 
     private enum Width: Int {
         // Twelfths give the complementary fractions a common split coordinate.
-        case quarter = 3, third = 4, half = 6, twoThirds = 8, threeQuarters = 9
+        case quarter = 3
+        case third = 4
+        case half = 6
+        case twoThirds = 8
+        case threeQuarters = 9
 
         func points(in width: CGFloat, complemented: Bool = false) -> CGFloat {
             let units = complemented ? 12 - rawValue : rawValue
@@ -82,8 +88,9 @@ struct SnapCommand: Codable, Equatable {
         guard targets.count == widths.count, let first = targets.first else { return nil }
         guard cycle != nil, let original else { return first }
         if let progress, progress.window == window, progress.command == self,
-           progress.bounds == bounds, progress.applied == original,
-           let current = targets.firstIndex(of: progress.requested) {
+            progress.bounds == bounds, progress.applied == original,
+            let current = targets.firstIndex(of: progress.requested)
+        {
             return targets[(current + 1) % targets.count]
         }
 
@@ -123,11 +130,12 @@ struct SnapCommand: Codable, Equatable {
             (minX, maxX) = (bounds.minX, bounds.maxX)
         }
         let splitY = bounds.minY + (bounds.height / 2).rounded(.down)
-        let (minY, maxY) = switch placement {
-        case .topLeft, .topRight: (bounds.minY, splitY)
-        case .bottomLeft, .bottomRight: (splitY, bounds.maxY)
-        default: (bounds.minY, bounds.maxY)
-        }
+        let (minY, maxY) =
+            switch placement {
+            case .topLeft, .topRight: (bounds.minY, splitY)
+            case .bottomLeft, .bottomRight: (splitY, bounds.maxY)
+            default: (bounds.minY, bounds.maxY)
+            }
 
         // Two tiles share an interior gap. The top display edge stays flush.
         let margin = CGFloat(gap)

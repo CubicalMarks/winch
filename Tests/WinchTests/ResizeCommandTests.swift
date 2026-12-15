@@ -1,5 +1,6 @@
 import CoreGraphics
 import Testing
+
 @testable import Winch
 
 @Test func parsesResizeCommands() throws {
@@ -39,8 +40,9 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
     let size = try #require(resize.targetSize(from: frame))
 
-    #expect(resize.positionedFrame(from: frame, applying: size)
-        == CGRect(x: 95, y: 200, width: 410, height: 300))
+    #expect(
+        resize.positionedFrame(from: frame, applying: size)
+            == CGRect(x: 95, y: 200, width: 410, height: 300))
 }
 
 @Test func shrinksVerticallyAroundTheCenter() throws {
@@ -48,16 +50,18 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
     let frame = CGRect(x: -200, y: -300, width: 400, height: 300)
     let size = try #require(resize.targetSize(from: frame))
 
-    #expect(resize.positionedFrame(from: frame, applying: size)
-        == CGRect(x: -200, y: -290, width: 400, height: 280))
+    #expect(
+        resize.positionedFrame(from: frame, applying: size)
+            == CGRect(x: -200, y: -290, width: 400, height: 280))
 }
 
 @Test func centersTheActualSizeWhenTheAppRoundsIt() throws {
     let resize = try #require(ResizeCommand(arguments: ["increase", "horizontal"]))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
 
-    #expect(resize.positionedFrame(from: frame, applying: CGSize(width: 407, height: 300))
-        == CGRect(x: 96.5, y: 200, width: 407, height: 300))
+    #expect(
+        resize.positionedFrame(from: frame, applying: CGSize(width: 407, height: 300))
+            == CGRect(x: 96.5, y: 200, width: 407, height: 300))
     #expect(resize.positionedFrame(from: frame, applying: CGSize(width: 407, height: 301)) == nil)
     #expect(resize.positionedFrame(from: frame, applying: frame.size) == nil)
 }
@@ -77,8 +81,9 @@ func shiftsVerticalGrowthToTheFreeEdge(_ originalY: CGFloat, _ expectedY: CGFloa
     let frame = CGRect(x: 100, y: originalY, width: 400, height: 300)
     let size = try #require(resize.targetSize(from: frame, within: bounds))
 
-    #expect(resize.positionedFrame(from: frame, applying: size, within: bounds)
-        == CGRect(x: 100, y: expectedY, width: 400, height: 350))
+    #expect(
+        resize.positionedFrame(from: frame, applying: size, within: bounds)
+            == CGRect(x: 100, y: expectedY, width: 400, height: 350))
 }
 
 @Test(arguments: [
@@ -90,8 +95,9 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
     let frame = CGRect(x: originalX, y: 100, width: 400, height: 300)
     let size = try #require(resize.targetSize(from: frame, within: bounds))
 
-    #expect(resize.positionedFrame(from: frame, applying: size, within: bounds)
-        == CGRect(x: expectedX, y: 100, width: 450, height: 300))
+    #expect(
+        resize.positionedFrame(from: frame, applying: size, within: bounds)
+            == CGRect(x: expectedX, y: 100, width: 450, height: 300))
 }
 
 @Test func growsAsFarAsPossibleWhenNeitherEdgeCanFitTheFullStep() throws {
@@ -129,20 +135,24 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
     (.bottomRight, 80.0, 220.0),
 ])
 func keepsTheRequestedAnchorFixed(_ anchor: ResizeCommand.Anchor, _ x: CGFloat, _ y: CGFloat) throws {
-    let horizontal = try #require(ResizeCommand(
-        arguments: ["increase", "horizontal", "-anchor", anchor.rawValue, "-step", "20"]
-    ))
-    let vertical = try #require(ResizeCommand(
-        arguments: ["decrease", "vertical", "--step", "20", "--anchor", anchor.rawValue]
-    ))
+    let horizontal = try #require(
+        ResizeCommand(
+            arguments: ["increase", "horizontal", "-anchor", anchor.rawValue, "-step", "20"]
+        ))
+    let vertical = try #require(
+        ResizeCommand(
+            arguments: ["decrease", "vertical", "--step", "20", "--anchor", anchor.rawValue]
+        ))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
     let grown = try #require(horizontal.targetSize(from: frame))
     let shrunk = try #require(vertical.targetSize(from: frame))
 
-    #expect(horizontal.positionedFrame(from: frame, applying: grown)
-        == CGRect(x: x, y: 200, width: 420, height: 300))
-    #expect(vertical.positionedFrame(from: frame, applying: shrunk)
-        == CGRect(x: 100, y: y, width: 400, height: 280))
+    #expect(
+        horizontal.positionedFrame(from: frame, applying: grown)
+            == CGRect(x: x, y: 200, width: 420, height: 300))
+    #expect(
+        vertical.positionedFrame(from: frame, applying: shrunk)
+            == CGRect(x: 100, y: y, width: 400, height: 280))
 }
 
 @Test func anchoredGrowthStopsAtTheDisplayEdge() throws {
@@ -158,16 +168,19 @@ func keepsTheRequestedAnchorFixed(_ anchor: ResizeCommand.Anchor, _ x: CGFloat, 
     let grown = try #require(right.positionedFrame(from: frame, applying: rightSize, within: bounds))
     #expect(grown == CGRect(x: -500, y: 100, width: 402, height: 300))
     #expect(right.positionedFrame(from: grown, applying: grown.size, within: bounds) == nil)
-    #expect(center.positionedFrame(from: frame, applying: centerSize, within: bounds)
-        == CGRect(x: -500, y: 100, width: 404, height: 300))
-    #expect(left.positionedFrame(from: frame, applying: leftSize, within: bounds)
-        == CGRect(x: -498, y: 100, width: 403, height: 300))
+    #expect(
+        center.positionedFrame(from: frame, applying: centerSize, within: bounds)
+            == CGRect(x: -500, y: 100, width: 404, height: 300))
+    #expect(
+        left.positionedFrame(from: frame, applying: leftSize, within: bounds)
+            == CGRect(x: -498, y: 100, width: 403, height: 300))
 }
 
 @Test func anchorsTheSizeActuallyAppliedByTheApp() throws {
     let resize = try #require(ResizeCommand(arguments: ["decrease", "vertical", "-anchor", "bottom"]))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
 
-    #expect(resize.positionedFrame(from: frame, applying: CGSize(width: 400, height: 294))
-        == CGRect(x: 100, y: 206, width: 400, height: 294))
+    #expect(
+        resize.positionedFrame(from: frame, applying: CGSize(width: 400, height: 294))
+            == CGRect(x: 100, y: 206, width: 400, height: 294))
 }

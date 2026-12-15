@@ -45,11 +45,11 @@ winch focus last
 ```
 
 - `focus last` returns to the window you left with a Winch focus command. Press it again to switch back. The previous window must still be visible.
-- Winch starts from the focused window or uses the pointer when no focused window is available.
+- If no visible window is focused, any direction picks the frontmost window on the pointer’s display. If that display has no windows, Winch picks the frontmost window it can find.
 - Right orders windows by their left edge, left by their right edge, down by their top edge, and up by their bottom edge. Windows that share an edge keep a consistent order as focus changes within a stack.
 - Left and right prefer windows that overlap vertically by at least half the shorter window's height. Edge order applies within each group.
 - Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.
-- Windows that overlap by at least 90% of the larger window's area form a stack. Winch enters a stack at its frontmost window and cycles through its peers in a stable order. A smaller window is nested when at least 99% of its own area lies inside a stack member. When you focus toward a nested window, it can come before a peer behind it. The next press resumes the peer cycle.
+- Windows that overlap by at least 90% of the larger window's area form a stack. Winch enters a stack at its frontmost window and cycles through its peers in a stable order. A smaller window is nested when at least 99% of its own area lies inside a stack member. A nested window whose center is behind the focused window along the requested axis is skipped. A nested window whose center is at least 10% of the focused window’s width or height ahead can take priority over an overlapping peer. For smaller shifts, the nested window gets priority when it sits in front of the next peer. The next press resumes the peer cycle.
 
 ### Move the focused window
 
@@ -137,11 +137,15 @@ ctrl + alt - backspace : ~/.local/bin/winch undo
 
 Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run `skhd --reload`.
 
-## Test
+## Development checks
 
 ```sh
+make lint
 make test
+make build
 ```
+
+`make lint` checks Swift sources and tests using the toolchain's formatter. Run `make format` to apply the repository style.
 
 The tests cover directional edge ordering, enclosing windows, stack cycling, pointer fallback, window move, resize, and snap geometry, and shared-memory history without requiring Accessibility permissions.
 

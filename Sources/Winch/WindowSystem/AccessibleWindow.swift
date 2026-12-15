@@ -4,19 +4,20 @@ import Foundation
 
 func accessibilityAttribute<T>(_ element: AXUIElement, _ name: String) -> T? {
     var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(
-        element, name as CFString, &value
-    ) == .success else { return nil }
+    guard
+        AXUIElementCopyAttributeValue(
+            element, name as CFString, &value
+        ) == .success
+    else { return nil }
 
     return value as? T
 }
 
 @_silgen_name("_AXUIElementGetWindow")
-private func AXUIElementGetWindow(
+private func axUIElementGetWindow(
     _ element: AXUIElement,
     _ identifier: UnsafeMutablePointer<CGWindowID>
 ) -> AXError
-
 
 struct AccessibleWindow {
     private let element: AXUIElement
@@ -27,7 +28,7 @@ struct AccessibleWindow {
 
     var frame: CGRect? {
         guard let value: AXValue = accessibilityAttribute(element, kAXPositionAttribute),
-              let size
+            let size
         else { return nil }
 
         var position = CGPoint.zero
@@ -53,7 +54,7 @@ struct AccessibleWindow {
 
     var id: CGWindowID? {
         var id: CGWindowID = 0
-        return AXUIElementGetWindow(element, &id) == .success ? id : nil
+        return axUIElementGetWindow(element, &id) == .success ? id : nil
     }
 
     var canMove: Bool { isSettable(kAXPositionAttribute) }

@@ -1,4 +1,5 @@
 import Testing
+
 @testable import Winch
 
 @Test(arguments: [Direction.left, .right, .up, .down])

@@ -39,7 +39,7 @@ final class SharedWindowHistory {
         }
 
         guard let mapping = mmap(nil, Self.regionSize, PROT_READ | PROT_WRITE, MAP_SHARED, descriptor, 0),
-              mapping != MAP_FAILED
+            mapping != MAP_FAILED
         else { throw Self.posixError() }
         region = mapping
     }
