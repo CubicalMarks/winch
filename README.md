@@ -71,10 +71,14 @@ Increase or decrease the width or height of the focused window.
 winch increase horizontal -step 10
 winch decrease vertical -step 20
 winch increase vertical
+winch increase horizontal -step 40 -anchor topLeft
+winch decrease vertical -anchor bottom
 ```
 
 - `-step` sets the total size change along the chosen axis. For example, decreasing vertically by 20 points moves the top and bottom edges inward by 10 points each.
-- Growth goes to both edges equally while there is room. Once one edge reaches the usable display boundary, the opposite edge takes the remaining growth.
+- By default, growth goes to both edges equally while there is room. Once one edge reaches the usable display boundary, the opposite edge takes the remaining growth.
+- Use `-anchor` to hold a corner, edge midpoint, or the center fixed. Available anchors are `topLeft`, `top`, `topRight`, `left`, `center`, `right`, `bottomLeft`, `bottom`, and `bottomRight`.
+- With an anchor, growth stops when a moving edge reaches the usable display boundary. For example, increasing width with `topLeft` moves only the right edge, while decreasing height with `bottom` moves only the top edge.
 - An app may round the change to its supported sizes.
 
 ## Test
