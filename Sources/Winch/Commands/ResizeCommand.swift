@@ -162,7 +162,8 @@ struct ResizeCommand: Equatable {
         from original: CGRect, to planned: CGRect,
         within bounds: CGRect?, on window: AccessibleWindow, in desktop: Desktop
     ) -> Bool {
-        if window.setFrame(planned, from: original) { return true }
+        // Anchored resizing uses the applied size to account for app rounding.
+        if anchor == nil, window.setFrame(planned, from: original) { return true }
         guard window.canResize, window.canMove else {
             return false
         }
