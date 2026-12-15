@@ -54,8 +54,9 @@ extension Desktop {
     ) throws(WinchError) {
         try withFocusedWindow(missingWindow: missingWindow) { (window, original, bounds, identity, history) throws(WinchError) in
             if try update(window, original, bounds), let identity,
-               let applied = window.frameAfterUpdate(from: original, timeout: confirmationTimeout),
-               applied != original {
+                let applied = window.frameAfterUpdate(from: original, timeout: confirmationTimeout),
+                applied != original
+            {
                 history.recordFrame(original, for: identity)
             }
         }

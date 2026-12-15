@@ -1,13 +1,20 @@
 SWIFT ?= swift
 PREFIX ?= $(HOME)/.local
+SWIFT_FORMAT_PATHS := Package.swift Sources Tests
 
-.PHONY: build test install
+.PHONY: build test lint format install
 
 build:
 	$(SWIFT) build -c release
 
 test:
 	$(SWIFT) test
+
+lint:
+	$(SWIFT) format lint --strict --recursive --configuration .swift-format $(SWIFT_FORMAT_PATHS)
+
+format:
+	$(SWIFT) format format --in-place --recursive --configuration .swift-format $(SWIFT_FORMAT_PATHS)
 
 install: build
 	install -d "$(PREFIX)/bin"

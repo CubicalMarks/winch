@@ -19,10 +19,12 @@ struct UndoCommand: Equatable {
                 throw WinchError("Could not read the focused window's bounds.")
             }
             guard desktop.applyFrame(target, from: original, to: window),
-                  confirmAccessibilityChange(timeout: .milliseconds(250), {
-                      guard let applied = window.frame else { return false }
-                      return framesMatch(applied, target)
-                  })
+                confirmAccessibilityChange(
+                    timeout: .milliseconds(250),
+                    {
+                        guard let applied = window.frame else { return false }
+                        return framesMatch(applied, target)
+                    })
             else {
                 throw WinchError("The focused window could not be restored.")
             }

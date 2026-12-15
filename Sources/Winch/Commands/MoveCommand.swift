@@ -32,7 +32,7 @@ enum MoveCommand: Equatable {
     }
 
     func position(from frame: CGRect, within bounds: CGRect? = nil) -> CGPoint? {
-        guard case let .directional(direction, step, force) = self else {
+        guard case .directional(let direction, let step, let force) = self else {
             return bounds.map { CGPoint(x: $0.midX - frame.width / 2, y: $0.midY - frame.height / 2) }
         }
         let distance = CGFloat(step)

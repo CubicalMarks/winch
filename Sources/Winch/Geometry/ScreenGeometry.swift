@@ -16,6 +16,10 @@ enum Direction: String, Codable {
         }
     }
 
+    func centerPosition(of frame: CGRect) -> CGFloat {
+        (edgePosition(of: frame) + farEdgePosition(of: frame)) / 2
+    }
+
     func farEdgePosition(of frame: CGRect) -> CGFloat {
         switch self {
         case .left:

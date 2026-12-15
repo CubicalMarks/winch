@@ -17,10 +17,10 @@ struct ResizeCommand: Equatable {
         func fraction(along axis: Axis) -> CGFloat {
             switch (axis, self) {
             case (.horizontal, .topLeft), (.horizontal, .left), (.horizontal, .bottomLeft),
-                 (.vertical, .topLeft), (.vertical, .top), (.vertical, .topRight):
+                (.vertical, .topLeft), (.vertical, .top), (.vertical, .topRight):
                 return 0
             case (.horizontal, .topRight), (.horizontal, .right), (.horizontal, .bottomRight),
-                 (.vertical, .bottomLeft), (.vertical, .bottom), (.vertical, .bottomRight):
+                (.vertical, .bottomLeft), (.vertical, .bottom), (.vertical, .bottomRight):
                 return 1
             default:
                 return 0.5
@@ -35,8 +35,8 @@ struct ResizeCommand: Equatable {
 
     init?(arguments: ArraySlice<String>) {
         guard let verb = arguments.first, let axisName = arguments.dropFirst().first,
-              let operation = Operation(rawValue: verb),
-              let axis = Axis(rawValue: axisName)
+            let operation = Operation(rawValue: verb),
+            let axis = Axis(rawValue: axisName)
         else { return nil }
 
         var options = arguments.dropFirst(2)
@@ -98,7 +98,7 @@ struct ResizeCommand: Equatable {
             }
         }
         guard target.width.isFinite, target.height.isFinite,
-              target.width > 0, target.height > 0
+            target.width > 0, target.height > 0
         else { return nil }
         return target
     }
@@ -119,7 +119,7 @@ struct ResizeCommand: Equatable {
         }
 
         guard size.width > 0, size.height > 0, change.isFinite,
-              operation == .increase ? change > 0 : change < 0
+            operation == .increase ? change > 0 : change < 0
         else { return nil }
         if operation == .increase, let bounds {
             if anchor != nil {
@@ -142,12 +142,13 @@ struct ResizeCommand: Equatable {
     }
 
     private func maximumLength(from original: CGRect, within bounds: CGRect) -> CGFloat {
-        let (nearRoom, farRoom, displayLength, windowLength) = switch axis {
-        case .horizontal:
-            (original.minX - bounds.minX, bounds.maxX - original.maxX, bounds.width, original.width)
-        case .vertical:
-            (original.minY - bounds.minY, bounds.maxY - original.maxY, bounds.height, original.height)
-        }
+        let (nearRoom, farRoom, displayLength, windowLength) =
+            switch axis {
+            case .horizontal:
+                (original.minX - bounds.minX, bounds.maxX - original.maxX, bounds.width, original.width)
+            case .vertical:
+                (original.minY - bounds.minY, bounds.maxY - original.maxY, bounds.height, original.height)
+            }
         guard let anchor else { return displayLength }
 
         // Only moving edges consume room on the display.
@@ -173,7 +174,8 @@ struct ResizeCommand: Equatable {
             // Make room before growing if the current origin would put the new size off-screen.
             var origin = original.origin
             if operation == .increase, let bounds {
-                let overflowsFromOriginal = axis == .horizontal
+                let overflowsFromOriginal =
+                    axis == .horizontal
                     ? original.minX + planned.width > bounds.maxX
                     : original.minY + planned.height > bounds.maxY
                 if overflowsFromOriginal && planned.origin != original.origin {
@@ -185,9 +187,12 @@ struct ResizeCommand: Equatable {
             if window.setSize(planned.size) {
                 let applied = window.size ?? planned.size
                 // An animated app may still report its old size while applying the request.
-                let result = applied == original.size && !suspended ? planned : positionedFrame(
-                    from: original, applying: applied, within: bounds
-                )
+                let result =
+                    applied == original.size && !suspended
+                    ? planned
+                    : positionedFrame(
+                        from: original, applying: applied, within: bounds
+                    )
                 // Some apps reposition themselves when AXSize changes.
                 if let result, (anchor == nil && result.origin == origin) || window.setPosition(result.origin) {
                     return true

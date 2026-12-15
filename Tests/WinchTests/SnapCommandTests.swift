@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+
 @testable import Winch
 
 @Test(arguments: [
@@ -81,8 +82,9 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
     let half = try #require(command.frame(in: bounds))
     #expect(half == CGRect(x: 405.5, y: 24, width: 384.5, height: 589))
     let rounded = CGRect(x: 406, y: 24, width: 384, height: 589)
-    #expect(command.frame(in: bounds, from: rounded)
-        == CGRect(x: 272.5, y: 24, width: 517.5, height: 589))
+    #expect(
+        command.frame(in: bounds, from: rounded)
+            == CGRect(x: 272.5, y: 24, width: 517.5, height: 589))
 
     let moved = rounded.offsetBy(dx: 40, dy: 0)
     #expect(command.frame(in: bounds, from: moved) == half)
@@ -132,9 +134,10 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
     let launch = Date(timeIntervalSince1970: 12345)
     let window = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
     let anotherWindow = WindowIdentity(pid: 100, id: 2, launchedAt: launch)
-    let quarter = try #require(command.frame(
-        in: bounds, from: CGRect(x: 0, y: 0, width: 1350, height: 1000)
-    ))
+    let quarter = try #require(
+        command.frame(
+            in: bounds, from: CGRect(x: 0, y: 0, width: 1350, height: 1000)
+        ))
     let clamped = CGRect(x: 0, y: 0, width: 520, height: 1000)
     let progress = SnapCommand.CycleProgress(
         window: window, command: command, bounds: bounds, requested: quarter, applied: clamped
@@ -143,7 +146,8 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
     #expect(quarter.width == 450)
     #expect(command.frame(in: bounds, from: clamped, for: window, continuing: progress)?.width == 600)
     #expect(command.frame(in: bounds, from: clamped, for: anotherWindow, continuing: progress)?.width == 900)
-    #expect(command.frame(
-        in: bounds, from: clamped.offsetBy(dx: 30, dy: 0), for: window, continuing: progress
-    )?.width == 900)
+    #expect(
+        command.frame(
+            in: bounds, from: clamped.offsetBy(dx: 30, dy: 0), for: window, continuing: progress
+        )?.width == 900)
 }

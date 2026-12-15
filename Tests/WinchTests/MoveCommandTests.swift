@@ -1,19 +1,25 @@
 import CoreGraphics
 import Testing
+
 @testable import Winch
 
 @Test func parsesMoveWithDefaultAndExplicitSteps() {
     #expect(WindowCommand(arguments: ["move", "left"]) == .move(MoveCommand(direction: .left, step: 10)))
-    #expect(WindowCommand(arguments: ["move", "down", "-step", "25"])
-        == .move(MoveCommand(direction: .down, step: 25)))
-    #expect(WindowCommand(arguments: ["move", "down", "--step", "25"])
-        == .move(MoveCommand(direction: .down, step: 25)))
-    #expect(WindowCommand(arguments: ["move", "right", "-step", "40", "-force"])
-        == .move(MoveCommand(direction: .right, step: 40, force: true)))
-    #expect(WindowCommand(arguments: ["move", "up", "-force"])
-        == .move(MoveCommand(direction: .up, step: 10, force: true)))
-    #expect(WindowCommand(arguments: ["move", "up", "--force", "--step", "20"])
-        == .move(MoveCommand(direction: .up, step: 20, force: true)))
+    #expect(
+        WindowCommand(arguments: ["move", "down", "-step", "25"])
+            == .move(MoveCommand(direction: .down, step: 25)))
+    #expect(
+        WindowCommand(arguments: ["move", "down", "--step", "25"])
+            == .move(MoveCommand(direction: .down, step: 25)))
+    #expect(
+        WindowCommand(arguments: ["move", "right", "-step", "40", "-force"])
+            == .move(MoveCommand(direction: .right, step: 40, force: true)))
+    #expect(
+        WindowCommand(arguments: ["move", "up", "-force"])
+            == .move(MoveCommand(direction: .up, step: 10, force: true)))
+    #expect(
+        WindowCommand(arguments: ["move", "up", "--force", "--step", "20"])
+            == .move(MoveCommand(direction: .up, step: 20, force: true)))
 }
 
 @Test(arguments: [

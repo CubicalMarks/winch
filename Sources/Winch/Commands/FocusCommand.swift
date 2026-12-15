@@ -28,8 +28,8 @@ enum FocusCommand: Equatable {
                 }
             case .last:
                 guard let previous = history.previousFocus, previous != source,
-                      let candidate = desktop.visibleWindow(matching: previous),
-                      let window = desktop.findWindow(candidate)
+                    let candidate = desktop.visibleWindow(matching: previous),
+                    let window = desktop.findWindow(candidate)
                 else {
                     throw WinchError("No previous Winch-focused window is available.")
                 }
@@ -47,14 +47,15 @@ enum FocusCommand: Equatable {
     private func focus(toward direction: Direction, in desktop: Desktop, history: inout WindowHistory) -> Bool {
         let focused = desktop.focusedWindow
         let focusedID = focused?.id
-        let sourceFrame = focused?.frame ?? CGRect(origin: desktop.pointerLocation, size: .zero)
+        let pointerFrame = CGRect(origin: desktop.pointerLocation, size: .zero)
         let windows = desktop.visibleWindows()
         let storedTraversal = history.focusStackTraversal
-        let traversal = storedTraversal?.direction == direction && storedTraversal?.focusedID == focusedID
+        let traversal =
+            storedTraversal?.direction == direction && storedTraversal?.focusedID == focusedID
             ? storedTraversal : nil
         let candidates = rankedCandidates(
             in: windows,
-            from: sourceFrame,
+            from: pointerFrame,
             toward: direction,
             focusedWindowID: focusedID,
             displays: desktop.activeDisplayBounds(),
