@@ -23,6 +23,18 @@ struct Desktop {
         focusedWindow = focused.map(AccessibleWindow.init)
     }
 
+    var focusedWindowIdentity: WindowIdentity? {
+        guard let id = focusedWindow?.id, let launchedAt = activeApplication.launchDate else { return nil }
+        return WindowIdentity(pid: activeApplication.processIdentifier, id: id, launchedAt: launchedAt)
+    }
+
+    func visibleWindow(matching identity: WindowIdentity) -> Window? {
+        guard NSRunningApplication(processIdentifier: identity.pid)?.launchDate == identity.launchedAt else {
+            return nil
+        }
+        return visibleWindows().first { $0.pid == identity.pid && $0.id == identity.id }
+    }
+
     var pointerLocation: CGPoint {
         CGEvent(source: nil)?.location ?? .zero
     }
@@ -36,11 +48,11 @@ struct Desktop {
         return windows.lazy.map(AccessibleWindow.init).first { $0.id == target.id }
     }
 
-    func focus(_ window: AccessibleWindow, for candidate: Window) {
+    func focus(_ window: AccessibleWindow, for candidate: Window) -> Bool {
         if candidate.pid != activeApplication.processIdentifier {
             NSRunningApplication(processIdentifier: candidate.pid)?.activate(options: [])
         }
-        window.raiseAndFocus()
+        return window.raiseAndFocus()
     }
 
     func activeDisplayBounds() -> [CGRect] {
@@ -99,6 +111,32 @@ struct Desktop {
             }
 
             return Window(pid: pid, frame: rect, id: id)
+        }
+    }
+
+    func applyFrame(_ target: CGRect, from original: CGRect, to window: AccessibleWindow) -> Bool {
+        guard target != original else { return true }
+        if window.setFrame(target, from: original) { return true }
+
+        let changesSize = target.size != original.size
+        let changesPosition = target.origin != original.origin
+        guard (!changesSize || window.canResize), (!changesPosition || window.canMove) else {
+            return false
+        }
+
+        return withoutEnhancedUI { _ in
+            // Move before expanding to make room, then reapply the origin after resizing.
+            let expands = target.width > original.width || target.height > original.height
+            if expands && changesPosition { _ = window.setPosition(target.origin) }
+
+            if (!changesSize || window.setSize(target.size)),
+               (!changesPosition && !window.canMove) || window.setPosition(target.origin) {
+                return true
+            }
+
+            if changesSize { _ = window.setSize(original.size) }
+            if window.canMove { _ = window.setPosition(original.origin) }
+            return false
         }
     }
 

@@ -7,7 +7,8 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [.executable(name: "winch", targets: ["Winch"])],
     targets: [
-        .executableTarget(name: "Winch"),
+        .target(name: "CWinch"),
+        .executableTarget(name: "Winch", dependencies: ["CWinch"]),
         .testTarget(name: "WinchTests", dependencies: ["Winch"]),
     ]
 )

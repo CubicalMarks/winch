@@ -84,9 +84,10 @@ struct AccessibleWindow {
         return AXUIElementSetAttributeValue(element, name as CFString, value) == .success
     }
 
-    func raiseAndFocus() {
-        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
-        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-        AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    func raiseAndFocus() -> Bool {
+        let raised = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        let madeMain = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        let focused = AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        return raised == .success || madeMain == .success || focused == .success
     }
 }
