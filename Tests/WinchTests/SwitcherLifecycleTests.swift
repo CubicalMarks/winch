@@ -6,6 +6,7 @@ import Testing
 import XCTest
 
 @testable import Winch
+@testable import WinchSwitcher
 
 private let fixtureCount = 6
 private let directoryKey = "WINCH_SWITCHER_TEST_DIRECTORY"

@@ -2,6 +2,7 @@ import CoreGraphics
 import Testing
 
 @testable import Winch
+@testable import WinchCLI
 
 @Test func ordersHorizontalMovementByTheRequestedEdge() {
     let middle = Window(pid: 1, frame: CGRect(x: 0, y: 0, width: 200, height: 100), id: 1)

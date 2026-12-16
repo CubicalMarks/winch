@@ -1,4 +1,5 @@
 import CoreGraphics
+import Winch
 
 enum MoveCommand: Equatable {
     static let usage = """

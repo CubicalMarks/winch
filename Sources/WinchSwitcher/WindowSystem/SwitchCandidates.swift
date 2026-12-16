@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import Winch
 
 struct SwitchCandidate {
     let identity: WindowIdentity
@@ -162,5 +163,35 @@ extension Desktop {
                 application: app, kernelLaunch: kernelLaunch
             )
         }
+    }
+}
+
+extension Desktop {
+    func windowForSwitch(_ identity: WindowIdentity, afterSpaceChange: Bool) throws(WinchError) -> AccessibleWindow {
+        func isVisible() -> Bool {
+            visibleWindows().contains { $0.id == identity.id && $0.pid == identity.pid }
+        }
+
+        var target: AccessibleWindow?
+        if afterSpaceChange {
+            let ready = confirmAccessibilityChange(timeout: .milliseconds(300), interval: 0.02, processEvents: true) {
+                if target == nil { target = findWindow(id: identity.id, pid: identity.pid) }
+                guard let target else { return false }
+                return target.isMinimized || isVisible()
+            }
+            guard ready else { throw WinchError("The selected window is no longer available.") }
+        } else {
+            target = findWindow(id: identity.id, pid: identity.pid)
+        }
+        guard let target else { throw WinchError("The selected window is no longer available.") }
+
+        if target.isMinimized {
+            guard target.restore(),
+                confirmAccessibilityChange(timeout: .milliseconds(500), interval: 0.02, processEvents: true, isVisible)
+            else {
+                throw WinchError("The selected window could not be restored.")
+            }
+        }
+        return target
     }
 }

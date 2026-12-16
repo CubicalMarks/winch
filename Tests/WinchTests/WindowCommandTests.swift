@@ -1,6 +1,7 @@
 import Testing
 
 @testable import Winch
+@testable import WinchCLI
 
 @Test(arguments: [Direction.left, .right, .up, .down])
 func parsesFocusWithADirection(_ direction: Direction) {

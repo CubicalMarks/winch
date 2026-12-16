@@ -1,3 +1,5 @@
+import Winch
+
 enum WindowCommand: Equatable {
     case focus(FocusCommand)
     case move(MoveCommand)
@@ -9,7 +11,6 @@ enum WindowCommand: Equatable {
         Usage: \(FocusCommand.usage)
                \(MoveCommand.usage)
                winch summon
-               winch switch -help
                \(ResizeCommand.usage)
                \(SnapCommand.usage)
                \(UndoCommand.usage)

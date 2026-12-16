@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Winch
+@testable import WinchSwitcher
 
 @Test func switchOptionsCanBeCombined() throws {
     let command = try #require(SwitchCommand(arguments: ["-app", "-display=current", "-hold=option", "-no-previews"]))

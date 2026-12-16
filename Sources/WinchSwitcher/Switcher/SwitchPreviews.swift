@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ScreenCaptureKit
+import Winch
 
 @discardableResult
 func requestSwitcherPreviewAccess() -> Int32 {

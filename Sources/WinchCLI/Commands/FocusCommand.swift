@@ -1,4 +1,5 @@
 import CoreGraphics
+import Winch
 
 enum FocusCommand: Equatable {
     static let usage = "winch focus left|right|up|down|last"

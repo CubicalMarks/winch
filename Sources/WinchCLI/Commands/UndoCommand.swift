@@ -1,3 +1,5 @@
+import Winch
+
 struct UndoCommand: Equatable {
     static let usage = "winch undo"
 

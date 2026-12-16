@@ -2,14 +2,14 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-struct AccessibilityReadBudget {
+package struct AccessibilityReadBudget {
     private let deadline: ContinuousClock.Instant
 
-    init(duration: Duration) {
+    package init(duration: Duration) {
         deadline = .now + duration
     }
 
-    var isExpired: Bool { ContinuousClock.now >= deadline }
+    package var isExpired: Bool { ContinuousClock.now >= deadline }
 
     func prepare(_ element: AXUIElement) -> Bool {
         let remaining = ContinuousClock.now.duration(to: deadline)
@@ -38,7 +38,7 @@ private func axUIElementGetWindow(
     _ identifier: UnsafeMutablePointer<CGWindowID>
 ) -> AXError
 
-struct AccessibleWindow {
+package struct AccessibleWindow {
     private let element: AXUIElement
     private let budget: AccessibilityReadBudget?
 
@@ -47,7 +47,7 @@ struct AccessibleWindow {
         self.budget = budget
     }
 
-    var frame: CGRect? {
+    package var frame: CGRect? {
         guard let value: AXValue = accessibilityAttribute(element, kAXPositionAttribute, budget: budget),
             let size
         else { return nil }
@@ -57,7 +57,7 @@ struct AccessibleWindow {
         return CGRect(origin: position, size: size)
     }
 
-    func frameAfterUpdate(from original: CGRect, timeout: Duration) -> CGRect? {
+    package func frameAfterUpdate(from original: CGRect, timeout: Duration) -> CGRect? {
         var applied: CGRect?
         _ = confirmAccessibilityChange(timeout: timeout) {
             guard let frame else { return false }
@@ -67,29 +67,29 @@ struct AccessibleWindow {
         return applied
     }
 
-    var size: CGSize? {
+    package var size: CGSize? {
         guard let value: AXValue = accessibilityAttribute(element, kAXSizeAttribute, budget: budget) else { return nil }
         var size = CGSize.zero
         return AXValueGetValue(value, .cgSize, &size) ? size : nil
     }
 
-    var id: CGWindowID? {
+    package var id: CGWindowID? {
         guard budget?.prepare(element) != false else { return nil }
         var id: CGWindowID = 0
         return axUIElementGetWindow(element, &id) == .success ? id : nil
     }
 
-    var title: String? { accessibilityAttribute(element, kAXTitleAttribute, budget: budget) }
-    var isMinimized: Bool { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) ?? false }
+    package var title: String? { accessibilityAttribute(element, kAXTitleAttribute, budget: budget) }
+    package var isMinimized: Bool { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) ?? false }
 
-    func restore() -> Bool {
+    package func restore() -> Bool {
         AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success
     }
 
-    var canMove: Bool { isSettable(kAXPositionAttribute) }
-    var canResize: Bool { isSettable(kAXSizeAttribute) }
+    package var canMove: Bool { isSettable(kAXPositionAttribute) }
+    package var canResize: Bool { isSettable(kAXSizeAttribute) }
 
-    func matches(_ other: AccessibleWindow) -> Bool {
+    package func matches(_ other: AccessibleWindow) -> Bool {
         CFEqual(element, other.element)
     }
 
@@ -99,19 +99,19 @@ struct AccessibleWindow {
             && settable.boolValue
     }
 
-    func setSize(_ size: CGSize) -> Bool {
+    package func setSize(_ size: CGSize) -> Bool {
         var size = size
         guard let value = AXValueCreate(.cgSize, &size) else { return false }
         return AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value) == .success
     }
 
-    func setPosition(_ origin: CGPoint) -> Bool {
+    package func setPosition(_ origin: CGPoint) -> Bool {
         var origin = origin
         guard let value = AXValueCreate(.cgPoint, &origin) else { return false }
         return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value) == .success
     }
 
-    func setFrame(_ frame: CGRect, from original: CGRect) -> Bool {
+    package func setFrame(_ frame: CGRect, from original: CGRect) -> Bool {
         let name = "AXFrame"
         guard isSettable(name), let current: AXValue = accessibilityAttribute(element, name) else {
             return false
@@ -138,7 +138,7 @@ struct AccessibleWindow {
     }
 }
 
-func confirmAccessibilityChange(
+package func confirmAccessibilityChange(
     timeout: Duration = .milliseconds(20),
     interval: TimeInterval = 0.005,
     processEvents: Bool = false,

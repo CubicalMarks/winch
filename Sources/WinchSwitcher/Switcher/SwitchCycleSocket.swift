@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Winch
 
 // The lock covers the picker and focus handoff. The socket accepts repeats only
 // until the picker commits or dismisses its selection.
@@ -114,4 +115,14 @@ final class SwitchCycleSocket {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { use($0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
     }
+}
+
+func acquireSwitcherLock(at path: String) throws(WinchError) -> Int32? {
+    let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+    guard descriptor >= 0 else { throw WinchError("Could not open the Winch switcher lock.") }
+    if flock(descriptor, LOCK_EX | LOCK_NB) == 0 { return descriptor }
+    let alreadyOpen = errno == EWOULDBLOCK
+    close(descriptor)
+    if alreadyOpen { return nil }
+    throw WinchError("Could not acquire the Winch switcher lock.")
 }

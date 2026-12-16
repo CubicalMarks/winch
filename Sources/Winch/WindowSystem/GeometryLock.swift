@@ -2,7 +2,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 
-func lockPath(named name: String) -> String? {
+package func lockPath(named name: String) -> String? {
     // Use the same lock regardless of TMPDIR overrides in a terminal or hotkey runner.
     let capacity = confstr(_CS_DARWIN_USER_TEMP_DIR, nil, 0)
     guard capacity > 0 else { return nil }
@@ -12,18 +12,8 @@ func lockPath(named name: String) -> String? {
     return (temp as NSString).appendingPathComponent(name)
 }
 
-func acquireSwitcherLock(at path: String) throws(WinchError) -> Int32? {
-    let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
-    guard descriptor >= 0 else { throw WinchError("Could not open the Winch switcher lock.") }
-    if flock(descriptor, LOCK_EX | LOCK_NB) == 0 { return descriptor }
-    let alreadyOpen = errno == EWOULDBLOCK
-    close(descriptor)
-    if alreadyOpen { return nil }
-    throw WinchError("Could not acquire the Winch switcher lock.")
-}
-
 extension Desktop {
-    func withWindowHistory(
+    package func withWindowHistory(
         skipIfBusy: Bool = false,
         _ update: (inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
@@ -61,7 +51,7 @@ extension Desktop {
         }
     }
 
-    func updateFocusedWindow(
+    package func updateFocusedWindow(
         missingWindow: String,
         confirmationTimeout: Duration = .milliseconds(20),
         _ update: (AccessibleWindow, CGRect, CGRect?) throws(WinchError) -> Bool
@@ -76,7 +66,7 @@ extension Desktop {
         }
     }
 
-    func withFocusedWindow(
+    package func withFocusedWindow(
         missingWindow: String,
         _ update: (AccessibleWindow, CGRect, CGRect?, WindowIdentity?, inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {

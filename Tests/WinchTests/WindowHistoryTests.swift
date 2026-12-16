@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Winch
+@testable import WinchCLI
 
 @Test func pickerFocusUpdatesRecencyWithoutReplacingTheFocusLastTarget() {
     let launch = Date(timeIntervalSince1970: 12345)
@@ -35,8 +36,8 @@ import Testing
     history.recordFrame(intermediate, for: first)
     history.recordFocus(from: second, to: first)
     let command = try #require(SnapCommand(arguments: ["left", "-cycle"]))
-    let progress = SnapCommand.CycleProgress(
-        window: first, command: command, bounds: CGRect(x: 0, y: 0, width: 1800, height: 1000),
+    let progress = SnapCycleProgress(
+        window: first, command: command.settings, bounds: CGRect(x: 0, y: 0, width: 1800, height: 1000),
         requested: original, applied: intermediate
     )
     history.lastSnapCycle = progress

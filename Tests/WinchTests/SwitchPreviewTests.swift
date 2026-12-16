@@ -4,6 +4,7 @@ import Foundation
 import Testing
 
 @testable import Winch
+@testable import WinchSwitcher
 
 @Test func switchPreviewBatchRevealsReadyImagesTogetherAndWaitsForLateSelection() {
     let first = previewIdentity(1)

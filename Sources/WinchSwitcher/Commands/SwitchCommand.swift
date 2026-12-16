@@ -1,4 +1,5 @@
 import AppKit
+import Winch
 
 enum SwitchHold: UInt8 {
     case command = 1
@@ -21,8 +22,8 @@ struct SwitchCommand: Equatable {
     var thumbnailWidth = Self.defaultThumbnailWidth
 
     static let usage = """
-        Usage: winch switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews]
-               winch switch -request-preview-access
+        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews]
+               winch-switch -request-preview-access
 
         Tab or arrows to select, Return to switch, Escape to cancel.
         Selecting a minimized window restores it.

@@ -3,11 +3,11 @@ import Darwin
 import Foundation
 import Security
 
-final class LoginSharedMemory {
-    let bytes: UnsafeMutableRawPointer
+package final class LoginSharedMemory {
+    package let bytes: UnsafeMutableRawPointer
     private let size: Int
 
-    static func name(prefix: String) throws -> String {
+    package static func name(prefix: String) throws -> String {
         var session: SecuritySessionId = 0
         let status = SessionGetInfo(callerSecuritySession, &session, nil)
         guard status == errSecSuccess else {
@@ -18,7 +18,7 @@ final class LoginSharedMemory {
         return "/\(prefix)-\(user)-\(login)"
     }
 
-    init(name: String, size: Int, create: Bool = true) throws {
+    package init(name: String, size: Int, create: Bool = true) throws {
         let descriptor = winch_open_shared_memory(name, create ? O_CREAT | O_RDWR : O_RDWR)
         guard descriptor >= 0 else { throw Self.posixError() }
         defer { close(descriptor) }

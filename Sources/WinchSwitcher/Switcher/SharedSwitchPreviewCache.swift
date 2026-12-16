@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import Winch
 
 let switchPreviewMatte = CGColor(gray: 0.10, alpha: 1)
 

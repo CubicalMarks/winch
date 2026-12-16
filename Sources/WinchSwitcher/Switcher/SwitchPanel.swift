@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
+import Winch
 
 @MainActor
 final class SwitchPanel: NSObject, NSWindowDelegate {

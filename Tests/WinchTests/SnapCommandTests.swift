@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import Winch
+@testable import WinchCLI
 
 @Test(arguments: [
     ("left", CGRect(x: -401, y: 24, width: 400, height: 601)),
@@ -139,8 +140,8 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
             in: bounds, from: CGRect(x: 0, y: 0, width: 1350, height: 1000)
         ))
     let clamped = CGRect(x: 0, y: 0, width: 520, height: 1000)
-    let progress = SnapCommand.CycleProgress(
-        window: window, command: command, bounds: bounds, requested: quarter, applied: clamped
+    let progress = SnapCycleProgress(
+        window: window, command: command.settings, bounds: bounds, requested: quarter, applied: clamped
     )
 
     #expect(quarter.width == 450)

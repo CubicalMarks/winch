@@ -2,6 +2,7 @@ import CoreGraphics
 import Testing
 
 @testable import Winch
+@testable import WinchCLI
 
 @Test func parsesMoveWithDefaultAndExplicitSteps() {
     #expect(WindowCommand(arguments: ["move", "left"]) == .move(MoveCommand(direction: .left, step: 10)))

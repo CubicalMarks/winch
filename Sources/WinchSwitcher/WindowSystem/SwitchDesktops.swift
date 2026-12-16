@@ -1,6 +1,7 @@
 import ApplicationServices
 import Darwin
 import Foundation
+import Winch
 
 enum SwitchDesktopScope: String {
     case all
