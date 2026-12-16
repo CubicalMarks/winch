@@ -4,7 +4,7 @@
 
 <h1 align="center">winch</h1>
 
-<p align="center">A small macOS command-line tool for switching focus between visible windows and moving or resizing the focused window.</p>
+<p align="center">Focus, move, resize, and snap macOS windows from the command line. Switch between windows across Spaces with a keyboard-driven visual picker.</p>
 
 ## Build and install
 
