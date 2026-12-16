@@ -89,11 +89,32 @@ import Testing
 
 @Test func offscreenWindowDiscoveryRequiresAWindowIDAndUsableBounds() {
     let frame = CGRect(x: -200, y: 30, width: 720, height: 480)
-    let hidden = offscreenSwitchWindow(pid: 100, id: 8, frame: frame)
+    func hiddenWindow(_ id: CGWindowID, _ frame: CGRect?) -> Window? {
+        offscreenSwitchWindow(
+            pid: 100, id: id, frame: frame, scope: .current, belongsToInactiveSpace: false, includesFrame: { _ in true }
+        )?.window
+    }
+    let hidden = hiddenWindow(8, frame)
     #expect(hidden?.pid == 100 && hidden?.id == 8 && hidden?.frame == frame)
-    #expect(offscreenSwitchWindow(pid: 100, id: kCGNullWindowID, frame: frame) == nil)
-    #expect(offscreenSwitchWindow(pid: 100, id: 8, frame: nil) == nil)
-    #expect(offscreenSwitchWindow(pid: 100, id: 8, frame: .zero) == nil)
+    #expect(hiddenWindow(kCGNullWindowID, frame) == nil)
+    #expect(hiddenWindow(8, nil) == nil)
+    #expect(hiddenWindow(8, .zero) == nil)
+}
+
+@Test func hiddenWindowOnAnInactiveSpaceOnlyAppearsInAllDesktopsMode() {
+    let frame = CGRect(x: 100, y: 30, width: 720, height: 480)
+    func candidate(_ scope: SwitchDesktopScope, inactive: Bool, withinCurrentScreen: Bool = true) -> Bool? {
+        offscreenSwitchWindow(
+            pid: 100, id: 8, frame: frame, scope: scope, belongsToInactiveSpace: inactive, includesFrame: { _ in withinCurrentScreen }
+        )?.otherDesktop
+    }
+    // The window's coordinates overlap the current screen in both Spaces.
+    #expect(candidate(.current, inactive: true) == nil)
+    #expect(candidate(.screen, inactive: true) == nil)
+    #expect(candidate(.all, inactive: true) == true)
+    #expect(candidate(.current, inactive: false) == false)
+    #expect(candidate(.screen, inactive: false) == false)
+    #expect(candidate(.screen, inactive: false, withinCurrentScreen: false) == nil)
 }
 
 @Test func unverifiedOtherDesktopWindowMustNotBeKnownClosedUnlessTheAppIsHidden() {
@@ -158,6 +179,18 @@ import Testing
     #expect(grid.frame.width <= 1800)
     #expect(grid.frame.midX == display.midX && grid.frame.midY == display.midY)
     #expect(!grid.requiresScrolling)
+}
+
+@Test func switchGridRebalancesMixedHeightRowsToAvoidScrolling() {
+    let display = CGRect(x: 0, y: 0, width: 1280, height: 720)
+    let wide = CGSize(width: 5120, height: 900)
+    let tall = CGSize(width: 1600, height: 900)
+    let windows = [wide, wide, wide, wide, wide, tall, wide, tall, wide, tall]
+    let grid = SwitchPanelLayout(area: display, windows: windows, thumbnailWidth: 280)
+    #expect(grid.rows.count == 4)
+    #expect(grid.rows.flatMap { $0 } == Array(windows.indices))
+    #expect(!grid.requiresScrolling)
+    #expect(abs(grid.frame.height - 670.4375) < 0.001)
 }
 
 @Test(arguments: [

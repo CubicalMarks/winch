@@ -29,13 +29,13 @@ struct Desktop {
     private let accessibleApplication: AXUIElement
     let focusedWindow: AccessibleWindow?
 
-    init?() {
+    init?(budget: AccessibilityReadBudget? = nil) {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         activeApplication = app
         accessibleApplication = AXUIElementCreateApplication(app.processIdentifier)
 
-        let focused: AXUIElement? = accessibilityAttribute(accessibleApplication, kAXFocusedWindowAttribute)
-        focusedWindow = focused.map(AccessibleWindow.init)
+        let focused: AXUIElement? = accessibilityAttribute(accessibleApplication, kAXFocusedWindowAttribute, budget: budget)
+        focusedWindow = focused.map { AccessibleWindow($0, budget: budget) }
     }
 
     var focusedWindowIdentity: WindowIdentity? {
@@ -62,10 +62,10 @@ struct Desktop {
         accessibleWindows(for: pid).first { $0.id == id }
     }
 
-    func accessibleWindows(for pid: pid_t) -> [AccessibleWindow] {
+    func accessibleWindows(for pid: pid_t, budget: AccessibilityReadBudget? = nil) -> [AccessibleWindow] {
         let app = AXUIElementCreateApplication(pid)
-        let windows: [AXUIElement] = accessibilityAttribute(app, kAXWindowsAttribute) ?? []
-        return windows.map(AccessibleWindow.init)
+        let windows: [AXUIElement] = accessibilityAttribute(app, kAXWindowsAttribute, budget: budget) ?? []
+        return windows.map { AccessibleWindow($0, budget: budget) }
     }
 
     func identity(for window: Window) -> WindowIdentity? {

@@ -44,43 +44,60 @@ struct SwitchPanelLayout {
             cards = windows.map { _ in Card(width: min(224, rowLimit), height: 42, preview: nil) }
         }
 
-        let packedRows = Self.balanceRows(cards, spacing: spacing, limit: rowLimit)
-        rows = packedRows
+        let maxHeight = max(1, area.height - 2 * padding)
+        let chromeHeight = 2 * padding + footerHeight
+        var layout = Self.packRows(cards, spacing: spacing, limit: rowLimit)
+        if layout.height + chromeHeight > maxHeight {
+            // Uneven row heights can make the most balanced widths scroll.
+            let shorter = Self.packRows(cards, spacing: spacing, limit: rowLimit, preferShorter: true)
+            if shorter.height + chromeHeight <= maxHeight { layout = shorter }
+        }
+        rows = layout.rows
         var widestRow: CGFloat = 0
-        var contentHeight: CGFloat = CGFloat(max(0, packedRows.count - 1)) * spacing
-        for row in packedRows {
+        for row in layout.rows {
             widestRow = max(widestRow, cards[row].reduce(0) { $0 + $1.width } + CGFloat(row.count - 1) * spacing)
-            contentHeight += cards[row].map(\.height).max() ?? 0
         }
         let width = min(availableWidth, max(296, widestRow + 2 * padding))
-        let totalHeight = contentHeight + 2 * padding + footerHeight
-        let height = min(max(1, area.height - 2 * padding), totalHeight)
+        let totalHeight = layout.height + chromeHeight
+        let height = min(maxHeight, totalHeight)
         requiresScrolling = height < totalHeight
         frame = CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
     }
 
-    private static func balanceRows(_ cards: [Card], spacing: CGFloat, limit: CGFloat) -> [Range<Int>] {
+    private static func packRows(
+        _ cards: [Card], spacing: CGFloat, limit: CGFloat, preferShorter: Bool = false
+    ) -> (rows: [Range<Int>], height: CGFloat) {
         struct Plan {
+            let height: CGFloat
             let count: Int
             let unevenness: CGFloat
             let end: Int
+
+            func isBetter(than other: Self, preferShorter: Bool) -> Bool {
+                if preferShorter && height != other.height { return height < other.height }
+                if count != other.count { return count < other.count }
+                return unevenness <= other.unevenness
+            }
         }
-        var plans = Array(repeating: Plan(count: cards.count + 1, unevenness: .infinity, end: cards.count), count: cards.count + 1)
-        plans[cards.count] = Plan(count: 0, unevenness: 0, end: cards.count)
-        // Keep the fewest rows that fit. Squared unused widths distribute
-        // space evenly, so the final row doesn't end up with a lone card.
+        let empty = Plan(height: 0, count: 0, unevenness: 0, end: cards.count)
+        let unplanned = Plan(height: .infinity, count: cards.count + 1, unevenness: .infinity, end: cards.count)
+        var plans = Array(repeating: unplanned, count: cards.count + 1)
+        plans[cards.count] = empty
+        // Squared unused widths favor similarly sized rows when fit and row counts tie.
         for start in cards.indices.reversed() {
             var width: CGFloat = 0
+            var height: CGFloat = 0
             for index in start..<cards.count {
                 width += cards[index].width + (index == start ? 0 : spacing)
                 guard width <= limit else { break }
+                height = max(height, cards[index].height)
                 let tail = plans[index + 1]
                 let remainingWidth = limit - width
-                let plan = Plan(count: tail.count + 1, unevenness: tail.unevenness + remainingWidth * remainingWidth, end: index + 1)
-                let best = plans[start]
-                if plan.count < best.count || (plan.count == best.count && plan.unevenness <= best.unevenness) {
-                    plans[start] = plan
-                }
+                let plan = Plan(
+                    height: height + tail.height + (tail.count == 0 ? 0 : spacing),
+                    count: tail.count + 1, unevenness: tail.unevenness + remainingWidth * remainingWidth, end: index + 1
+                )
+                if plan.isBetter(than: plans[start], preferShorter: preferShorter) { plans[start] = plan }
             }
         }
         var rows: [Range<Int>] = []
@@ -90,7 +107,7 @@ struct SwitchPanelLayout {
             rows.append(start..<end)
             start = end
         }
-        return rows
+        return (rows, plans[0].height)
     }
 
     func adjacentCard(from selected: Int, rowOffset: Int) -> Int? {

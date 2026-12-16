@@ -2,7 +2,26 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-func accessibilityAttribute<T>(_ element: AXUIElement, _ name: String) -> T? {
+struct AccessibilityReadBudget {
+    private let deadline: ContinuousClock.Instant
+
+    init(duration: Duration) {
+        deadline = .now + duration
+    }
+
+    var isExpired: Bool { ContinuousClock.now >= deadline }
+
+    func prepare(_ element: AXUIElement) -> Bool {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { return false }
+        let time = min(remaining, .milliseconds(25)).components
+        let seconds = Float(time.attoseconds) / 1e18
+        return AXUIElementSetMessagingTimeout(element, seconds) == .success
+    }
+}
+
+func accessibilityAttribute<T>(_ element: AXUIElement, _ name: String, budget: AccessibilityReadBudget? = nil) -> T? {
+    guard budget?.prepare(element) != false else { return nil }
     var value: CFTypeRef?
     guard
         AXUIElementCopyAttributeValue(
@@ -21,13 +40,15 @@ private func axUIElementGetWindow(
 
 struct AccessibleWindow {
     private let element: AXUIElement
+    private let budget: AccessibilityReadBudget?
 
-    init(_ element: AXUIElement) {
+    init(_ element: AXUIElement, budget: AccessibilityReadBudget? = nil) {
         self.element = element
+        self.budget = budget
     }
 
     var frame: CGRect? {
-        guard let value: AXValue = accessibilityAttribute(element, kAXPositionAttribute),
+        guard let value: AXValue = accessibilityAttribute(element, kAXPositionAttribute, budget: budget),
             let size
         else { return nil }
 
@@ -47,18 +68,19 @@ struct AccessibleWindow {
     }
 
     var size: CGSize? {
-        guard let value: AXValue = accessibilityAttribute(element, kAXSizeAttribute) else { return nil }
+        guard let value: AXValue = accessibilityAttribute(element, kAXSizeAttribute, budget: budget) else { return nil }
         var size = CGSize.zero
         return AXValueGetValue(value, .cgSize, &size) ? size : nil
     }
 
     var id: CGWindowID? {
+        guard budget?.prepare(element) != false else { return nil }
         var id: CGWindowID = 0
         return axUIElementGetWindow(element, &id) == .success ? id : nil
     }
 
-    var title: String? { accessibilityAttribute(element, kAXTitleAttribute) }
-    var isMinimized: Bool { accessibilityAttribute(element, kAXMinimizedAttribute) ?? false }
+    var title: String? { accessibilityAttribute(element, kAXTitleAttribute, budget: budget) }
+    var isMinimized: Bool { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) ?? false }
 
     func restore() -> Bool {
         AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success

@@ -62,7 +62,8 @@ struct SwitchCommand: Equatable {
     @MainActor
     func run(cycles: SwitchCycleSocket?) throws(WinchError) {
         let startingApplication = NSWorkspace.shared.frontmostApplication
-        guard let desktop = Desktop() else { throw WinchError("Could not read the active desktop.") }
+        let discoveryBudget = AccessibilityReadBudget(duration: .milliseconds(180))
+        guard let desktop = Desktop(budget: discoveryBudget) else { throw WinchError("Could not read the active desktop.") }
         let displays = desktop.screenDisplays()
         let bounds = displays.map(\.bounds)
         let index = switchDisplayIndex(focusedFrame: desktop.focusedWindow?.frame, pointer: desktop.pointerLocation, displays: bounds)
@@ -92,7 +93,8 @@ struct SwitchCommand: Equatable {
         }
         let visible = desktop.visibleWindows()
         let candidates = desktop.switchCandidates(
-            windows: visible, desktops: desktops, scope: desktopScope, focused: source, recent: recent, byApplication: byApplication
+            windows: visible, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
+            byApplication: byApplication, budget: discoveryBudget
         ) { frame in
             desktopScope != .screen || displayIndex(for: frame, in: bounds) == activeDisplay
         }

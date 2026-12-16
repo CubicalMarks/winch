@@ -52,9 +52,14 @@ func switchDisplayIndex(focusedFrame: CGRect?, pointer: CGPoint?, displays: [CGR
     return displayIndex(for: CGRect(origin: pointer, size: .zero), in: displays)
 }
 
-func offscreenSwitchWindow(pid: pid_t, id: CGWindowID, frame: CGRect?) -> Window? {
+func offscreenSwitchWindow(
+    pid: pid_t, id: CGWindowID, frame: CGRect?, scope: SwitchDesktopScope,
+    belongsToInactiveSpace: @autoclosure () -> Bool, includesFrame: (CGRect) -> Bool
+) -> (window: Window, otherDesktop: Bool)? {
     guard id != kCGNullWindowID, let frame, frame.width > 50, frame.height > 50 else { return nil }
-    return Window(pid: pid, frame: frame, id: id)
+    let otherDesktop = belongsToInactiveSpace()
+    guard otherDesktop ? scope == .all : includesFrame(frame) else { return nil }
+    return (Window(pid: pid, frame: frame, id: id), otherDesktop)
 }
 
 func includesUnverifiedOtherDesktopWindow(appHidden: Bool, orderedIn: @autoclosure () -> Bool?) -> Bool {
@@ -71,14 +76,14 @@ extension Desktop {
         focused: WindowIdentity?,
         recent: [WindowIdentity],
         byApplication: Bool,
+        budget: AccessibilityReadBudget,
         includesFrame: (CGRect) -> Bool
     ) -> [SwitchCandidate] {
-        let otherDesktopWindows = scope == .all ? desktops?.windowsOnOtherDesktops(in: allWindows(), excluding: windows) ?? [] : []
         typealias Snapshot = (ordered: [(CGWindowID, AccessibleWindow)], byID: [CGWindowID: AccessibleWindow])
         var windowsByApplication: [pid_t: Snapshot] = [:]
         func snapshot(for pid: pid_t) -> Snapshot {
             if let cached = windowsByApplication[pid] { return cached }
-            let entries = accessibleWindows(for: pid).compactMap { item in item.id.map { ($0, item) } }
+            let entries = accessibleWindows(for: pid, budget: budget).compactMap { item in item.id.map { ($0, item) } }
             let snapshot = (entries, Dictionary(entries, uniquingKeysWith: { _, last in last }))
             windowsByApplication[pid] = snapshot
             return snapshot
@@ -89,6 +94,7 @@ extension Desktop {
                 resolved.append((window, accessible, false, false))
             }
         }
+        let otherDesktopWindows = scope == .all ? desktops?.windowsOnOtherDesktops(in: allWindows(), excluding: windows) ?? [] : []
         for window in otherDesktopWindows {
             let accessible = snapshot(for: window.pid).byID[window.id]
             resolved.append((window, accessible, true, accessible?.isMinimized == true))
@@ -97,14 +103,15 @@ extension Desktop {
         // Discover the actual window through its app's Accessibility list.
         var listed = Set(resolved.map { $0.window.id })
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            if budget.isExpired { break }
             let hidden = app.isHidden
             for (id, accessible) in snapshot(for: app.processIdentifier).ordered where !listed.contains(id) {
-                let minimized = accessible.isMinimized
-                guard hidden || minimized,
-                    let window = offscreenSwitchWindow(pid: app.processIdentifier, id: id, frame: accessible.frame)
+                guard hidden || accessible.isMinimized,
+                    let (window, otherDesktop) = offscreenSwitchWindow(
+                        pid: app.processIdentifier, id: id, frame: accessible.frame, scope: scope,
+                        belongsToInactiveSpace: desktops?.isWindowOnInactiveDesktop(id) == true, includesFrame: includesFrame
+                    )
                 else { continue }
-                let otherDesktop = minimized && desktops?.isWindowOnInactiveDesktop(id) == true
-                guard otherDesktop ? scope == .all : includesFrame(window.frame) else { continue }
                 listed.insert(id)
                 resolved.append((window, accessible, otherDesktop, true))
             }
