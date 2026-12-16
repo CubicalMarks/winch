@@ -88,6 +88,13 @@ import Testing
     #expect(hiddenSwitchWindow(pid: 100, id: 8, frame: .zero, minimized: false) == nil)
 }
 
+@Test func unverifiedOtherDesktopWindowMustNotBeKnownClosedUnlessTheAppIsHidden() {
+    #expect(!includesUnverifiedOtherDesktopWindow(appHidden: false, orderedIn: false))
+    #expect(includesUnverifiedOtherDesktopWindow(appHidden: false, orderedIn: true))
+    #expect(includesUnverifiedOtherDesktopWindow(appHidden: false, orderedIn: nil))
+    #expect(includesUnverifiedOtherDesktopWindow(appHidden: true, orderedIn: false))
+}
+
 @Test func switchThumbnailSizeUsesScreenPoints() {
     #expect(SwitchCommand(arguments: [])?.thumbnailWidth == 280)
     #expect(SwitchCommand(arguments: ["-thumbnail-size", "360", "-hold=cmd"])?.thumbnailWidth == 360)

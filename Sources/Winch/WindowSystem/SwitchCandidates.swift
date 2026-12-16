@@ -50,15 +50,22 @@ func hiddenSwitchWindow(pid: pid_t, id: CGWindowID?, frame: CGRect?, minimized: 
     return Window(pid: pid, frame: frame, id: id)
 }
 
+func includesUnverifiedOtherDesktopWindow(appHidden: Bool, orderedIn: @autoclosure () -> Bool?) -> Bool {
+    // Hidden apps can have genuine ordered-out windows. For visible apps,
+    // a known ordered-out WindowServer record can outlive its closed window.
+    appHidden || orderedIn() != false
+}
+
 extension Desktop {
     func switchCandidates(
         windows: [Window],
-        otherDesktopWindows: [Window] = [],
+        desktops: SwitchDesktops?,
         focused: WindowIdentity?,
         recent: [WindowIdentity],
         byApplication: Bool,
         includesFrame: (CGRect) -> Bool
     ) -> [SwitchCandidate] {
+        let otherDesktopWindows = desktops?.windowsOnOtherDesktops(in: allWindows(), excluding: windows) ?? []
         typealias Snapshot = (ordered: [(CGWindowID, AccessibleWindow)], byID: [CGWindowID: AccessibleWindow])
         var windowsByApplication: [pid_t: Snapshot] = [:]
         func snapshot(for pid: pid_t) -> Snapshot {
@@ -108,7 +115,11 @@ extension Desktop {
             let identity = WindowIdentity(pid: window.pid, id: window.id, launchedAt: launchedAt)
             guard eligible[identity] == nil else { continue }
             let otherDesktop = otherIDs.contains(window.id)
-            guard accessible != nil || (otherDesktop && app.activationPolicy == .regular) else { continue }
+            if accessible == nil {
+                guard otherDesktop, app.activationPolicy == .regular,
+                    includesUnverifiedOtherDesktopWindow(appHidden: app.isHidden, orderedIn: desktops?.isWindowOrderedIn(window.id))
+                else { continue }
+            }
             eligible[identity] = (window, accessible)
             if otherDesktop { otherDesktops.insert(identity) }
             available.append(identity)

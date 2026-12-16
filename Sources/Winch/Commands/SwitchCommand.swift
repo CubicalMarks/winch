@@ -92,9 +92,8 @@ struct SwitchCommand: Equatable {
             throw WinchError("All-desktops switching is unavailable on this macOS version.")
         }
         let visible = desktop.visibleWindows()
-        let other = desktops?.windowsOnOtherDesktops(in: desktop.allWindows(), excluding: visible) ?? []
         let candidates = desktop.switchCandidates(
-            windows: visible, otherDesktopWindows: other, focused: source, recent: recent, byApplication: byApplication
+            windows: visible, desktops: desktops, focused: source, recent: recent, byApplication: byApplication
         ) { frame in
             desktopScope != .screen || displayIndex(for: frame, in: bounds) == activeDisplay
         }

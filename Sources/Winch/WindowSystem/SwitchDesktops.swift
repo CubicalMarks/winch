@@ -11,6 +11,7 @@ enum SwitchDesktopScope: String {
 private typealias WindowServerConnection = @convention(c) () -> Int32
 private typealias CopyDesktopLists = @convention(c) (Int32) -> Unmanaged<CFArray>?
 private typealias CopyWindowDesktops = @convention(c) (Int32, UInt32, CFArray) -> Unmanaged<CFArray>?
+private typealias ReadWindowOrdering = @convention(c) (Int32, CGWindowID, UnsafeMutablePointer<UInt8>) -> CGError
 
 // SkyLight provides the read-only Space topology. Dock handles the actual
 // transition so switching works independently of activation preferences.
@@ -25,6 +26,7 @@ final class SwitchDesktops {
     private let connection: Int32
     private let copyLists: CopyDesktopLists
     private let windowDesktops: CopyWindowDesktops
+    private let readWindowOrdering: ReadWindowOrdering?
     private let inactive: Set<UInt64>
 
     init?() {
@@ -47,6 +49,7 @@ final class SwitchDesktops {
         self.connection = connection
         self.copyLists = copyLists
         windowDesktops = unsafeBitCast(membershipSymbol, to: CopyWindowDesktops.self)
+        readWindowOrdering = dlsym(skyLight, "SLSWindowIsOrderedIn").map { unsafeBitCast($0, to: ReadWindowOrdering.self) }
         inactive = Self.inactiveDesktops(from: displays)
     }
 
@@ -61,6 +64,12 @@ final class SwitchDesktops {
             let spaces = desktopIDs(for: window.id)
             return !spaces.isEmpty && spaces.allSatisfy(inactive.contains)
         }
+    }
+
+    func isWindowOrderedIn(_ id: CGWindowID) -> Bool? {
+        var ordered: UInt8 = 0
+        guard let readWindowOrdering, readWindowOrdering(connection, id, &ordered) == .success else { return nil }
+        return ordered != 0
     }
 
     func reveal(_ identity: WindowIdentity) -> Bool {
