@@ -5,6 +5,10 @@ import Winch
 
 @MainActor
 final class SwitchPanel: NSObject, NSWindowDelegate {
+    private static let modifierReleasePollInterval: TimeInterval = 0.1
+    private static let modifierReleasePollTolerance: TimeInterval = 0.02
+    private static let keyboardFocusTimeout: DispatchTimeInterval = .milliseconds(650)
+
     private let panel: PickerWindow
     private let model: PickerModel
     private let hold: SwitchHold?
@@ -102,12 +106,12 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
             }
             // The local flagsChanged monitor handles the normal release. Check
             // physical state occasionally in case AppKit misses that event.
-            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: Self.modifierReleasePollInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
                     if !modifierFlags().contains(hold.modifier) { self?.finishHeldSelection() }
                 }
             }
-            timer.tolerance = 0.02
+            timer.tolerance = Self.modifierReleasePollTolerance
             return timer
         }
         if let releaseTimer { RunLoop.main.add(releaseTimer, forMode: .common) }
@@ -129,7 +133,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
                 self.installContent()
                 self.panel.orderFrontRegardless()
                 self.panel.makeKey()
-                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(650)) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardFocusTimeout) { [weak self] in
                     guard let self, !self.finished, !self.panel.isKeyWindow else { return }
                     self.focusFailed = true
                     self.finish(nil)
@@ -243,6 +247,14 @@ private final class PickerModel: ObservableObject {
 }
 
 private struct PickerGrid: View {
+    private static let panelCornerRadius: CGFloat = 19
+    private static let panelBorderOpacity = 0.15
+    private static let cardCornerRadius: CGFloat = 9
+    private static let selectedCardBackgroundOpacity = 0.14
+    private static let thumbnailCornerRadius: CGFloat = 4
+    private static let thumbnailBackgroundOpacity = 0.32
+    private static let previewFadeDuration: TimeInterval = 0.12
+
     @ObservedObject var model: PickerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let layout: SwitchPanelLayout
@@ -281,12 +293,12 @@ private struct PickerGrid: View {
             .padding(.horizontal, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 19))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Self.panelCornerRadius))
         .overlay {
-            RoundedRectangle(cornerRadius: 19).strokeBorder(.white.opacity(0.15), lineWidth: 1)
+            RoundedRectangle(cornerRadius: Self.panelCornerRadius).strokeBorder(.white.opacity(Self.panelBorderOpacity), lineWidth: 1)
                 .allowsHitTesting(false)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 19))
+        .clipShape(RoundedRectangle(cornerRadius: Self.panelCornerRadius))
     }
 
     private var rows: some View {
@@ -321,11 +333,14 @@ private struct PickerGrid: View {
             }
             .padding(layout.cardInset)
             .frame(width: card.width, height: card.height)
-            .background(selected ? Color.mint.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+            .background(
+                selected ? Color.mint.opacity(Self.selectedCardBackgroundOpacity) : Color.clear,
+                in: RoundedRectangle(cornerRadius: Self.cardCornerRadius)
+            )
             .overlay {
-                RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Color.mint : Color.clear, lineWidth: 2)
+                RoundedRectangle(cornerRadius: Self.cardCornerRadius).strokeBorder(selected ? Color.mint : Color.clear, lineWidth: 2)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 9))
+            .contentShape(RoundedRectangle(cornerRadius: Self.cardCornerRadius))
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
@@ -338,15 +353,15 @@ private struct PickerGrid: View {
         let preview = model.previews[candidate.identity]
         let fade = !reduceMotion && !model.openingPreviews.contains(candidate.identity)
         return ZStack {
-            Color(cgColor: switchPreviewMatte).opacity(0.56)
+            Color(cgColor: switchPreviewMatte).opacity(Self.thumbnailBackgroundOpacity)
             if let preview {
                 Image(decorative: preview, scale: 1).resizable().scaledToFit()
                     .transition(fade ? .opacity : .identity)
             }
         }
         .frame(width: size.width, height: size.height)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-        .animation(fade ? .easeOut(duration: 0.12) : nil, value: preview != nil)
+        .clipShape(RoundedRectangle(cornerRadius: Self.thumbnailCornerRadius))
+        .animation(fade ? .easeOut(duration: Self.previewFadeDuration) : nil, value: preview != nil)
     }
 
     private func appIcon(_ candidate: SwitchCandidate, size: CGFloat) -> some View {

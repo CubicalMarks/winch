@@ -6,6 +6,8 @@ struct SnapCommand: Equatable {
         "winch snap left|center|right|topLeft|topRight|bottomLeft|bottomRight|fill"
         + " [-cycle [all|thirds|fourths]] [-gap POINTS]"
 
+    private static let cycleFrameTolerance: CGFloat = 16
+
     private enum Width: Int {
         // Twelfths give the complementary fractions a common split coordinate.
         case quarter = 3
@@ -14,9 +16,11 @@ struct SnapCommand: Equatable {
         case twoThirds = 8
         case threeQuarters = 9
 
+        private static let unitsPerWidth = 12
+
         func points(in width: CGFloat, complemented: Bool = false) -> CGFloat {
-            let units = complemented ? 12 - rawValue : rawValue
-            return (width * CGFloat(units) / 12).rounded(.down)
+            let units = complemented ? Self.unitsPerWidth - rawValue : rawValue
+            return (width * CGFloat(units) / CGFloat(Self.unitsPerWidth)).rounded(.down)
         }
     }
 
@@ -75,11 +79,10 @@ struct SnapCommand: Equatable {
 
         // Apps may constrain the height or round their horizontal size to a resize increment.
         let anchor = horizontalAnchor(of: original)
-        let tolerance: CGFloat = 16
         let current = targets.indices.filter { index in
             let target = targets[index]
-            return abs(anchor - horizontalAnchor(of: target)) <= tolerance
-                && abs(original.width - target.width) <= tolerance
+            return abs(anchor - horizontalAnchor(of: target)) <= Self.cycleFrameTolerance
+                && abs(original.width - target.width) <= Self.cycleFrameTolerance
         }.min { first, second in
             abs(original.width - targets[first].width) < abs(original.width - targets[second].width)
         }
@@ -140,7 +143,8 @@ struct SnapCommand: Equatable {
             }
             guard let identity else { return }
 
-            let timeout: Duration = settings.placement == .fill ? .milliseconds(250) : .milliseconds(20)
+            let timeout =
+                settings.placement == .fill ? WindowFrameConfirmation.animatedTimeout : WindowFrameConfirmation.standardTimeout
             let applied = target == original ? original : window.frameAfterUpdate(from: original, timeout: timeout)
             guard let applied else { return }
             if applied != original {

@@ -21,7 +21,7 @@ enum MoveCommand: Equatable {
     func run(in desktop: Desktop) throws(WinchError) {
         try desktop.updateFocusedWindow(
             missingWindow: "No focused window to move.",
-            confirmationTimeout: self == .summon ? .milliseconds(250) : .milliseconds(20)
+            confirmationTimeout: self == .summon ? WindowFrameConfirmation.animatedTimeout : WindowFrameConfirmation.standardTimeout
         ) { (window, original, bounds) throws(WinchError) -> Bool in
             let pointer = self == .summon ? desktop.pointerLocation : nil
             guard let destination = position(from: original, within: bounds, pointer: pointer) else {

@@ -1,7 +1,10 @@
 import CoreGraphics
 import Winch
 
-private let peerOverlap: CGFloat = 0.90
+private let minimumStackOverlap: CGFloat = 0.90
+private let minimumNestedOverlap: CGFloat = 0.99
+private let minimumSharedRowOverlap: CGFloat = 0.5
+private let nestedWindowAdvanceFraction: CGFloat = 0.10
 
 private func overlapArea(_ first: CGRect, _ second: CGRect) -> CGFloat {
     let intersection = first.intersection(second)
@@ -10,7 +13,7 @@ private func overlapArea(_ first: CGRect, _ second: CGRect) -> CGFloat {
 
 func windowsShareStack(_ first: CGRect, _ second: CGRect) -> Bool {
     let largerArea = max(first.width * first.height, second.width * second.height)
-    return overlapArea(first, second) / largerArea >= peerOverlap
+    return overlapArea(first, second) / largerArea >= minimumStackOverlap
 }
 
 private func isNested(_ inner: CGRect, in outer: CGRect) -> Bool {
@@ -19,7 +22,7 @@ private func isNested(_ inner: CGRect, in outer: CGRect) -> Bool {
     guard innerArea > 0, innerArea < outerArea else { return false }
 
     let overlap = overlapArea(inner, outer)
-    return overlap / innerArea >= 0.99 && overlap / outerArea < peerOverlap
+    return overlap / innerArea >= minimumNestedOverlap && overlap / outerArea < minimumStackOverlap
 }
 
 private func frontmostStacks(
@@ -210,7 +213,7 @@ func rankedCandidates(
             let bySharedRow = Dictionary(grouping: directional) { window in
                 let frame = window.frame
                 let overlap = min(focusedFrame.maxY, frame.maxY) - max(focusedFrame.minY, frame.minY)
-                return overlap >= min(focusedFrame.height, frame.height) / 2
+                return overlap >= min(focusedFrame.height, frame.height) * minimumSharedRowOverlap
             }
             directional = (bySharedRow[true] ?? []) + (bySharedRow[false] ?? [])
         }
@@ -229,7 +232,7 @@ func rankedCandidates(
         var stackTargets: [Window] = []
         if !remainingStack.isEmpty {
             let axisLength = direction.farEdgePosition(of: focusedFrame) - direction.edgePosition(of: focusedFrame)
-            let materialAdvance = axisLength * 0.10
+            let materialAdvance = axisLength * nestedWindowAdvanceFraction
             let nestedTargets = afterStack.prefix(while: isNestedInStack)
             stackTargets = nestedTargets.filter {
                 direction.centerPosition(of: $0.frame) - focusedCenter >= materialAdvance

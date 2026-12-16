@@ -12,6 +12,11 @@ package func lockPath(named name: String) -> String? {
     return (temp as NSString).appendingPathComponent(name)
 }
 
+package enum WindowFrameConfirmation {
+    package static let standardTimeout: Duration = .milliseconds(20)
+    package static let animatedTimeout: Duration = .milliseconds(250)
+}
+
 extension Desktop {
     package func withWindowHistory(
         skipIfBusy: Bool = false,
@@ -53,7 +58,7 @@ extension Desktop {
 
     package func updateFocusedWindow(
         missingWindow: String,
-        confirmationTimeout: Duration = .milliseconds(20),
+        confirmationTimeout: Duration = WindowFrameConfirmation.standardTimeout,
         _ update: (AccessibleWindow, CGRect, CGRect?) throws(WinchError) -> Bool
     ) throws(WinchError) {
         try withFocusedWindow(missingWindow: missingWindow) { (window, original, bounds, identity, history) throws(WinchError) in

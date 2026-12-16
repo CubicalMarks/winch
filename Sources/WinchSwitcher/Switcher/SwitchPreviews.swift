@@ -66,6 +66,8 @@ struct SwitchPreviewRequest {
 
 @MainActor
 final class SwitchPreviewSession {
+    private static let initialPreviewBatchDelay: Duration = .milliseconds(150)
+
     private let requests: [WindowIdentity: SwitchPreviewRequest]
     private let initial: [WindowIdentity]
     private let publish: ([WindowIdentity: CGImage]) -> Void
@@ -107,7 +109,7 @@ final class SwitchPreviewSession {
     func start() {
         let clock = ContinuousClock()
         let opened = clock.now
-        let revealAt = opened + .milliseconds(150)
+        let revealAt = opened + Self.initialPreviewBatchDelay
         if logTiming { openedAt = opened }
         trace("open cached=\(batch.displayed.count) visible=\(initial.count)")
         deadline = Task { [weak self] in

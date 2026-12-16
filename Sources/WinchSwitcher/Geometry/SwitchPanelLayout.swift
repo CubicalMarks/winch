@@ -7,6 +7,16 @@ struct SwitchPanelLayout {
         let preview: CGSize?
     }
 
+    private static let minimumPanelWidth: CGFloat = 296
+    private static let minimumPreviewPanelWidth: CGFloat = 1000
+    private static let maximumPreviewPanelWidth: CGFloat = 1800
+    private static let previewPanelWidthFraction: CGFloat = 0.8
+    private static let previewPanelWidthToDisplayHeight: CGFloat = 1.35
+    private static let minimumPreviewCardWidth: CGFloat = 110
+    private static let titleOnlyCardWidth: CGFloat = 224
+    private static let titleOnlyCardHeight: CGFloat = 42
+    private static let preferredTitleOnlyCardsPerRow: CGFloat = 4
+
     let padding: CGFloat = 18
     let spacing: CGFloat = 10
     let cardInset: CGFloat = 6
@@ -21,8 +31,16 @@ struct SwitchPanelLayout {
         let screenWidth = max(1, area.width - 2 * padding)
         // Use the display's usable size in points. On smaller displays, use
         // the available width so the preview setting can still fit.
-        let previewWidth = max(1000, min(1800, area.width * 0.8, area.height * 1.35))
-        let preferredWidth = thumbnailWidth == nil ? 4 * 224 + 3 * spacing + 2 * padding : previewWidth
+        let previewWidth = max(
+            Self.minimumPreviewPanelWidth,
+            min(
+                Self.maximumPreviewPanelWidth, area.width * Self.previewPanelWidthFraction,
+                area.height * Self.previewPanelWidthToDisplayHeight
+            )
+        )
+        let titleOnlyCount = Self.preferredTitleOnlyCardsPerRow
+        let titleOnlyWidth = titleOnlyCount * Self.titleOnlyCardWidth + (titleOnlyCount - 1) * spacing + 2 * padding
+        let preferredWidth = thumbnailWidth == nil ? titleOnlyWidth : previewWidth
         let availableWidth = min(screenWidth, preferredWidth)
         let rowLimit = max(1, availableWidth - 2 * padding)
         let inset = cardInset
@@ -35,13 +53,13 @@ struct SwitchPanelLayout {
                 let scale = min(maxWidth / source.width, maxHeight / source.height)
                 let preview = CGSize(width: source.width * scale, height: source.height * scale)
                 return Card(
-                    width: min(rowLimit, max(110, preview.width + 2 * inset)),
+                    width: min(rowLimit, max(Self.minimumPreviewCardWidth, preview.width + 2 * inset)),
                     height: headerHeight + preview.height + 3 * inset,
                     preview: preview
                 )
             }
         } else {
-            cards = windows.map { _ in Card(width: min(224, rowLimit), height: 42, preview: nil) }
+            cards = windows.map { _ in Card(width: min(Self.titleOnlyCardWidth, rowLimit), height: Self.titleOnlyCardHeight, preview: nil) }
         }
 
         let maxHeight = max(1, area.height - 2 * padding)
@@ -57,7 +75,7 @@ struct SwitchPanelLayout {
         for row in layout.rows {
             widestRow = max(widestRow, cards[row].reduce(0) { $0 + $1.width } + CGFloat(row.count - 1) * spacing)
         }
-        let width = min(availableWidth, max(296, widestRow + 2 * padding))
+        let width = min(availableWidth, max(Self.minimumPanelWidth, widestRow + 2 * padding))
         let totalHeight = layout.height + chromeHeight
         let height = min(maxHeight, totalHeight)
         requiresScrolling = height < totalHeight

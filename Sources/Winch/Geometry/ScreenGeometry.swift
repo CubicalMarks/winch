@@ -52,8 +52,10 @@ package func displayIndex(for frame: CGRect, in displays: [CGRect]) -> Int? {
     return bestIndex
 }
 
+// Accessibility may round a requested frame to whole screen points.
+private let frameRoundingTolerance: CGFloat = 1
+
 package func framesMatch(_ first: CGRect, _ second: CGRect) -> Bool {
-    // Accessibility may round a requested frame to whole screen points.
-    abs(first.minX - second.minX) <= 1 && abs(first.maxX - second.maxX) <= 1
-        && abs(first.minY - second.minY) <= 1 && abs(first.maxY - second.maxY) <= 1
+    abs(first.minX - second.minX) <= frameRoundingTolerance && abs(first.maxX - second.maxX) <= frameRoundingTolerance
+        && abs(first.minY - second.minY) <= frameRoundingTolerance && abs(first.maxY - second.maxY) <= frameRoundingTolerance
 }
