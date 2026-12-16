@@ -134,6 +134,18 @@ import Testing
     #expect(SwitchCommand(arguments: ["-thumbnail-size", "-app"]) == nil)
 }
 
+@Test func switchPanelFadeAcceptsAnOptionalDuration() {
+    #expect(SwitchCommand(arguments: [])?.fadeMilliseconds == 0)
+    #expect(SwitchCommand(arguments: ["-fade", "-hold=cmd"])?.fadeMilliseconds == 250)
+    #expect(SwitchCommand(arguments: ["-fade", "180", "-no-previews"])?.fadeMilliseconds == 180)
+    #expect(SwitchCommand(arguments: ["-fade=500"])?.fadeMilliseconds == 500)
+    #expect(SwitchCommand(arguments: ["-fade=0"])?.fadeMilliseconds == 0)
+    #expect(SwitchCommand(arguments: ["-fade", "-1"]) == nil)
+    #expect(SwitchCommand(arguments: ["-fade=501"]) == nil)
+    #expect(SwitchCommand(arguments: ["-fade="]) == nil)
+    #expect(SwitchCommand(arguments: ["-fade", "slow"]) == nil)
+}
+
 @Test func switchGridPacksNativeWindowShapesIntoCenteredRows() throws {
     let display = CGRect(x: -900, y: 30, width: 800, height: 900)
     let landscape = CGSize(width: 1600, height: 900)

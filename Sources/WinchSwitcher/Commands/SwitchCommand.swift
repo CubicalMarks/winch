@@ -13,6 +13,8 @@ enum SwitchHold: UInt8 {
 struct SwitchCommand: Equatable {
     static let defaultThumbnailWidth = 280
     static let thumbnailWidths = 128...640
+    static let defaultFadeMilliseconds = 250
+    static let fadeMillisecondsRange = 0...500
 
     var byApplication = false
     var desktopScope: SwitchDesktopScope = .current
@@ -20,15 +22,18 @@ struct SwitchCommand: Equatable {
     var showPreviews = true
     var requestPreviewAccess = false
     var thumbnailWidth = Self.defaultThumbnailWidth
+    var fadeMilliseconds = 0
 
     static let usage = """
-        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews]
+        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
                winch-switch -request-preview-access
 
         Tab or arrows to select, Return to switch, Escape to cancel.
         Selecting a minimized window restores it.
         With -hold, run the shortcut again to cycle and release the modifier to switch.
         Thumbnail width defaults to \(defaultThumbnailWidth) screen points.
+        -fade animates the panel in and out in \(defaultFadeMilliseconds) ms per direction.
+        Pass \(fadeMillisecondsRange.lowerBound)–\(fadeMillisecondsRange.upperBound) ms to set the duration. 0 or Reduce Motion disables the panel fade.
         """
 
     init?(arguments: [String]) {
@@ -54,6 +59,20 @@ struct SwitchCommand: Equatable {
                 let rawSize = argument == "-thumbnail-size" ? options.popFirst() : String(argument.dropFirst("-thumbnail-size=".count))
                 guard let value = rawSize.flatMap(Int.init), Self.thumbnailWidths.contains(value) else { return nil }
                 thumbnailWidth = value
+            case "-fade",
+                _ where argument.hasPrefix("-fade="):
+                let rawDuration: String?
+                if argument == "-fade" {
+                    rawDuration = options.first?.hasPrefix("-") == false ? options.popFirst() : nil
+                } else {
+                    rawDuration = String(argument.dropFirst("-fade=".count))
+                }
+                if let rawDuration {
+                    guard let value = Int(rawDuration), Self.fadeMillisecondsRange.contains(value) else { return nil }
+                    fadeMilliseconds = value
+                } else {
+                    fadeMilliseconds = Self.defaultFadeMilliseconds
+                }
             case "-no-previews": showPreviews = false
             default: return nil
             }
@@ -108,16 +127,21 @@ struct SwitchCommand: Equatable {
         let controller = SwitchPanel(
             candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
             hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor,
-            cycles: cycles
+            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles
         )
-        guard let selection = try controller.pick() else {
-            if app.isActive, let startingApplication {
-                app.yieldActivation(to: startingApplication)
-                startingApplication.activate(from: .current, options: [])
-            }
-            return
+        let selection = try controller.pick { (selection) throws(WinchError) in
+            try focus(selection, from: source, in: desktop, using: desktops)
         }
+        if selection == nil, app.isActive, let startingApplication {
+            app.yieldActivation(to: startingApplication)
+            startingApplication.activate(from: .current, options: [])
+        }
+    }
 
+    @MainActor
+    private func focus(
+        _ selection: SwitchCandidate, from source: WindowIdentity?, in desktop: Desktop, using desktops: SwitchDesktops?
+    ) throws(WinchError) {
         let identity = selection.identity
         guard let application = selection.application, !application.isTerminated,
             selection.matchesProcess(
@@ -134,7 +158,7 @@ struct SwitchCommand: Equatable {
 
         // The Space can become current before its windows appear. Hand off activation
         // only after the selected window is ready on the destination Space.
-        app.yieldActivation(to: application)
+        NSApp.yieldActivation(to: application)
         guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(350), visibleTarget: identity) else {
             throw WinchError("The selected window could not be focused.")
         }

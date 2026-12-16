@@ -90,10 +90,9 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
             }
         }
         try winner.write("dismiss")
-        try waitFor("Dismissing the picker must record its selection.") { winner.exists("dismissed") }
-        #expect(try winner.read("dismissed") == String(expected))
-
         if dismissal == .releaseEventDuringHandoff {
+            try waitFor("Releasing Command must start the focus handoff.") { winner.exists("handoff") }
+            #expect(try winner.read("handoff") == String(expected))
             try #require(isRunning(winnerPID))
             #expect(!files.fileExists(atPath: directory.appendingPathComponent("picker.lock.sock").path))
             let fresh = PickerFixture(directory: directory, index: followupIndex)
@@ -113,6 +112,8 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
             #expect(try fresh.read("dismissed") == "2")
         }
 
+        try waitFor("Dismissing the picker must record its selection.") { winner.exists("dismissed") }
+        #expect(try winner.read("dismissed") == String(expected))
         try waitFor("Dismissing the picker must leave no fixture processes running.") {
             !pids.contains(where: isRunning)
         }
@@ -155,9 +156,6 @@ final class SwitcherFixtureTests: XCTestCase {
                         try waitFor("The startup burst did not finish.") { fixture.exists("present") }
                     }
                     try fixture.showPicker(dismissal: dismissal, socket: socket, showPanel: environment[showPanelKey] == "1")
-                    if dismissal == .releaseEventDuringHandoff && index < fixtureCount {
-                        try waitFor("The parent did not complete the simulated focus handoff.") { fixture.exists("finish-handoff") }
-                    }
                 } catch {
                     throw WinchError(String(describing: error))
                 }
@@ -203,9 +201,10 @@ private struct PickerFixture: Sendable {
                 title: "Test window \(index)", applicationName: "Winch test", icon: nil, size: CGSize(width: 1280, height: 720)
             )
         }
+        let fadeDuration: TimeInterval = dismissal == .releaseEventDuringHandoff ? 0.12 : 0
         let picker = SwitchPanel(
             candidates: candidates, initialIndex: dismissal.hold == nil ? 0 : 1, area: screen.visibleFrame,
-            hold: dismissal.hold, showPreviews: false, cycles: socket
+            hold: dismissal.hold, showPreviews: false, fadeDuration: fadeDuration, cycles: socket
         )
         let panel = try #require(app.windows.first { $0 is NSPanel })
         let expectedFrame = SwitchPanelLayout(area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil).frame
@@ -244,11 +243,27 @@ private struct PickerFixture: Sendable {
         }
         RunLoop.main.add(timer, forMode: .common)
         defer { timer.invalidate() }
+        let faded = showPanel && fadeDuration > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        var handoffs: [CGWindowID] = []
         let result = try picker.pick(
             modifierFlags: { dismissal == .releasePoll && exists("dismiss") ? [.option] : [.command, .option] },
-            showPanel: showPanel
+            showPanel: showPanel,
+            onSelection: { (selection) throws(WinchError) in
+                handoffs.append(selection.identity.id)
+                do {
+                    try #require(panel.isVisible == faded, "The handoff must begin while a fading panel is still visible.")
+                    if dismissal == .releaseEventDuringHandoff && index < fixtureCount {
+                        try write("handoff", contents: String(selection.identity.id))
+                        try waitFor("The parent did not complete the simulated focus handoff.") { exists("finish-handoff") }
+                    }
+                } catch {
+                    throw WinchError(String(describing: error))
+                }
+            }
         )
+        try #require(handoffs == (result.map { [$0.identity.id] } ?? []))
         try #require(exists("dismiss") && !app.windows.contains(where: \.isVisible))
+        try #require(panel.alphaValue == (faded ? 0 : 1))
         try write("dismissed", contents: String(result?.identity.id ?? 0))
     }
 }

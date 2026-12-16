@@ -95,7 +95,7 @@ final class SwitchDesktops {
         }
 
         guard postDesktopSwipes(steps: destination.steps) else { return false }
-        return confirmAccessibilityChange(timeout: .milliseconds(700), interval: 0.02) {
+        return confirmAccessibilityChange(timeout: .milliseconds(700), interval: 0.02, processEvents: true) {
             displays().contains {
                 $0["Display Identifier"] as? String == destination.display
                     && Self.currentDesktop(in: $0) == destination.id

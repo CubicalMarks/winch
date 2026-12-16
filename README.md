@@ -62,6 +62,7 @@ winch-switch
 winch-switch -app
 winch-switch -desktop=all
 winch-switch -thumbnail-size 360
+winch-switch -fade 180
 winch-switch -no-previews
 ```
 
@@ -71,6 +72,7 @@ winch-switch -no-previews
 - `-desktop=all` adds windows on inactive macOS Spaces and switches to the destination Space when you select one. This mode uses private macOS Spaces APIs. An inactive window may show only its app name until macOS provides a window title or preview.
 - The picker includes minimized windows. Selecting one restores it from the Dock and focuses it.
 - `-thumbnail-size` sets the maximum thumbnail width in screen points, from 128 to 640. The default is 280. Previews keep their window’s proportions. The picker balances centered rows and uses a shorter arrangement when that avoids scrolling.
+- `-fade` fades the panel in and out over 250 ms each way. Use `-fade 180` for a custom duration in milliseconds, from 0 to 500. Winch starts focusing the selected window as soon as you confirm, while the panel fades out. The panel appears and disappears instantly by default, with `-fade 0`, or when macOS Reduce Motion is on.
 - Visible windows on active Spaces come first, followed by visible windows on other Spaces and then minimized windows and windows from hidden apps. Within each group, Winch puts the focused window first, then recently focused windows, then the remaining windows in macOS front-to-back order. In `-app` mode, Winch keeps the highest-ranked window per app. Winch stores up to 32 recent window identities in login-session shared memory.
 - If Accessibility access is missing, the switcher asks macOS to prompt for it. Run the switcher again after granting access.
 - Previews are on by default. Cached previews are visible when the picker opens. If you increase the thumbnail size, a higher-resolution capture can replace a smaller cached preview. Fresh previews that are ready by 150 ms fade in together, and late previews stay as placeholders until selected. Winch continues capturing visible windows while the picker is open and prioritizes cards without a preview. The login-session shared-memory cache holds up to 64 compressed previews for 30 minutes.

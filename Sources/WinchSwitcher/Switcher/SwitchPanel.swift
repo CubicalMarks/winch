@@ -16,23 +16,27 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     private let showsPreviews: Bool
     private let layout: SwitchPanelLayout
     private let backingScale: CGFloat
+    private let fadeDuration: TimeInterval
     private var previewSession: SwitchPreviewSession?
     private var finished = false
     private var confirmedIndex: Int?
     private var focusFailed = false
+    private var selectionHandoff: (@MainActor (SwitchCandidate) throws(WinchError) -> Void)?
+    private var handoffError: WinchError?
 
     var selectedIndex: Int { model.selected }
 
     init(
         candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, hold: SwitchHold?, showPreviews: Bool,
         thumbnailWidth: CGFloat = CGFloat(SwitchCommand.defaultThumbnailWidth), backingScale: CGFloat = 1,
-        cycles: SwitchCycleSocket? = nil
+        fadeDuration: TimeInterval = 0, cycles: SwitchCycleSocket? = nil
     ) {
         model = PickerModel(candidates: candidates, selected: initialIndex)
         self.hold = hold
         self.cycles = cycles
         showsPreviews = showPreviews
         self.backingScale = backingScale
+        self.fadeDuration = fadeDuration
         layout = SwitchPanelLayout(area: area, windows: candidates.map(\.size), thumbnailWidth: showPreviews ? thumbnailWidth : nil)
         panel = PickerWindow(
             contentRect: layout.frame,
@@ -67,9 +71,38 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         panel.contentView = container
     }
 
+    private var shouldFade: Bool {
+        fadeDuration > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    private func presentPanel() {
+        let fadesIn = shouldFade
+        if fadesIn { panel.alphaValue = 0 }
+        panel.orderFrontRegardless()
+        panel.makeKey()
+        if fadesIn {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = fadeDuration
+                panel.animator().alphaValue = 1
+            }
+        }
+    }
+
     func pick(
         modifierFlags: @escaping @MainActor () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags },
-        showPanel: Bool = true
+        showPanel: Bool = true,
+        onSelection: @escaping @MainActor (SwitchCandidate) throws(WinchError) -> Void
+    ) throws(WinchError) -> SwitchCandidate? {
+        selectionHandoff = onSelection
+        defer { selectionHandoff = nil }
+        let selection = try runPicker(modifierFlags: modifierFlags, showPanel: showPanel)
+        if let selection { handOff(selection) }
+        if let handoffError { throw handoffError }
+        return selection
+    }
+
+    private func runPicker(
+        modifierFlags: @escaping @MainActor () -> NSEvent.ModifierFlags, showPanel: Bool
     ) throws(WinchError) -> SwitchCandidate? {
         if let hold {
             // Hotkey commands can arrive while Winch is still discovering windows.
@@ -131,12 +164,11 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
             self.preparePreviews()
             if showPanel {
                 self.installContent()
-                self.panel.orderFrontRegardless()
-                self.panel.makeKey()
+                self.presentPanel()
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardFocusTimeout) { [weak self] in
                     guard let self, !self.finished, !self.panel.isKeyWindow else { return }
                     self.focusFailed = true
-                    self.finish(nil)
+                    self.finish(nil, animated: false)
                 }
             }
             self.previewSession?.start()
@@ -168,7 +200,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        finish(nil)
+        finish(nil, animated: false)
     }
 
     private func isReleaseKey(_ key: Int, for hold: SwitchHold) -> Bool {
@@ -198,12 +230,46 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         return true
     }
 
-    private func finish(_ index: Int?) {
+    private func finish(_ index: Int?, animated: Bool = true) {
         guard !finished else { return }
         finished = true
-        cycles?.finish()
-        if panel.isVisible { panel.orderOut(nil) }
         confirmedIndex = index
+        cycles?.finish()
+        previewSession?.stop()
+        previewSession = nil
+
+        if animated && panel.isVisible && shouldFade {
+            panel.ignoresMouseEvents = true
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = fadeDuration
+                panel.animator().alphaValue = 0
+            } completionHandler: { [weak self] in
+                Task { @MainActor in self?.stopPicking() }
+            }
+            if let index {
+                // Start the handoff outside the key event callback while the panel fades.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.handOff(self.model.candidates[index])
+                }
+            }
+        } else {
+            stopPicking()
+        }
+    }
+
+    private func handOff(_ selection: SwitchCandidate) {
+        guard let selectionHandoff else { return }
+        self.selectionHandoff = nil
+        do {
+            try selectionHandoff(selection)
+        } catch {
+            handoffError = error
+        }
+    }
+
+    private func stopPicking() {
+        if panel.isVisible { panel.orderOut(nil) }
         NSApp.stop(nil)
         // Wake AppKit when completion came from the release timer.
         if let event = NSEvent.otherEvent(
