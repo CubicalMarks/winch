@@ -20,16 +20,14 @@ struct SwitchCommand: Equatable {
     var requestPreviewAccess = false
     var thumbnailWidth = Self.defaultThumbnailWidth
 
-    static func usage(invocation: String) -> String {
-        """
-        Usage: \(invocation) [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews]
-               \(invocation) -request-preview-access
+    static let usage = """
+        Usage: winch switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews]
+               winch switch -request-preview-access
 
         Tab or arrows to select, Return to switch, Escape to cancel.
         With -hold, run the shortcut again to cycle and release the modifier to switch.
         Thumbnail width defaults to \(defaultThumbnailWidth) screen points.
         """
-    }
 
     init?(arguments: [String]) {
         var options = arguments.map { $0.hasPrefix("--") ? String($0.dropFirst()) : $0 }[...]

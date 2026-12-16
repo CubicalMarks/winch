@@ -10,7 +10,7 @@
 
 Winch requires macOS 26 or later. To build it, use Swift 6.2 or later and the macOS 26 SDK, available with Xcode 26 or its Command Line Tools.
 
-Run `make install` from the project directory to build and install `winch` and `winch-switch` in `~/.local/bin`.
+Run `make install` from the project directory to build and install `winch` in `~/.local/bin`.
 
 ```sh
 make install
@@ -55,26 +55,34 @@ winch focus last
 
 ### Pick a window visually
 
-`winch-switch` and `winch switch` center the same keyboard-driven picker on the focused window’s display. If there’s no focused window on a display, the picker uses the display under the pointer. The process exits when you select a window or cancel.
+`winch switch` centers the keyboard-driven picker on the focused window’s display. If there’s no focused window on a display, the picker uses the display under the pointer. The process exits when you select a window or cancel.
 
 ```sh
-winch-switch
+winch switch
 winch switch -app
 winch switch -desktop=all
-winch-switch -thumbnail-size 360
-winch-switch -no-previews
+winch switch -thumbnail-size 360
+winch switch -no-previews
 ```
 
 - Tab and Shift-Tab cycle, the arrow keys move through the grid, Return focuses the selection, and Escape dismisses the picker. You can also click a card.
-- In the standalone picker, repeated launches are ignored. Use Tab or the arrow keys to navigate.
+- Without `-hold`, repeated launches are ignored. Use Tab or the arrow keys to navigate.
 - `-app` shows one window per app. `-desktop=current` is the default and shows windows from the active Spaces on all displays. `-desktop=screen` limits the list to the display where the picker opens. Both include windows from hidden apps. Selecting a hidden window unhides its app.
 - `-desktop=all` adds windows on inactive macOS Spaces and switches to the destination Space when you select one. This mode uses private macOS Spaces APIs. An inactive window may show only its app name until macOS provides a window title or preview.
 - `-thumbnail-size` sets the maximum thumbnail width in screen points, from 128 to 640. The default is 280. Previews keep their window’s proportions, and the picker packs them into centered rows.
 - Windows on active Spaces come first. Within each group, Winch puts the focused window first, then recently focused windows, then the remaining windows in macOS front-to-back order. In `-app` mode, Winch prefers a window on an active Space when the app has one there. Winch stores up to 32 recent window identities in login-session shared memory.
 - If Accessibility access is missing, the switcher asks macOS to prompt for it. Run the switcher again after granting access.
 - Previews are on by default. Cached previews are visible when the picker opens. If you increase the thumbnail size, a higher-resolution capture can replace a smaller cached preview. Fresh previews that are ready by 150 ms fade in together, and late previews stay as placeholders until selected. Winch continues capturing visible windows while the picker is open and prioritizes cards without a preview. The login-session shared-memory cache holds up to 64 compressed previews for 30 minutes.
-- If Screen Recording permission is missing, the picker shows icons and titles and asks macOS for access after it closes, once per login. Run `winch-switch -request-preview-access` to request it again, or use `-no-previews` for the icons-and-titles picker.
-- Bind `cmd - tab : ~/.local/bin/winch-switch -hold=cmd` or `alt - tab : ~/.local/bin/winch-switch -hold=option` in skhd. Hold the modifier and press the same shortcut again to cycle. Releasing the modifier selects the highlighted window. Use a binding that consumes every press. Command–Tab also belongs to the macOS app switcher, so the hotkey runner must be able to intercept it.
+- If Screen Recording permission is missing, the picker shows icons and titles and asks macOS for access after it closes, once per login. Run `winch switch -request-preview-access` to request it again, or use `-no-previews` for the icons-and-titles picker.
+
+For skhd, use one of these bindings. The Command–Tab example includes windows on every desktop.
+
+```skhd
+cmd - 0x30 : ~/.local/bin/winch switch -desktop=all -hold=cmd
+alt - tab : ~/.local/bin/winch switch -hold=option
+```
+
+Hold the modifier and tap Tab again to cycle. Release the modifier to focus the highlighted window. The binding must consume each press, including Command–Tab, which macOS also uses for its app switcher.
 
 ### Move the focused window
 
