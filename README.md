@@ -26,6 +26,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Run `make install` again after updating the source.
 
+Run `make test-switcher` from a logged-in macOS desktop to test concurrent background launches and picker dismissal. The test uses a sample window card and its own lock, and doesn’t need Accessibility or Screen Recording access.
+
 ## Use
 
 Winch needs Accessibility access. If you see `Accessibility permission required.`, open **System Settings → Privacy & Security → Accessibility** and enable access for the app launching Winch, such as your terminal or hotkey runner. [Apple's Accessibility settings guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
@@ -53,7 +55,7 @@ winch focus last
 
 ### Pick a window visually
 
-`winch-switch` and `winch switch` open the same keyboard-driven picker on the display under the pointer. The process exits when you select a window or cancel.
+`winch-switch` and `winch switch` center the same keyboard-driven picker on the focused window’s display. If there’s no focused window on a display, the picker uses the display under the pointer. The process exits when you select a window or cancel.
 
 ```sh
 winch-switch
@@ -63,9 +65,11 @@ winch-switch --no-previews
 ```
 
 - Tab and Shift-Tab cycle, the arrow keys move through the grid, Return focuses the selection, and Escape dismisses the picker. You can also click a card.
-- `--app` shows one window per app. `--display=current` shows windows assigned to the pointer’s display. The picker shows visible windows on the current Space.
+- While the picker is open, repeated launches from a hotkey are ignored. Release the launch shortcut and use Tab or the arrow keys to navigate.
+- `--app` shows one window per app. `--display=current` shows windows assigned to the display where the picker opens. The picker shows visible windows on the current Space.
 - The currently focused window comes first, followed by recent focus changes made through Winch and then the remaining windows in macOS front-to-back order. Winch stores up to 32 recent window identities in login-session shared memory.
-- Run `winch-switch --request-preview-access` to request Screen Recording access, then reopen the picker. Without access, the picker shows icons and titles. Previews are captured after the picker opens and live only in its process.
+- If Accessibility access is missing, the switcher asks macOS to prompt for it. Run the switcher again after granting access.
+- Choose **Enable previews** in the picker or run `winch-switch --request-preview-access` to request Screen Recording access, then reopen the picker. The picker shows icons and titles while access is pending. Previews live only in the picker process.
 - Use `--hold-option` from a shortcut to start on the next window and confirm when you release Option. For example, bind `alt - space : ~/.local/bin/winch-switch --hold-option` in skhd. Keep Option held and use Tab or the arrows to change the selection. The launch shortcut leaves Tab available to the picker.
 
 ### Move the focused window

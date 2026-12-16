@@ -83,12 +83,16 @@ struct Desktop {
         return displays.prefix(Int(count)).map(CGDisplayBounds)
     }
 
-    func visibleDisplayBounds(for frame: CGRect) -> CGRect? {
-        let screens = NSScreen.screens.compactMap { screen -> (bounds: CGRect, screen: NSScreen)? in
+    func screenDisplays() -> [(bounds: CGRect, screen: NSScreen)] {
+        NSScreen.screens.compactMap { screen in
             let key = NSDeviceDescriptionKey("NSScreenNumber")
             guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
             return (CGDisplayBounds(number.uint32Value), screen)
         }
+    }
+
+    func visibleDisplayBounds(for frame: CGRect) -> CGRect? {
+        let screens = screenDisplays()
         guard let index = displayIndex(for: frame, in: screens.map({ $0.bounds })) else {
             return nil
         }

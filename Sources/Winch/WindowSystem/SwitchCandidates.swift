@@ -21,16 +21,18 @@ func orderedSwitchWindows(
     }
 }
 
+func switchDisplayIndex(focusedFrame: CGRect?, pointer: CGPoint?, displays: [CGRect]) -> Int? {
+    if let focusedFrame, !focusedFrame.isEmpty, let index = displayIndex(for: focusedFrame, in: displays) {
+        return index
+    }
+    guard let pointer else { return nil }
+    return displayIndex(for: CGRect(origin: pointer, size: .zero), in: displays)
+}
+
 extension Desktop {
     func switchCandidates(
-        focused: WindowIdentity?, recent: [WindowIdentity], pointer: CGPoint?, byApplication: Bool
+        windows: [Window], focused: WindowIdentity?, recent: [WindowIdentity], byApplication: Bool
     ) -> [SwitchCandidate] {
-        var windows = visibleWindows()
-        if let pointer {
-            let displays = activeDisplayBounds()
-            guard let display = displayIndex(for: CGRect(origin: pointer, size: .zero), in: displays) else { return [] }
-            windows = windows.filter { displayIndex(for: $0.frame, in: displays) == display }
-        }
         var applications: [pid_t: NSRunningApplication] = [:]
         var windowsByApplication: [pid_t: [CGWindowID: AccessibleWindow]] = [:]
         var candidates: [WindowIdentity: SwitchCandidate] = [:]

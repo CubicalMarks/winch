@@ -11,6 +11,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     private let columns: Int
     private var finished = false
     private var confirmed = false
+    private var focusFailed = false
 
     init(candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, holdOption: Bool, showPreviews: Bool) {
         model = PickerModel(candidates: candidates, selected: initialIndex)
@@ -25,11 +26,13 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         let width = min(availableWidth, CGFloat(columns) * 224 + CGFloat(columns - 1) * spacing + 2 * padding)
         let cardHeight: CGFloat = showsPreviews ? 166 : 68
         let rows = (candidates.count + columns - 1) / columns
-        let contentHeight = CGFloat(rows) * cardHeight + CGFloat(rows - 1) * spacing + 2 * padding + 31
+        let offersPreviewAccess = showPreviews && !showsPreviews
+        let footerHeight: CGFloat = offersPreviewAccess ? 62 : 31
+        let contentHeight = CGFloat(rows) * cardHeight + CGFloat(rows - 1) * spacing + 2 * padding + footerHeight
         let height = min(area.height - 36, contentHeight)
         panel = PickerWindow(
             contentRect: CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height),
-            styleMask: [.borderless], backing: .buffered, defer: false
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
         )
         super.init()
 
@@ -38,18 +41,20 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
+        panel.hidesOnDeactivate = false
         panel.level = .modalPanel
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         panel.setAccessibilityLabel("Winch window switcher")
         panel.contentView = NSHostingView(
             rootView: PickerGrid(
-                model: model, columns: columns, cardHeight: cardHeight, showsPreviews: showsPreviews, holdOption: holdOption,
+                model: model, columns: columns, cardHeight: cardHeight, showsPreviews: showsPreviews,
+                offersPreviewAccess: offersPreviewAccess, holdOption: holdOption,
                 choose: { [weak self] index in self?.finish(index) }
             )
         )
     }
 
-    func pick() -> SwitchCandidate? {
+    func pick() throws(WinchError) -> SwitchCandidate? {
         // A hotkey runner can take longer to launch the picker than it takes to release Option.
         if holdOption && !NSEvent.modifierFlags.contains(.option) { return model.candidates[model.selected] }
 
@@ -86,9 +91,19 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         }
 
         NSApp.finishLaunching()
-        NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
+        // Present inside the event loop so losing focus during launch can stop it.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.finished else { return }
+            self.panel.orderFrontRegardless()
+            self.panel.makeKey()
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(650)) { [weak self] in
+                guard let self, !self.finished, !self.panel.isKeyWindow else { return }
+                self.focusFailed = true
+                self.finish(nil)
+            }
+        }
         NSApp.run()
+        if focusFailed { throw WinchError("The Winch switcher could not take keyboard focus.") }
         return confirmed ? model.candidates[model.selected] : nil
     }
 
@@ -164,8 +179,10 @@ private struct PickerGrid: View {
     let columns: Int
     let cardHeight: CGFloat
     let showsPreviews: Bool
+    let offersPreviewAccess: Bool
     let holdOption: Bool
     let choose: (Int) -> Void
+    @State private var requestedPreviewAccess = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -189,6 +206,22 @@ private struct PickerGrid: View {
                     .padding(18)
                 }
                 .onChange(of: model.selected, initial: true) { _, selected in reader.scrollTo(selected) }
+            }
+            if offersPreviewAccess {
+                Group {
+                    if requestedPreviewAccess {
+                        Text("Reopen Winch after allowing access")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button("Enable previews") {
+                            requestedPreviewAccess = true
+                            requestSwitcherPreviewAccess()
+                        }
+                        .keyboardShortcut("p", modifiers: .command)
+                    }
+                }
+                .frame(height: 31)
             }
             HStack(spacing: 18) {
                 Label("Navigate", systemImage: "arrow.left.arrow.right")

@@ -2,20 +2,41 @@ import CoreGraphics
 import Darwin
 import Foundation
 
+private func lockPath(named name: String) -> String? {
+    // Use the same lock regardless of TMPDIR overrides in a terminal or hotkey runner.
+    let capacity = confstr(_CS_DARWIN_USER_TEMP_DIR, nil, 0)
+    guard capacity > 0 else { return nil }
+    var directory = [CChar](repeating: 0, count: capacity)
+    guard confstr(_CS_DARWIN_USER_TEMP_DIR, &directory, capacity) == capacity else { return nil }
+    let temp = String(decoding: directory.dropLast().map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    return (temp as NSString).appendingPathComponent(name)
+}
+
+func acquireSwitcherLock() throws(WinchError) -> Int32? {
+    guard let path = lockPath(named: "winch-switch.lock") else {
+        throw WinchError("Could not locate the Winch switcher lock.")
+    }
+    return try acquireSwitcherLock(at: path)
+}
+
+func acquireSwitcherLock(at path: String) throws(WinchError) -> Int32? {
+    let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+    guard descriptor >= 0 else { throw WinchError("Could not open the Winch switcher lock.") }
+    if flock(descriptor, LOCK_EX | LOCK_NB) == 0 { return descriptor }
+    let alreadyOpen = errno == EWOULDBLOCK
+    close(descriptor)
+    if alreadyOpen { return nil }
+    throw WinchError("Could not acquire the Winch switcher lock.")
+}
+
 extension Desktop {
     func withWindowHistory(
         skipIfBusy: Bool = false,
         _ update: (inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
-        // Use the same lock regardless of TMPDIR overrides in a terminal or hotkey runner.
-        let capacity = confstr(_CS_DARWIN_USER_TEMP_DIR, nil, 0)
-        guard capacity > 0 else { throw WinchError("Could not locate the window geometry lock.") }
-        var directory = [CChar](repeating: 0, count: capacity)
-        guard confstr(_CS_DARWIN_USER_TEMP_DIR, &directory, capacity) == capacity else {
+        guard let lockPath = lockPath(named: "window-focus-resize.lock") else {
             throw WinchError("Could not locate the window geometry lock.")
         }
-        let temp = String(decoding: directory.dropLast().map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        let lockPath = (temp as NSString).appendingPathComponent("window-focus-resize.lock")
         let lock = open(lockPath, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
         guard lock >= 0 else { throw WinchError("Could not open the window geometry lock.") }
         defer { close(lock) }

@@ -1,6 +1,7 @@
 import CoreGraphics
 import ScreenCaptureKit
 
+@discardableResult
 func requestSwitcherPreviewAccess() -> Int32 {
     if CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() { return 0 }
     return fail("Allow Screen Recording in System Settings to enable window previews.")

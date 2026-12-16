@@ -2,13 +2,16 @@ SWIFT ?= swift
 PREFIX ?= $(HOME)/.local
 SWIFT_FORMAT_PATHS := Package.swift Sources Tests
 
-.PHONY: build test lint format install
+.PHONY: build test test-switcher lint format install
 
 build:
 	$(SWIFT) build -c release
 
 test:
 	$(SWIFT) test
+
+test-switcher:
+	WINCH_TEST_SWITCHER=1 $(SWIFT) test --filter switcherBackgroundLifecycle
 
 lint:
 	$(SWIFT) format lint --strict --recursive --configuration .swift-format $(SWIFT_FORMAT_PATHS)

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -48,4 +49,17 @@ import Testing
 
 private func identity(_ id: UInt32, pid: pid_t = 100) -> WindowIdentity {
     WindowIdentity(pid: pid, id: id, launchedAt: Date(timeIntervalSince1970: 12345))
+}
+
+@Test func switchDisplayPrefersTheFocusedWindowAndFallsBackToThePointer() {
+    let displays = [
+        CGRect(x: 0, y: 0, width: 1200, height: 900),
+        CGRect(x: -1000, y: -700, width: 1000, height: 1000),
+    ]
+    let pointer = CGPoint(x: 200, y: 200)
+    let spanning = CGRect(x: -340, y: 80, width: 400, height: 190)
+    let offScreen = CGRect(x: 1400, y: 100, width: 200, height: 200)
+    #expect(switchDisplayIndex(focusedFrame: spanning, pointer: pointer, displays: displays) == 1)
+    #expect(switchDisplayIndex(focusedFrame: offScreen, pointer: pointer, displays: displays) == 0)
+    #expect(switchDisplayIndex(focusedFrame: nil, pointer: pointer, displays: displays) == 0)
 }

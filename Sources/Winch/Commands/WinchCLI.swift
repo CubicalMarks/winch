@@ -1,4 +1,5 @@
-import ApplicationServices
+@preconcurrency import ApplicationServices
+import Darwin
 import Foundation
 
 package enum WinchEntryPoint {
@@ -29,8 +30,13 @@ package enum WinchEntryPoint {
         if command.requestPreviewAccess {
             return requestSwitcherPreviewAccess()
         }
-        guard AXIsProcessTrusted() else { return fail("Accessibility permission required.") }
         do {
+            guard let lock = try acquireSwitcherLock() else { return 0 }
+            defer { close(lock) }
+            let accessibilityOptions = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+            guard AXIsProcessTrustedWithOptions(accessibilityOptions as CFDictionary) else {
+                return fail("Allow Accessibility access in System Settings → Privacy & Security, then run \(invocation) again.")
+            }
             try command.run()
             return 0
         } catch {

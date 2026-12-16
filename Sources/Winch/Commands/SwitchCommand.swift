@@ -37,21 +37,24 @@ struct SwitchCommand: Equatable {
     func run() throws(WinchError) {
         let startingApplication = NSWorkspace.shared.frontmostApplication
         guard let desktop = Desktop() else { throw WinchError("Could not read the active desktop.") }
-        let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else {
+        let displays = desktop.screenDisplays()
+        let bounds = displays.map(\.bounds)
+        let index = switchDisplayIndex(focusedFrame: desktop.focusedWindow?.frame, pointer: desktop.pointerLocation, displays: bounds)
+        guard let activeDisplay = index ?? displays.firstIndex(where: { $0.screen == NSScreen.main }) ?? displays.indices.first else {
             throw WinchError("Could not find a display for the window switcher.")
         }
+        let screen = displays[activeDisplay].screen
         let source = desktop.focusedWindowIdentity
-        let display = currentDisplay ? desktop.pointerLocation : nil
-        if currentDisplay && display == nil { throw WinchError("Could not locate the pointer display.") }
 
         var recent: [WindowIdentity] = []
         try? desktop.withWindowHistory(skipIfBusy: true) { history in
             recent = history.recentWindows
         }
-        let candidates = desktop.switchCandidates(
-            focused: source, recent: recent, pointer: display, byApplication: byApplication
-        )
+        var windows = desktop.visibleWindows()
+        if currentDisplay {
+            windows = windows.filter { displayIndex(for: $0.frame, in: bounds) == activeDisplay }
+        }
+        let candidates = desktop.switchCandidates(windows: windows, focused: source, recent: recent, byApplication: byApplication)
         guard !candidates.isEmpty else { throw WinchError("No switchable windows found.") }
         let startsOnCurrent = candidates.first?.identity == source
         let initialIndex = holdOption && startsOnCurrent && candidates.count > 1 ? 1 : 0
@@ -62,7 +65,7 @@ struct SwitchCommand: Equatable {
             candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
             holdOption: holdOption, showPreviews: showPreviews
         )
-        guard let selection = controller.pick() else {
+        guard let selection = try controller.pick() else {
             if app.isActive, let startingApplication {
                 app.yieldActivation(to: startingApplication)
                 startingApplication.activate(from: .current, options: [])
