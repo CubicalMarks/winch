@@ -5,6 +5,18 @@ import Testing
 
 @testable import Winch
 
+@Test func pickerFocusUpdatesRecencyWithoutReplacingTheFocusLastTarget() {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let previous = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
+    let source = WindowIdentity(pid: 100, id: 2, launchedAt: launch)
+    let destination = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
+    var history = WindowHistory()
+    history.recordFocus(from: previous, to: source)
+    history.recordSwitcherFocus(from: source, to: destination)
+    #expect(history.previousFocus == previous)
+    #expect(history.recentWindows == [destination, source, previous])
+}
+
 @Test func historySurvivesReopeningSharedMemoryAndRestoresEachWindowInOrder() throws {
     let region = "/winch-test-\(UUID().uuidString.prefix(16))"
     defer { _ = shm_unlink(region) }

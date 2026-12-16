@@ -106,9 +106,10 @@ struct SwitchCommand: Equatable {
         app.setActivationPolicy(.accessory)
         let controller = SwitchPanel(
             candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
-            hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor
+            hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor,
+            cycles: cycles
         )
-        guard let selection = try controller.pick(drainCycles: { cycles?.drain() ?? 0 }) else {
+        guard let selection = try controller.pick() else {
             if app.isActive, let startingApplication {
                 app.yieldActivation(to: startingApplication)
                 startingApplication.activate(from: .current, options: [])
@@ -117,8 +118,11 @@ struct SwitchCommand: Equatable {
         }
 
         let identity = selection.identity
-        guard let application = NSRunningApplication(processIdentifier: identity.pid),
-            application.windowIdentityLaunchDate == identity.launchedAt
+        guard let application = selection.application, !application.isTerminated,
+            selection.matchesProcess(
+                kernelLaunch: processLaunchDate(for: identity.pid),
+                appLaunch: NSRunningApplication(processIdentifier: identity.pid)?.windowIdentityLaunchDate
+            )
         else { throw WinchError("The selected window is no longer available.") }
 
         if selection.otherDesktop {
@@ -138,10 +142,7 @@ struct SwitchCommand: Equatable {
             throw WinchError("The selected window could not be focused.")
         }
         try? desktop.withWindowHistory(skipIfBusy: true) { history in
-            if source != identity {
-                history.recordFocus(from: source, to: identity)
-                history.focusStackTraversal = nil
-            }
+            history.recordSwitcherFocus(from: source, to: identity)
         }
     }
 }

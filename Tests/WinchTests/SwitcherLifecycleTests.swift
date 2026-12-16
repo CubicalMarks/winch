@@ -16,6 +16,7 @@ enum SwitcherDismissal: String, CaseIterable {
     case escape
     case releaseEvent
     case releasePoll
+    case releaseEventDuringHandoff
 
     var hold: SwitchHold? { self == .escape ? nil : .command }
 }
@@ -48,6 +49,7 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
     }
 
     let livePressCount = dismissal.hold == nil ? 0 : 2
+    let followupIndex = fixtureCount + livePressCount
     do {
         for index in 0..<fixtureCount { try submit(index) }
         let fixtures = (0..<fixtureCount).map { PickerFixture(directory: directory, index: $0) }
@@ -79,14 +81,35 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
         }
         try waitFor("Only the picker must remain before dismissal.") { pids.filter(isRunning) == [winnerPID] }
         try winner.write("dismiss")
-        try waitFor("Dismissing the picker must leave no fixture processes running.") {
-            winner.exists("dismissed") && !pids.contains(where: isRunning)
-        }
+        try waitFor("Dismissing the picker must record its selection.") { winner.exists("dismissed") }
         let expected = dismissal.hold == nil ? 0 : 2 + fixtureCount - 1 + livePressCount
         #expect(try winner.read("dismissed") == String(expected))
+
+        if dismissal == .releaseEventDuringHandoff {
+            try #require(isRunning(winnerPID))
+            #expect(!files.fileExists(atPath: directory.appendingPathComponent("picker.lock.sock").path))
+            let fresh = PickerFixture(directory: directory, index: followupIndex)
+            try submit(followupIndex)
+            try waitFor("A fresh Command–Tab must arrive while the previous handoff is pending.") { fresh.exists("launching") }
+            pids.append(try fresh.pid())
+            #expect(!fresh.exists("opened"))
+            #expect(!fresh.exists("forwarded"))
+            try winner.write("finish-handoff")
+            try waitFor("The fresh Command–Tab must open a new picker after the handoff.") {
+                fresh.exists("opened") || fresh.exists("forwarded")
+            }
+            try #require(fresh.exists("opened"))
+            try fresh.write("dismiss")
+            try waitFor("The fresh picker must commit when Command is released.") { fresh.exists("dismissed") }
+            #expect(try fresh.read("dismissed") == "2")
+        }
+
+        try waitFor("Dismissing the picker must leave no fixture processes running.") {
+            !pids.contains(where: isRunning)
+        }
         #expect(!files.fileExists(atPath: directory.appendingPathComponent("picker.lock.sock").path))
     } catch {
-        for index in 0..<(fixtureCount + livePressCount) {
+        for index in 0...followupIndex {
             for kind in ["output", "error"] {
                 if let log = try? String(contentsOf: directory.appendingPathComponent("\(kind)-\(index)"), encoding: .utf8),
                     !log.isEmpty
@@ -111,6 +134,7 @@ final class SwitcherFixtureTests: XCTestCase {
         let hold = dismissal.hold
         try fixture.write("started", contents: String(getpid()))
         try waitFor("The parent did not release the launch barrier.") { fixture.exists("launch") }
+        try fixture.write("launching")
         try MainActor.assumeIsolated {
             var opened = false
             try withSwitcherLaunch(hold: hold, lockPath: fixture.directory.appendingPathComponent("picker.lock").path) {
@@ -122,6 +146,9 @@ final class SwitcherFixtureTests: XCTestCase {
                         try waitFor("The startup burst did not finish.") { fixture.exists("present") }
                     }
                     try fixture.showPicker(dismissal: dismissal, socket: socket)
+                    if dismissal == .releaseEventDuringHandoff && index < fixtureCount {
+                        try waitFor("The parent did not complete the simulated focus handoff.") { fixture.exists("finish-handoff") }
+                    }
                 } catch {
                     throw WinchError(String(describing: error))
                 }
@@ -169,7 +196,7 @@ private struct PickerFixture: Sendable {
         }
         let picker = SwitchPanel(
             candidates: candidates, initialIndex: dismissal.hold == nil ? 0 : 1, area: screen.visibleFrame,
-            hold: dismissal.hold, showPreviews: false
+            hold: dismissal.hold, showPreviews: false, cycles: socket
         )
         let expectedFrame = SwitchPanelLayout(area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil).frame
         let timer = Timer(timeInterval: 0.02, repeats: true) { timer in
@@ -184,7 +211,7 @@ private struct PickerFixture: Sendable {
                     do { try write("opened", contents: frame) } catch { XCTFail("Could not record the open picker. \(error)") }
                 }
                 guard dismissal != .releasePoll, exists("dismiss") else { return false }
-                let releasing = dismissal == .releaseEvent
+                let releasing = dismissal.hold != nil
                 let characters = releasing ? "" : "\u{1B}"
                 guard
                     let event = NSEvent.keyEvent(
@@ -202,7 +229,6 @@ private struct PickerFixture: Sendable {
         RunLoop.main.add(timer, forMode: .common)
         defer { timer.invalidate() }
         let result = try picker.pick(
-            drainCycles: { socket?.drain() ?? 0 },
             modifierFlags: { dismissal == .releasePoll && exists("dismiss") ? [.option] : [.command, .option] }
         )
         try #require(exists("dismiss") && !app.windows.contains(where: \.isVisible))

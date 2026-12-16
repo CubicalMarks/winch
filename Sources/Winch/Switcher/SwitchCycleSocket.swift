@@ -1,8 +1,8 @@
 import Darwin
 import Foundation
 
-// The lock covers both the picker and its socket. A later owner can remove the
-// socket if the previous owner was interrupted before cleanup.
+// The lock covers the picker and focus handoff. The socket accepts repeats only
+// until the picker commits or dismisses its selection.
 @MainActor
 func withSwitcherLaunch(
     hold: SwitchHold?,
@@ -11,21 +11,28 @@ func withSwitcherLaunch(
 ) throws(WinchError) {
     guard let path else { throw WinchError("Could not locate the Winch switcher lock.") }
     let socketPath = path + ".sock"
-    guard let descriptor = try acquireSwitcherLock(at: path) else {
-        if let hold { SwitchCycleSocket.send(hold, to: socketPath) }
-        return
-    }
-    defer { close(descriptor) }
-    let socket = try hold.map { (hold) throws(WinchError) in
-        try SwitchCycleSocket(path: socketPath, hold: hold)
-    }
-    defer { socket?.discard() }
-    try run(socket)
+    let clock = ContinuousClock()
+    let deadline = clock.now + .seconds(2)
+    repeat {
+        if let descriptor = try acquireSwitcherLock(at: path) {
+            defer { close(descriptor) }
+            let socket = try hold.map { (hold) throws(WinchError) in
+                try SwitchCycleSocket(path: socketPath, hold: hold)
+            }
+            defer { socket?.finish() }
+            try run(socket)
+            return
+        }
+        guard let hold else { return }
+        if SwitchCycleSocket.send(hold, to: socketPath) { return }
+        Thread.sleep(forTimeInterval: 0.005)
+    } while clock.now < deadline
+    throw WinchError("The previous Winch switch did not finish in time.")
 }
 
-struct SwitchCycleSocket {
+final class SwitchCycleSocket {
     private let path: String
-    private let descriptor: Int32
+    private var descriptor: Int32?
     private let hold: SwitchHold
 
     init(path: String, hold: SwitchHold) throws(WinchError) {
@@ -43,12 +50,19 @@ struct SwitchCycleSocket {
         self.hold = hold
     }
 
-    func discard() {
-        close(descriptor)
+    @discardableResult
+    func finish() -> Int {
+        guard let descriptor else { return 0 }
+        // Stop accepting new presses before reading the ones already queued.
         unlink(path)
+        let cycles = drain()
+        close(descriptor)
+        self.descriptor = nil
+        return cycles
     }
 
     func drain() -> Int {
+        guard let descriptor else { return 0 }
         var cycles = 0
         var message: UInt8 = 0
         while recv(descriptor, &message, 1, MSG_DONTWAIT) == 1 {
@@ -57,21 +71,13 @@ struct SwitchCycleSocket {
         return cycles
     }
 
-    static func send(_ hold: SwitchHold, to path: String) {
-        guard var address = address(for: path) else { return }
+    static func send(_ hold: SwitchHold, to path: String) -> Bool {
+        guard var address = address(for: path) else { return false }
         let descriptor = socket(AF_UNIX, SOCK_DGRAM, 0)
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else { return false }
         defer { close(descriptor) }
-        let clock = ContinuousClock()
-        let deadline = clock.now + .milliseconds(300)
         var message = hold.rawValue
-        repeat {
-            let sent = withAddress(&address) { sendto(descriptor, &message, 1, MSG_DONTWAIT, $0, $1) }
-            if sent == 1 { return }
-            // A second hotkey invocation can arrive between lock acquisition and bind.
-            guard [ENOENT, ECONNREFUSED, EAGAIN, ENOBUFS, EINTR].contains(errno) else { return }
-            Thread.sleep(forTimeInterval: 0.005)
-        } while clock.now < deadline
+        return withAddress(&address) { sendto(descriptor, &message, 1, MSG_DONTWAIT, $0, $1) } == 1
     }
 
     private static func address(for path: String) -> sockaddr_un? {

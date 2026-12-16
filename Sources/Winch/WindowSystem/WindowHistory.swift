@@ -36,7 +36,16 @@ struct WindowHistory: Codable, Equatable {
     mutating func recordFocus(from source: WindowIdentity?, to destination: WindowIdentity) {
         guard source != destination else { return }
         previousFocus = source
+        recordRecentFocus(from: source, to: destination)
+    }
 
+    mutating func recordSwitcherFocus(from source: WindowIdentity?, to destination: WindowIdentity) {
+        guard source != destination else { return }
+        recordRecentFocus(from: source, to: destination)
+        focusStackTraversal = nil
+    }
+
+    private mutating func recordRecentFocus(from source: WindowIdentity?, to destination: WindowIdentity) {
         var observed = [destination]
         if let source { observed.append(source) }
         let older = recentWindows.filter { !observed.contains($0) }

@@ -8,16 +8,30 @@ struct SwitchCandidate {
     let icon: NSImage?
     let size: CGSize
     var otherDesktop = false
+    var application: NSRunningApplication?
+    var kernelLaunch: Date?
+
+    func matchesProcess(kernelLaunch observedKernelLaunch: Date?, appLaunch: @autoclosure () -> Date?) -> Bool {
+        // Keep the existing identity for history and cached previews. Validate the
+        // live process against the same source that identified it at discovery.
+        if let kernelLaunch { return kernelLaunch == observedKernelLaunch }
+        return appLaunch() == identity.launchedAt
+    }
 }
 
 func orderedSwitchWindows(
-    _ available: [WindowIdentity], focused: WindowIdentity?, recent: [WindowIdentity], byApplication: Bool
+    _ available: [WindowIdentity], focused: WindowIdentity?, recent: [WindowIdentity], byApplication: Bool,
+    otherDesktops: Set<WindowIdentity> = []
 ) -> [WindowIdentity] {
     let availableSet = Set(available)
     var seenWindows: Set<WindowIdentity> = []
     var seenApplications: Set<pid_t> = []
     let ordered = [focused].compactMap { $0 } + recent + available
-    return ordered.filter { window in
+    let activeFirst =
+        otherDesktops.isEmpty
+        ? ordered
+        : ordered.filter { !otherDesktops.contains($0) } + ordered.filter { otherDesktops.contains($0) }
+    return activeFirst.filter { window in
         availableSet.contains(window) && seenWindows.insert(window).inserted
             && (!byApplication || seenApplications.insert(window.pid).inserted)
     }
@@ -45,62 +59,75 @@ extension Desktop {
         byApplication: Bool,
         includesFrame: (CGRect) -> Bool
     ) -> [SwitchCandidate] {
-        var windowsByApplication: [pid_t: [CGWindowID: AccessibleWindow]] = [:]
-        func accessibleWindow(for window: Window) -> AccessibleWindow? {
-            if windowsByApplication[window.pid] == nil {
-                var accessible: [CGWindowID: AccessibleWindow] = [:]
-                for item in accessibleWindows(for: window.pid) {
-                    if let id = item.id { accessible[id] = item }
-                }
-                windowsByApplication[window.pid] = accessible
-            }
-            return windowsByApplication[window.pid]?[window.id]
+        typealias Snapshot = (ordered: [(CGWindowID, AccessibleWindow)], byID: [CGWindowID: AccessibleWindow])
+        var windowsByApplication: [pid_t: Snapshot] = [:]
+        func snapshot(for pid: pid_t) -> Snapshot {
+            if let cached = windowsByApplication[pid] { return cached }
+            let entries = accessibleWindows(for: pid).compactMap { item in item.id.map { ($0, item) } }
+            let snapshot = (entries, Dictionary(entries, uniquingKeysWith: { _, last in last }))
+            windowsByApplication[pid] = snapshot
+            return snapshot
         }
         var resolved: [(window: Window, accessible: AccessibleWindow?)] = []
         for window in windows where includesFrame(window.frame) {
-            if let accessible = accessibleWindow(for: window) {
+            if let accessible = snapshot(for: window.pid).byID[window.id] {
                 resolved.append((window, accessible))
             }
         }
         let otherIDs = Set(otherDesktopWindows.map(\.id))
         for window in otherDesktopWindows {
-            let accessible = accessibleWindow(for: window)
+            let accessible = snapshot(for: window.pid).byID[window.id]
             if accessible?.isMinimized != true {
                 resolved.append((window, accessible))
             }
         }
         for app in NSWorkspace.shared.runningApplications where app.isHidden && app.activationPolicy == .regular {
-            for accessible in accessibleWindows(for: app.processIdentifier) {
+            for (id, accessible) in snapshot(for: app.processIdentifier).ordered {
                 guard
                     let window = hiddenSwitchWindow(
-                        pid: app.processIdentifier, id: accessible.id, frame: accessible.frame, minimized: accessible.isMinimized
+                        pid: app.processIdentifier, id: id, frame: accessible.frame, minimized: accessible.isMinimized
                     ), includesFrame(window.frame)
                 else { continue }
                 resolved.append((window, accessible))
             }
         }
 
-        var applications: [pid_t: NSRunningApplication] = [:]
-        var candidates: [WindowIdentity: SwitchCandidate] = [:]
+        var applications: [pid_t: (app: NSRunningApplication, launchedAt: Date, kernelLaunch: Date?)] = [:]
+        var eligible: [WindowIdentity: (window: Window, accessible: AccessibleWindow?)] = [:]
+        var otherDesktops: Set<WindowIdentity> = []
         var available: [WindowIdentity] = []
         for (window, accessible) in resolved {
-            let app = applications[window.pid] ?? NSRunningApplication(processIdentifier: window.pid)
-            applications[window.pid] = app
-            guard let app, let launchedAt = app.windowIdentityLaunchDate
+            if applications[window.pid] == nil, let app = NSRunningApplication(processIdentifier: window.pid) {
+                let kernelLaunch = processLaunchDate(for: window.pid)
+                if let launchedAt = app.launchDate ?? kernelLaunch {
+                    applications[window.pid] = (app, launchedAt, kernelLaunch)
+                }
+            }
+            guard let (app, launchedAt, _) = applications[window.pid]
             else { continue }
             let identity = WindowIdentity(pid: window.pid, id: window.id, launchedAt: launchedAt)
-            guard candidates[identity] == nil else { continue }
+            guard eligible[identity] == nil else { continue }
             let otherDesktop = otherIDs.contains(window.id)
             guard accessible != nil || (otherDesktop && app.activationPolicy == .regular) else { continue }
-            let name = app.localizedName ?? "Window"
-            let title = (accessible?.title ?? window.title)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            candidates[identity] = SwitchCandidate(
-                identity: identity, title: title.flatMap { $0.isEmpty ? nil : $0 } ?? name,
-                applicationName: name, icon: app.icon, size: window.frame.size, otherDesktop: otherDesktop
-            )
+            eligible[identity] = (window, accessible)
+            if otherDesktop { otherDesktops.insert(identity) }
             available.append(identity)
         }
-        return orderedSwitchWindows(available, focused: focused, recent: recent, byApplication: byApplication)
-            .compactMap { candidates[$0] }
+
+        var presentation: [pid_t: (name: String, icon: NSImage?)] = [:]
+        return orderedSwitchWindows(available, focused: focused, recent: recent, byApplication: byApplication, otherDesktops: otherDesktops)
+            .compactMap { identity in
+                guard let (window, accessible) = eligible[identity], let (app, _, kernelLaunch) = applications[identity.pid] else {
+                    return nil
+                }
+                let (name, icon) = presentation[identity.pid] ?? (app.localizedName ?? "Window", app.icon)
+                presentation[identity.pid] = (name, icon)
+                let title = (accessible?.title ?? window.title)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                return SwitchCandidate(
+                    identity: identity, title: title.flatMap { $0.isEmpty ? nil : $0 } ?? name,
+                    applicationName: name, icon: icon, size: window.frame.size, otherDesktop: otherDesktops.contains(identity),
+                    application: app, kernelLaunch: kernelLaunch
+                )
+            }
     }
 }

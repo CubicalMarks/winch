@@ -19,8 +19,14 @@ struct SwitchPreviewBatch<Image> {
         displayed = cached
     }
 
-    mutating func receive(_ image: Image, for identity: WindowIdentity) -> Bool {
-        guard displayed[identity] == nil else { return false }
+    mutating func receive(_ image: Image, for identity: WindowIdentity, replacingDisplayed: Bool = false) -> Bool {
+        if displayed[identity] != nil {
+            guard replacingDisplayed else { return false }
+            if revealed {
+                displayed[identity] = image
+                return true
+            }
+        }
         ready[identity] = image
         return showSelected()
     }
@@ -28,7 +34,7 @@ struct SwitchPreviewBatch<Image> {
     mutating func reveal() {
         guard !revealed else { return }
         revealed = true
-        displayed.merge(ready) { displayed, _ in displayed }
+        displayed.merge(ready) { _, ready in ready }
         ready.removeAll()
     }
 
@@ -80,8 +86,8 @@ final class SwitchPreviewSession {
         let cache = try? SharedSwitchPreviewCache.openForLoginSession()
         let opening = Set(initial).union([selected])
         var cached: [WindowIdentity: CGImage] = [:]
-        for identity in opening {
-            guard let request = byIdentity[identity], let data = cache?.data(for: identity) else { continue }
+        for (identity, data) in cache?.data(for: opening) ?? [:] {
+            guard let request = byIdentity[identity] else { continue }
             cached[identity] = decodeSwitchPreview(data, fitting: request.pixelSize)
         }
         self.requests = byIdentity
@@ -175,7 +181,13 @@ final class SwitchPreviewSession {
                 )
                 if let image {
                     self.freshCaptures.insert(identity)
-                    if self.batch.receive(image, for: identity) { self.publish(self.batch.displayed) }
+                    let replacesUndersized =
+                        self.batch.displayed[identity].map {
+                            switchPreviewImprovesResolution(image, over: $0, fitting: request.pixelSize)
+                        } ?? false
+                    if self.batch.receive(image, for: identity, replacingDisplayed: replacesUndersized) {
+                        self.publish(self.batch.displayed)
+                    }
                 }
                 self.scheduleCaptures()
 
@@ -198,6 +210,12 @@ final class SwitchPreviewSession {
         let elapsed = start.duration(to: .now).components
         return elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000
     }
+}
+
+func switchPreviewImprovesResolution(_ image: CGImage, over cached: CGImage, fitting size: CGSize) -> Bool {
+    // Capture sizes are rounded down to whole pixels.
+    let undersized = CGFloat(cached.width + 1) < size.width || CGFloat(cached.height + 1) < size.height
+    return undersized && image.width * image.height > cached.width * cached.height
 }
 
 @MainActor

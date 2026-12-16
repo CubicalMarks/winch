@@ -7,6 +7,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     private let panel: PickerWindow
     private let model: PickerModel
     private let hold: SwitchHold?
+    private let cycles: SwitchCycleSocket?
     private let showsPreviews: Bool
     private let layout: SwitchPanelLayout
     private let backingScale: CGFloat
@@ -17,10 +18,12 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
 
     init(
         candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, hold: SwitchHold?, showPreviews: Bool,
-        thumbnailWidth: CGFloat = CGFloat(SwitchCommand.defaultThumbnailWidth), backingScale: CGFloat = 1
+        thumbnailWidth: CGFloat = CGFloat(SwitchCommand.defaultThumbnailWidth), backingScale: CGFloat = 1,
+        cycles: SwitchCycleSocket? = nil
     ) {
         model = PickerModel(candidates: candidates, selected: initialIndex)
         self.hold = hold
+        self.cycles = cycles
         showsPreviews = showPreviews
         self.backingScale = backingScale
         layout = SwitchPanelLayout(area: area, windows: candidates.map(\.size), thumbnailWidth: showPreviews ? thumbnailWidth : nil)
@@ -55,13 +58,14 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     }
 
     func pick(
-        drainCycles: @escaping @MainActor () -> Int = { 0 },
         modifierFlags: @escaping @MainActor () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
     ) throws(WinchError) -> SwitchCandidate? {
         if let hold {
             // Hotkey commands can arrive while Winch is still discovering windows.
-            model.advance(drainCycles())
-            if !modifierFlags().contains(hold.modifier) { return model.candidates[model.selected] }
+            if !modifierFlags().contains(hold.modifier) {
+                return model.candidates[model.index(after: cycles?.finish() ?? 0)]
+            }
+            model.advance(cycles?.drain() ?? 0)
         }
 
         let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
@@ -72,7 +76,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
                 guard let self, !self.finished else { return false }
                 if flagsChanged {
                     if let hold = self.hold, self.isReleaseKey(key, for: hold), !flags.contains(hold.modifier) {
-                        self.updateHeldSelection(hold, flags: flags, drainCycles: drainCycles)
+                        self.updateHeldSelection(hold, flags: flags)
                     }
                     return false
                 }
@@ -83,7 +87,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         let releaseTimer = hold.map { hold in
             Timer(timeInterval: 0.025, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.updateHeldSelection(hold, flags: modifierFlags(), drainCycles: drainCycles)
+                    self?.updateHeldSelection(hold, flags: modifierFlags())
                 }
             }
         }
@@ -147,14 +151,12 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         }
     }
 
-    private func updateHeldSelection(_ hold: SwitchHold, flags: NSEvent.ModifierFlags, drainCycles: () -> Int) {
+    private func updateHeldSelection(_ hold: SwitchHold, flags: NSEvent.ModifierFlags) {
         guard !finished else { return }
-        let cycles = drainCycles()
         if flags.contains(hold.modifier) {
-            model.advance(cycles)
+            model.advance(cycles?.drain() ?? 0)
         } else {
-            // Count forwarded presses without asking the closing picker to load another preview.
-            finish(model.index(after: cycles + drainCycles()))
+            finish(model.index(after: cycles?.finish() ?? 0))
         }
     }
 
@@ -176,6 +178,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     private func finish(_ index: Int?) {
         guard !finished else { return }
         finished = true
+        cycles?.finish()
         panel.orderOut(nil)
         confirmedIndex = index
         NSApp.stop(nil)
@@ -309,7 +312,7 @@ private struct PickerGrid: View {
         let preview = model.previews[candidate.identity]
         let fade = !reduceMotion && !model.openingPreviews.contains(candidate.identity)
         return ZStack {
-            Color(cgColor: switchPreviewMatte).opacity(0.72)
+            Color(cgColor: switchPreviewMatte).opacity(0.56)
             if let preview {
                 Image(decorative: preview, scale: 1).resizable().scaledToFit()
                     .transition(fade ? .opacity : .identity)

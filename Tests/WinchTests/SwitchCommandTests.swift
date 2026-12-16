@@ -21,6 +21,22 @@ import Testing
     #expect(SwitchCommand(arguments: ["-desktop=other"]) == nil)
 }
 
+@Test func activeSpacesComeFirstEvenWhenAnInactiveWindowWasUsedMoreRecently() {
+    let current = identity(1, pid: 10)
+    let currentPeer = identity(2, pid: 20)
+    let remotePeer = identity(3, pid: 20)
+    let remote = identity(4, pid: 30)
+    let available = [current, remote, remotePeer, currentPeer]
+    let recent = [remotePeer, remote, currentPeer]
+    let otherDesktops: Set<WindowIdentity> = [remotePeer, remote]
+    #expect(
+        orderedSwitchWindows(available, focused: current, recent: recent, byApplication: false, otherDesktops: otherDesktops)
+            == [current, currentPeer, remotePeer, remote])
+    #expect(
+        orderedSwitchWindows(available, focused: current, recent: recent, byApplication: true, otherDesktops: otherDesktops)
+            == [current, currentPeer, remote])
+}
+
 @Test func inactiveDesktopsExcludeTheActiveSpaceFromEveryDisplay() {
     let displays: [[String: Any]] = [
         ["Current Space": ["id64": UInt64(3)], "Spaces": [["id64": UInt64(3)], ["id64": UInt64(5)]]],
@@ -45,6 +61,22 @@ import Testing
     #expect(launch <= Date())
     #expect(processLaunchDate(for: getpid()) == launch)
     #expect(processLaunchDate(for: -1) == nil)
+}
+
+@Test func selectionRevalidatesTheKernelProcessWhenAppKitReportsADifferentLaunchTime() {
+    let target = identity(1, pid: 10)
+    let kernelLaunch = target.launchedAt.addingTimeInterval(-0.2)
+    var candidate = SwitchCandidate(
+        identity: target, title: "Test", applicationName: "Test", icon: nil, size: .zero, kernelLaunch: kernelLaunch
+    )
+    #expect(candidate.matchesProcess(kernelLaunch: kernelLaunch, appLaunch: nil))
+    #expect(candidate.matchesProcess(kernelLaunch: kernelLaunch, appLaunch: target.launchedAt.addingTimeInterval(0.1)))
+    #expect(!candidate.matchesProcess(kernelLaunch: kernelLaunch.addingTimeInterval(1), appLaunch: target.launchedAt))
+    #expect(!candidate.matchesProcess(kernelLaunch: nil, appLaunch: target.launchedAt))
+
+    candidate.kernelLaunch = nil
+    #expect(candidate.matchesProcess(kernelLaunch: nil, appLaunch: target.launchedAt))
+    #expect(!candidate.matchesProcess(kernelLaunch: nil, appLaunch: nil))
 }
 
 @Test func hiddenWindowDiscoveryRequiresARealNonMinimizedWindow() {

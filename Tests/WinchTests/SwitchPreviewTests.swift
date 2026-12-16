@@ -52,6 +52,37 @@ import Testing
     #expect(batch.capturePriority(for: visible) == [other, cold, warm])
 }
 
+@Test func largerCaptureCanReplaceAnUndersizedCachedPreview() throws {
+    func image(width: Int, height: Int) throws -> CGImage {
+        let context = try #require(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ))
+        return try #require(context.makeImage())
+    }
+
+    let cached = try image(width: 128, height: 72)
+    let fresh = try image(width: 640, height: 360)
+    let size = CGSize(width: 640, height: 360)
+    let first = previewIdentity(1)
+    let second = previewIdentity(2)
+    var batch = SwitchPreviewBatch(selected: first, cached: [first: cached, second: cached])
+    let improves = switchPreviewImprovesResolution(fresh, over: cached, fitting: size)
+    #expect(improves)
+    #expect(!switchPreviewImprovesResolution(cached, over: cached, fitting: size))
+    #expect(!switchPreviewImprovesResolution(fresh, over: cached, fitting: CGSize(width: 128, height: 72)))
+
+    let showedEarly = batch.receive(fresh, for: first, replacingDisplayed: improves)
+    #expect(!showedEarly && batch.displayed[first]?.width == 128)
+    batch.reveal()
+    #expect(batch.displayed[first]?.width == 640)
+    let showedLate = batch.receive(fresh, for: second, replacingDisplayed: improves)
+    #expect(showedLate && batch.displayed[second]?.width == 640)
+    let overwroteFresh = batch.receive(cached, for: second)
+    #expect(!overwroteFresh && batch.displayed[second]?.width == 640)
+}
+
 @Test func largerPreviewCacheKeepsCompatibleCapturesFromTheOldRegion() throws {
     let token = UUID().uuidString.prefix(12)
     let oldName = "/wp-old-\(token)"
@@ -93,6 +124,7 @@ import Testing
     #expect(reopened.data(for: second) == Data([2]))
     #expect(reopened.data(for: reusedID) == nil)
     #expect(reopened.data(for: first, now: base.addingTimeInterval(SharedSwitchPreviewCache.lifetime + 2)) == nil)
+    #expect(reopened.data(for: [first, second, reusedID]) == [first: Data([3]), second: Data([2])])
 
     for index in 3...UInt32(SharedSwitchPreviewCache.capacity + 1) {
         reopened.save(Data([4]), for: previewIdentity(index), now: base.addingTimeInterval(3 + Double(index) / 10))

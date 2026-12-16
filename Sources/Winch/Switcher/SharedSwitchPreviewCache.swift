@@ -18,6 +18,10 @@ final class SharedSwitchPreviewCache {
         func matches(_ identity: WindowIdentity) -> Bool {
             pid == identity.pid && window == identity.id && appLaunch == identity.launchedAt.timeIntervalSinceReferenceDate
         }
+
+        var identity: WindowIdentity {
+            WindowIdentity(pid: pid, id: window, launchedAt: Date(timeIntervalSinceReferenceDate: appLaunch))
+        }
     }
 
     static let capacity = 64
@@ -48,14 +52,24 @@ final class SharedSwitchPreviewCache {
     }
 
     func data(for identity: WindowIdentity, now: Date = Date()) -> Data? {
+        data(for: [identity], now: now)[identity]
+    }
+
+    func data(for identities: Set<WindowIdentity>, now: Date = Date()) -> [WindowIdentity: Data] {
+        var remaining = identities
+        var images: [WindowIdentity: Data] = [:]
+        guard !remaining.isEmpty else { return images }
         for index in 0..<Self.capacity {
             let slot = pointer(to: index)
-            let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
             let length = compatibleLength(in: slot)
-            guard header.matches(identity), isCurrent(header, length: length, now: now) else { continue }
-            return Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
+            guard length > 0 else { continue }
+            let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
+            let identity = header.identity
+            guard isCurrent(header, length: length, now: now), remaining.remove(identity) != nil else { continue }
+            images[identity] = Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
+            if remaining.isEmpty { break }
         }
-        return nil
+        return images
     }
 
     func save(_ data: Data, for identity: WindowIdentity, now: Date = Date()) {
@@ -103,10 +117,8 @@ final class SharedSwitchPreviewCache {
             let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
             let length = compatibleLength(in: slot)
             guard isCurrent(header, length: length, now: now) else { continue }
-            let identity = WindowIdentity(
-                pid: header.pid, id: header.window, launchedAt: Date(timeIntervalSinceReferenceDate: header.appLaunch))
             let data = Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
-            store(data, for: identity, captured: Date(timeIntervalSinceReferenceDate: header.captured), now: now)
+            store(data, for: header.identity, captured: Date(timeIntervalSinceReferenceDate: header.captured), now: now)
         }
         shm_unlink(name)
     }
