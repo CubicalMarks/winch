@@ -8,9 +8,9 @@
 
 ## Build and install
 
-The executable requires macOS 26 or later. To build it, use Swift 6.2 or later and the macOS 26 SDK, available with Xcode 26 or its Command Line Tools.
+Winch requires macOS 26 or later. To build it, use Swift 6.2 or later and the macOS 26 SDK, available with Xcode 26 or its Command Line Tools.
 
-Run `make install` from the project directory to build the release executable and install it at `~/.local/bin/winch`.
+Run `make install` from the project directory to build and install `winch` and `winch-switch` in `~/.local/bin`.
 
 ```sh
 make install
@@ -50,6 +50,23 @@ winch focus last
 - Left and right prefer windows that overlap vertically by at least half the shorter window's height. Edge order applies within each group.
 - Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.
 - Windows that overlap by at least 90% of the larger window's area form a stack. Winch enters a stack at its frontmost window and cycles through its peers in a stable order. A smaller window is nested when at least 99% of its own area lies inside a stack member. A nested window whose center is behind the focused window along the requested axis is skipped. A nested window whose center is at least 10% of the focused window’s width or height ahead can take priority over an overlapping peer. For smaller shifts, the nested window gets priority when it sits in front of the next peer. The next press resumes the peer cycle.
+
+### Pick a window visually
+
+`winch-switch` and `winch switch` open the same keyboard-driven picker on the display under the pointer. The process exits when you select a window or cancel.
+
+```sh
+winch-switch
+winch switch --app
+winch switch --display=current
+winch-switch --no-previews
+```
+
+- Tab and Shift-Tab cycle, the arrow keys move through the grid, Return focuses the selection, and Escape dismisses the picker. You can also click a card.
+- `--app` shows one window per app. `--display=current` shows windows assigned to the pointer’s display. The picker shows visible windows on the current Space.
+- The currently focused window comes first, followed by recent focus changes made through Winch and then the remaining windows in macOS front-to-back order. Winch stores up to 32 recent window identities in login-session shared memory.
+- Run `winch-switch --request-preview-access` to request Screen Recording access, then reopen the picker. Without access, the picker shows icons and titles. Previews are captured after the picker opens and live only in its process.
+- Use `--hold-option` from a shortcut to start on the next window and confirm when you release Option. For example, bind `alt - space : ~/.local/bin/winch-switch --hold-option` in skhd. Keep Option held and use Tab or the arrows to change the selection. The launch shortcut leaves Tab available to the picker.
 
 ### Move the focused window
 

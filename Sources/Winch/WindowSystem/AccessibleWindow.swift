@@ -57,6 +57,8 @@ struct AccessibleWindow {
         return axUIElementGetWindow(element, &id) == .success ? id : nil
     }
 
+    var title: String? { accessibilityAttribute(element, kAXTitleAttribute) }
+
     var canMove: Bool { isSettable(kAXPositionAttribute) }
     var canResize: Bool { isSettable(kAXSizeAttribute) }
 

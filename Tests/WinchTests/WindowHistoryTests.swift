@@ -21,7 +21,7 @@ import Testing
     history.recordFrame(original, for: first)
     history.recordFrame(intermediate, for: second)
     history.recordFrame(intermediate, for: first)
-    history.previousFocus = second
+    history.recordFocus(from: second, to: first)
     let command = try #require(SnapCommand(arguments: ["left", "-cycle"]))
     let progress = SnapCommand.CycleProgress(
         window: first, command: command, bounds: CGRect(x: 0, y: 0, width: 1800, height: 1000),
@@ -33,6 +33,7 @@ import Testing
     let reopened = try SharedWindowHistory(name: region)
     var resumed = try reopened.load()
     #expect(resumed.previousFocus == second)
+    #expect(resumed.recentWindows == [first, second])
     #expect(resumed.lastSnapCycle == progress)
     #expect(resumed.previousFrame(for: relaunched) == nil)
     #expect(resumed.previousFrame(for: first) == intermediate)

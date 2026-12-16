@@ -40,21 +40,27 @@ struct Desktop {
     }
 
     func findWindow(_ target: Window) -> AccessibleWindow? {
-        let app = AXUIElementCreateApplication(target.pid)
-        guard let windows: [AXUIElement] = accessibilityAttribute(app, kAXWindowsAttribute) else {
-            return nil
-        }
-
-        return windows.lazy.map(AccessibleWindow.init).first { $0.id == target.id }
+        accessibleWindows(for: target.pid).first { $0.id == target.id }
     }
 
-    func focus(_ window: AccessibleWindow, for candidate: Window) -> Bool {
-        if candidate.pid != activeApplication.processIdentifier {
+    func accessibleWindows(for pid: pid_t) -> [AccessibleWindow] {
+        let app = AXUIElementCreateApplication(pid)
+        let windows: [AXUIElement] = accessibilityAttribute(app, kAXWindowsAttribute) ?? []
+        return windows.map(AccessibleWindow.init)
+    }
+
+    func identity(for window: Window) -> WindowIdentity? {
+        guard let launchedAt = NSRunningApplication(processIdentifier: window.pid)?.launchDate else { return nil }
+        return WindowIdentity(pid: window.pid, id: window.id, launchedAt: launchedAt)
+    }
+
+    func focus(_ window: AccessibleWindow, for candidate: Window, timeout: Duration = .milliseconds(20)) -> Bool {
+        if candidate.pid != NSWorkspace.shared.frontmostApplication?.processIdentifier {
             NSRunningApplication(processIdentifier: candidate.pid)?.activate(options: [])
         }
         window.raiseAndFocus()
         let system = AXUIElementCreateSystemWide()
-        return confirmAccessibilityChange {
+        return confirmAccessibilityChange(timeout: timeout) {
             guard let app: AXUIElement = accessibilityAttribute(system, kAXFocusedApplicationAttribute),
                 let focused: AXUIElement = accessibilityAttribute(app, kAXFocusedWindowAttribute)
             else { return false }

@@ -19,4 +19,4 @@ format:
 install: build
 	install -d "$(PREFIX)/bin"
 	bin_dir="$$($(SWIFT) build -c release --show-bin-path)" && \
-	    install -m 755 "$$bin_dir/winch" "$(PREFIX)/bin/winch"
+	    install -m 755 "$$bin_dir/winch" "$$bin_dir/winch-switch" "$(PREFIX)/bin"

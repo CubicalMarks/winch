@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-struct WindowIdentity: Codable, Equatable {
+struct WindowIdentity: Codable, Hashable {
     let pid: pid_t
     let id: CGWindowID
     let launchedAt: Date
@@ -22,10 +22,25 @@ struct WindowHistory: Codable, Equatable {
     }
 
     private static let frameLimit = 50
+    private static let recentFocusLimit = 32
     private var frameChanges: [FrameChange] = []
+    // Optional so existing login-session history still decodes.
+    private var recentFocus: [WindowIdentity]?
     var previousFocus: WindowIdentity?
     var focusStackTraversal: FocusStackTraversal?
     var lastSnapCycle: SnapCommand.CycleProgress?
+
+    var recentWindows: [WindowIdentity] { recentFocus ?? [] }
+
+    mutating func recordFocus(from source: WindowIdentity?, to destination: WindowIdentity) {
+        guard source != destination else { return }
+        previousFocus = source
+
+        var observed = [destination]
+        if let source { observed.append(source) }
+        let older = recentWindows.filter { !observed.contains($0) }
+        recentFocus = Array((observed + older).prefix(Self.recentFocusLimit))
+    }
 
     mutating func recordFrame(_ frame: CGRect, for window: WindowIdentity) {
         clearSnapCycle(for: window)
