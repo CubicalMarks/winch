@@ -2,10 +2,13 @@ SWIFT ?= swift
 PREFIX ?= $(HOME)/.local
 SWIFT_FORMAT_PATHS := Package.swift Sources Tests
 
-.PHONY: build test test-switcher lint format install
+.PHONY: build clean test test-switcher lint format install
 
 build:
 	$(SWIFT) build -c release
+
+clean:
+	$(SWIFT) package clean
 
 test:
 	$(SWIFT) test

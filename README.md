@@ -16,7 +16,7 @@ Run `make install` from the project directory to build and install `winch` in `~
 make install
 ```
 
-Use `make build` to build without installing. To install somewhere else, pass `PREFIX=/path/to/prefix` to `make install`. The executable goes in the prefix's `bin` directory.
+Use `make build` to build without installing and `make clean` to remove SwiftPM build artifacts. To install somewhere else, pass `PREFIX=/path/to/prefix` to `make install`. The executable goes in the prefix's `bin` directory.
 
 If `~/.local/bin` is missing from your `PATH`, add this line to `~/.zshrc` and open a new terminal.
 
