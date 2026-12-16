@@ -58,7 +58,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     }
 
     func pick(
-        modifierFlags: @escaping @MainActor () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
+        modifierFlags: @escaping @MainActor () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags },
+        showPanel: Bool = true
     ) throws(WinchError) -> SwitchCandidate? {
         if let hold {
             // Hotkey commands can arrive while Winch is still discovering windows.
@@ -105,14 +106,16 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.finished else { return }
             self.preparePreviews()
-            self.panel.orderFrontRegardless()
-            self.panel.makeKey()
-            self.previewSession?.start()
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(650)) { [weak self] in
-                guard let self, !self.finished, !self.panel.isKeyWindow else { return }
-                self.focusFailed = true
-                self.finish(nil)
+            if showPanel {
+                self.panel.orderFrontRegardless()
+                self.panel.makeKey()
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(650)) { [weak self] in
+                    guard let self, !self.finished, !self.panel.isKeyWindow else { return }
+                    self.focusFailed = true
+                    self.finish(nil)
+                }
             }
+            self.previewSession?.start()
         }
         NSApp.run()
         if focusFailed { throw WinchError("The Winch switcher could not take keyboard focus.") }
@@ -179,7 +182,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         guard !finished else { return }
         finished = true
         cycles?.finish()
-        panel.orderOut(nil)
+        if panel.isVisible { panel.orderOut(nil) }
         confirmedIndex = index
         NSApp.stop(nil)
         // Wake AppKit when completion came from the release timer.

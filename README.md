@@ -26,7 +26,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Run `make install` again after updating the source.
 
-Run `make test-switcher` from a logged-in macOS desktop to test concurrent background launches, cycling, and dismissal. The test uses sample window cards and its own lock, and doesn’t need Accessibility or Screen Recording access.
+Run `make test-switcher` from a logged-in macOS desktop to test concurrent background launches, cycling, and dismissal without showing a window. The test uses sample window cards and its own lock, and doesn’t need Accessibility or Screen Recording access. Use `WINCH_SWITCHER_TEST_VISIBLE=1 make test-switcher` to also exercise the visible panel and real keyboard focus.
 
 ## Use
 

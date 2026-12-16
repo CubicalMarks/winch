@@ -11,6 +11,7 @@ private let fixtureCount = 6
 private let directoryKey = "WINCH_SWITCHER_TEST_DIRECTORY"
 private let indexKey = "WINCH_SWITCHER_TEST_INDEX"
 private let dismissalKey = "WINCH_SWITCHER_TEST_DISMISSAL"
+private let showPanelKey = "WINCH_SWITCHER_TEST_VISIBLE"
 
 enum SwitcherDismissal: String, CaseIterable {
     case escape
@@ -36,13 +37,14 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
     }
 
     let bundle = Bundle(for: SwitcherFixtureTests.self).bundlePath
+    let showPanel = ProcessInfo.processInfo.environment[showPanelKey] == "1"
     func submit(_ index: Int) throws {
         let job = "local.winch.switcher-test.\(id).\(index)"
         try launchctl([
             "submit", "-l", job, "-o", directory.appendingPathComponent("output-\(index)").path,
             "-e", directory.appendingPathComponent("error-\(index)").path, "--",
             "/usr/bin/env", "\(directoryKey)=\(directory.path)", "\(indexKey)=\(index)",
-            "\(dismissalKey)=\(dismissal.rawValue)",
+            "\(dismissalKey)=\(dismissal.rawValue)", "\(showPanelKey)=\(showPanel ? 1 : 0)",
             "/usr/bin/xcrun", "xctest", "-XCTest", "SwitcherFixtureTests/testBackgroundPicker", bundle,
         ])
         jobs.append(job)
@@ -69,7 +71,7 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
         }
         try waitFor("Exactly one picker must open.") { fixtures.filter { $0.exists("opened") }.count == 1 }
         let winner = try #require(fixtures.first { $0.exists("opened") })
-        #expect(try winner.read("opened") == "sized", "The panel must keep its requested frame and have animations disabled.")
+        #expect(try winner.read("opened") == "ready", "The panel must keep its requested frame and presentation mode and skip animations.")
         let winnerPID = try winner.pid()
         try #require(pids.filter(isRunning) == [winnerPID])
 
@@ -99,6 +101,7 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
                 fresh.exists("opened") || fresh.exists("forwarded")
             }
             try #require(fresh.exists("opened"))
+            #expect(try fresh.read("opened") == "ready")
             try fresh.write("dismiss")
             try waitFor("The fresh picker must commit when Command is released.") { fresh.exists("dismissed") }
             #expect(try fresh.read("dismissed") == "2")
@@ -145,7 +148,7 @@ final class SwitcherFixtureTests: XCTestCase {
                     if hold != nil {
                         try waitFor("The startup burst did not finish.") { fixture.exists("present") }
                     }
-                    try fixture.showPicker(dismissal: dismissal, socket: socket)
+                    try fixture.showPicker(dismissal: dismissal, socket: socket, showPanel: environment[showPanelKey] == "1")
                     if dismissal == .releaseEventDuringHandoff && index < fixtureCount {
                         try waitFor("The parent did not complete the simulated focus handoff.") { fixture.exists("finish-handoff") }
                     }
@@ -184,7 +187,7 @@ private struct PickerFixture: Sendable {
     }
 
     @MainActor
-    func showPicker(dismissal: SwitcherDismissal, socket: SwitchCycleSocket?) throws {
+    func showPicker(dismissal: SwitcherDismissal, socket: SwitchCycleSocket?, showPanel: Bool) throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let screen = try #require(NSScreen.main)
@@ -198,17 +201,17 @@ private struct PickerFixture: Sendable {
             candidates: candidates, initialIndex: dismissal.hold == nil ? 0 : 1, area: screen.visibleFrame,
             hold: dismissal.hold, showPreviews: false, cycles: socket
         )
+        let panel = try #require(app.windows.first { $0 is NSPanel })
         let expectedFrame = SwitchPanelLayout(area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil).frame
         let timer = Timer(timeInterval: 0.02, repeats: true) { timer in
             let sentDismissal = MainActor.assumeIsolated {
                 let visible = app.windows.filter(\.isVisible)
-                guard visible.count == 1, let panel = visible.first, panel.isKeyWindow else { return false }
+                guard app.isRunning, !showPanel || panel.isKeyWindow else { return false }
                 if !exists("opened") {
-                    let frame =
-                        framesMatch(panel.frame, expectedFrame) && panel.animationBehavior == .none
-                        ? "sized"
-                        : "\(panel.frame) vs \(expectedFrame), animation \(panel.animationBehavior)"
-                    do { try write("opened", contents: frame) } catch { XCTFail("Could not record the open picker. \(error)") }
+                    let presentationMatches = showPanel ? visible.count == 1 && visible.first === panel : visible.isEmpty
+                    let ready = presentationMatches && framesMatch(panel.frame, expectedFrame) && panel.animationBehavior == .none
+                    let state = ready ? "ready" : "\(panel.frame) vs \(expectedFrame), visible windows \(visible.count)"
+                    do { try write("opened", contents: state) } catch { XCTFail("Could not record the open picker. \(error)") }
                 }
                 guard dismissal != .releasePoll, exists("dismiss") else { return false }
                 let releasing = dismissal.hold != nil
@@ -229,7 +232,8 @@ private struct PickerFixture: Sendable {
         RunLoop.main.add(timer, forMode: .common)
         defer { timer.invalidate() }
         let result = try picker.pick(
-            modifierFlags: { dismissal == .releasePoll && exists("dismiss") ? [.option] : [.command, .option] }
+            modifierFlags: { dismissal == .releasePoll && exists("dismiss") ? [.option] : [.command, .option] },
+            showPanel: showPanel
         )
         try #require(exists("dismiss") && !app.windows.contains(where: \.isVisible))
         try write("dismissed", contents: String(result?.identity.id ?? 0))
