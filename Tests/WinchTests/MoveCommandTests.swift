@@ -25,12 +25,37 @@ import Testing
 @Test(arguments: [
     ["move"], ["move", "diagonal"], ["move", "up", "-step"],
     ["move", "center", "-step", "20"], ["move", "center", "-force"],
+    ["move", "edge"], ["move", "edge", "center"],
+    ["move", "edge", "left", "-force"], ["move", "edge", "down", "-step", "20"],
     ["move", "down", "-step", "0"], ["move", "left", "-step", "-10"],
     ["move", "right", "-step", "3.5"], ["move", "left", "-step", "10", "extra"],
     ["move", "left", "-force", "-force"], ["move", "left", "-step", "-force", "10"],
 ])
 func rejectsInvalidMoveArguments(_ arguments: [String]) {
     #expect(WindowCommand(arguments: arguments) == nil)
+}
+
+@Test(arguments: [
+    (Direction.left, CGPoint(x: -1200, y: 120)),
+    (.right, CGPoint(x: -50, y: 120)),
+    (.up, CGPoint(x: -900, y: -76)),
+    (.down, CGPoint(x: -900, y: 449)),
+])
+func movesFlushToTheUsableDisplayEdge(_ direction: Direction, _ expected: CGPoint) {
+    let bounds = CGRect(x: -1200, y: -76, width: 1400, height: 900)
+    let original = CGRect(x: -900, y: 120, width: 250, height: 375)
+    let move = MoveCommand.edge(direction)
+
+    #expect(WindowCommand(arguments: ["move", "edge", direction.rawValue]) == .move(move))
+    #expect(move.position(from: original, within: bounds) == expected)
+    #expect(move.position(from: CGRect(origin: expected, size: original.size), within: bounds) == expected)
+    #expect(move.position(from: original) == nil)
+}
+
+@Test func parsesSummonWithoutArguments() {
+    #expect(WindowCommand(arguments: ["summon"]) == .move(.summon))
+    #expect(WindowCommand(arguments: ["summon", "right"]) == nil)
+    #expect(WindowCommand(arguments: ["move", "summon"]) == nil)
 }
 
 @Test(arguments: [
@@ -91,4 +116,15 @@ func stopsAtTheDisplayEdge(_ direction: Direction, _ origin: CGPoint, _ expected
     #expect(centered.midY == bounds.midY)
     #expect(move.position(from: centered, within: bounds) == centered.origin)
     #expect(move.position(from: original) == nil)
+}
+
+@Test(arguments: [CGPoint(x: 100, y: 250), CGPoint(x: -650, y: -400)])
+func summonsTheWindowToThePointer(_ pointer: CGPoint) {
+    let original = CGRect(x: 350, y: 120, width: 400, height: 300)
+    let bounds = CGRect(x: 0, y: 24, width: 1440, height: 900)
+    let expected = CGPoint(x: pointer.x - 200, y: pointer.y - 150)
+
+    #expect(MoveCommand.summon.position(from: original, within: bounds, pointer: pointer) == expected)
+    #expect(MoveCommand.center.position(from: original, within: bounds, pointer: pointer) == CGPoint(x: 520, y: 324))
+    #expect(MoveCommand.summon.position(from: original, within: bounds) == nil)
 }

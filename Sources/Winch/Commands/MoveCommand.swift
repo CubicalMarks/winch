@@ -1,10 +1,16 @@
 import CoreGraphics
 
 enum MoveCommand: Equatable {
-    static let usage = "winch move left|right|up|down [-step POINTS] [-force]\n       winch move center"
+    static let usage = """
+        winch move left|right|up|down [-step POINTS] [-force]
+               winch move center
+               winch move edge left|right|up|down
+        """
 
     case directional(Direction, step: Int, force: Bool)
+    case edge(Direction)
     case center
+    case summon
 
     init(direction: Direction, step: Int, force: Bool = false) {
         self = .directional(direction, step: step, force: force)
@@ -13,10 +19,16 @@ enum MoveCommand: Equatable {
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
         try desktop.updateFocusedWindow(
-            missingWindow: "No focused window to move."
+            missingWindow: "No focused window to move.",
+            confirmationTimeout: self == .summon ? .milliseconds(250) : .milliseconds(20)
         ) { (window, original, bounds) throws(WinchError) -> Bool in
-            guard let destination = position(from: original, within: bounds) else {
-                throw WinchError("Could not find a display for the focused window.")
+            let pointer = self == .summon ? desktop.pointerLocation : nil
+            guard let destination = position(from: original, within: bounds, pointer: pointer) else {
+                throw WinchError(
+                    self == .summon
+                        ? "Could not read the pointer location."
+                        : "Could not find a display for the focused window."
+                )
             }
             if destination == original.origin { return false }
 
@@ -31,12 +43,27 @@ enum MoveCommand: Equatable {
         }
     }
 
-    func position(from frame: CGRect, within bounds: CGRect? = nil) -> CGPoint? {
-        guard case .directional(let direction, let step, let force) = self else {
-            return bounds.map { CGPoint(x: $0.midX - frame.width / 2, y: $0.midY - frame.height / 2) }
+    func position(from frame: CGRect, within bounds: CGRect? = nil, pointer: CGPoint? = nil) -> CGPoint? {
+        switch self {
+        case .center, .summon:
+            let center = self == .summon ? pointer : bounds.map { CGPoint(x: $0.midX, y: $0.midY) }
+            return center.map { CGPoint(x: $0.x - frame.width / 2, y: $0.y - frame.height / 2) }
+        case .edge(let direction):
+            guard let bounds else { return nil }
+            return switch direction {
+            case .left: CGPoint(x: bounds.minX, y: frame.minY)
+            case .right: CGPoint(x: bounds.maxX - frame.width, y: frame.minY)
+            case .up: CGPoint(x: frame.minX, y: bounds.minY)
+            case .down: CGPoint(x: frame.minX, y: bounds.maxY - frame.height)
+            }
+        case .directional(let direction, let step, let force):
+            return stepPosition(from: frame, toward: direction, by: CGFloat(step), within: bounds, force: force)
         }
-        let distance = CGFloat(step)
+    }
 
+    private func stepPosition(
+        from frame: CGRect, toward direction: Direction, by distance: CGFloat, within bounds: CGRect?, force: Bool
+    ) -> CGPoint {
         func advance(_ origin: CGFloat, by offset: CGFloat, limit: CGFloat?) -> CGFloat {
             let destination = origin + offset
             guard !force, let limit else { return destination }
@@ -69,6 +96,13 @@ extension MoveCommand {
         if value == "center" {
             guard arguments.count == 1 else { return nil }
             self = .center
+            return
+        }
+        if value == "edge" {
+            guard arguments.count == 2, let direction = arguments.last.flatMap(Direction.init(rawValue:)) else {
+                return nil
+            }
+            self = .edge(direction)
             return
         }
         guard let direction = Direction(rawValue: value) else { return nil }
