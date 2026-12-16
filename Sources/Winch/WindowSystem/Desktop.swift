@@ -35,8 +35,8 @@ struct Desktop {
         return visibleWindows().first { $0.pid == identity.pid && $0.id == identity.id }
     }
 
-    var pointerLocation: CGPoint {
-        CGEvent(source: nil)?.location ?? .zero
+    var pointerLocation: CGPoint? {
+        CGEvent(source: nil)?.location
     }
 
     func findWindow(_ target: Window) -> AccessibleWindow? {

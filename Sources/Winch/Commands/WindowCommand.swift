@@ -8,6 +8,7 @@ enum WindowCommand: Equatable {
     static let usage = """
         Usage: \(FocusCommand.usage)
                \(MoveCommand.usage)
+               winch summon
                \(ResizeCommand.usage)
                \(SnapCommand.usage)
                \(UndoCommand.usage)
@@ -21,6 +22,9 @@ enum WindowCommand: Equatable {
         case "move":
             guard let command = MoveCommand(arguments: arguments.dropFirst()) else { return nil }
             self = .move(command)
+        case "summon":
+            guard arguments.count == 1 else { return nil }
+            self = .move(.summon)
         case "increase", "decrease":
             guard let command = ResizeCommand(arguments: arguments[...]) else { return nil }
             self = .resize(command)
