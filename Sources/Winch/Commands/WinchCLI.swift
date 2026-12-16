@@ -1,5 +1,4 @@
 @preconcurrency import ApplicationServices
-import Darwin
 import Foundation
 
 package enum WinchEntryPoint {
@@ -22,7 +21,7 @@ package enum WinchEntryPoint {
     @MainActor
     package static func runSwitcher(arguments: [String], invocation: String = "winch-switch") -> Int32 {
         let usage = SwitchCommand.usage(invocation: invocation)
-        if arguments == ["--help"] || arguments == ["-h"] {
+        if arguments == ["-help"] || arguments == ["--help"] || arguments == ["-h"] {
             print(usage)
             return 0
         }
@@ -31,13 +30,13 @@ package enum WinchEntryPoint {
             return requestSwitcherPreviewAccess()
         }
         do {
-            guard let lock = try acquireSwitcherLock() else { return 0 }
-            defer { close(lock) }
-            let accessibilityOptions = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-            guard AXIsProcessTrustedWithOptions(accessibilityOptions as CFDictionary) else {
-                return fail("Allow Accessibility access in System Settings → Privacy & Security, then run \(invocation) again.")
+            try withSwitcherLaunch(hold: command.hold) { (cycles) throws(WinchError) in
+                let accessibilityOptions = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+                guard AXIsProcessTrustedWithOptions(accessibilityOptions as CFDictionary) else {
+                    throw WinchError("Allow Accessibility access in System Settings → Privacy & Security, then run \(invocation) again.")
+                }
+                try command.run(cycles: cycles)
             }
-            try command.run()
             return 0
         } catch {
             return fail(error.message)

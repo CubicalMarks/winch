@@ -4,6 +4,6 @@
 #include <sys/stat.h>
 
 // Darwin declares shm_open as variadic, so Swift needs a fixed-signature wrapper.
-int winch_open_shared_memory(const char *name) {
-    return shm_open(name, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);
+int winch_open_shared_memory(const char *name, int flags) {
+    return shm_open(name, flags, S_IRUSR | S_IWUSR);
 }

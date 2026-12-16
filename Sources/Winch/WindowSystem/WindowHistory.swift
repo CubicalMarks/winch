@@ -29,6 +29,7 @@ struct WindowHistory: Codable, Equatable {
     var previousFocus: WindowIdentity?
     var focusStackTraversal: FocusStackTraversal?
     var lastSnapCycle: SnapCommand.CycleProgress?
+    var requestedPreviewAccess: Bool?
 
     var recentWindows: [WindowIdentity] { recentFocus ?? [] }
 

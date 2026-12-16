@@ -58,6 +58,7 @@ struct AccessibleWindow {
     }
 
     var title: String? { accessibilityAttribute(element, kAXTitleAttribute) }
+    var isMinimized: Bool { accessibilityAttribute(element, kAXMinimizedAttribute) ?? false }
 
     var canMove: Bool { isSettable(kAXPositionAttribute) }
     var canResize: Bool { isSettable(kAXSizeAttribute) }
@@ -98,22 +99,34 @@ struct AccessibleWindow {
         return AXUIElementSetAttributeValue(element, name as CFString, value) == .success
     }
 
-    func raiseAndFocus() {
+    func raise() {
         AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+    }
+
+    func makeMain() {
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+    }
+
+    func requestFocus() {
         AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     }
 }
 
 func confirmAccessibilityChange(
     timeout: Duration = .milliseconds(20),
+    interval: TimeInterval = 0.005,
+    processEvents: Bool = false,
     _ isApplied: () -> Bool
 ) -> Bool {
     let clock = ContinuousClock()
     let deadline = clock.now + timeout
     while !isApplied() {
         if clock.now >= deadline { return false }
-        Thread.sleep(forTimeInterval: 0.005)
+        if processEvents {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: interval))
+        } else {
+            Thread.sleep(forTimeInterval: interval)
+        }
     }
     return true
 }

@@ -1,11 +1,26 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import Darwin
 
 struct Window {
     let pid: pid_t
     let frame: CGRect
     let id: CGWindowID
+    var title: String? = nil
+}
+
+extension NSRunningApplication {
+    var windowIdentityLaunchDate: Date? {
+        launchDate ?? processLaunchDate(for: processIdentifier)
+    }
+}
+
+func processLaunchDate(for pid: pid_t) -> Date? {
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+    guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_start_tvsec > 0 else { return nil }
+    return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000)
 }
 
 @MainActor
@@ -24,12 +39,12 @@ struct Desktop {
     }
 
     var focusedWindowIdentity: WindowIdentity? {
-        guard let id = focusedWindow?.id, let launchedAt = activeApplication.launchDate else { return nil }
+        guard let id = focusedWindow?.id, let launchedAt = activeApplication.windowIdentityLaunchDate else { return nil }
         return WindowIdentity(pid: activeApplication.processIdentifier, id: id, launchedAt: launchedAt)
     }
 
     func visibleWindow(matching identity: WindowIdentity) -> Window? {
-        guard NSRunningApplication(processIdentifier: identity.pid)?.launchDate == identity.launchedAt else {
+        guard NSRunningApplication(processIdentifier: identity.pid)?.windowIdentityLaunchDate == identity.launchedAt else {
             return nil
         }
         return visibleWindows().first { $0.pid == identity.pid && $0.id == identity.id }
@@ -40,7 +55,11 @@ struct Desktop {
     }
 
     func findWindow(_ target: Window) -> AccessibleWindow? {
-        accessibleWindows(for: target.pid).first { $0.id == target.id }
+        findWindow(id: target.id, pid: target.pid)
+    }
+
+    func findWindow(id: CGWindowID, pid: pid_t) -> AccessibleWindow? {
+        accessibleWindows(for: pid).first { $0.id == id }
     }
 
     func accessibleWindows(for pid: pid_t) -> [AccessibleWindow] {
@@ -50,23 +69,62 @@ struct Desktop {
     }
 
     func identity(for window: Window) -> WindowIdentity? {
-        guard let launchedAt = NSRunningApplication(processIdentifier: window.pid)?.launchDate else { return nil }
+        guard let launchedAt = NSRunningApplication(processIdentifier: window.pid)?.windowIdentityLaunchDate else { return nil }
         return WindowIdentity(pid: window.pid, id: window.id, launchedAt: launchedAt)
     }
 
-    func focus(_ window: AccessibleWindow, for candidate: Window, timeout: Duration = .milliseconds(20)) -> Bool {
-        if candidate.pid != NSWorkspace.shared.frontmostApplication?.processIdentifier {
-            NSRunningApplication(processIdentifier: candidate.pid)?.activate(options: [])
-        }
-        window.raiseAndFocus()
+    func focus(
+        _ window: AccessibleWindow, for pid: pid_t, timeout: Duration = .milliseconds(20), visibleTarget: WindowIdentity? = nil
+    ) -> Bool {
         let system = AXUIElementCreateSystemWide()
-        return confirmAccessibilityChange(timeout: timeout) {
-            guard let app: AXUIElement = accessibilityAttribute(system, kAXFocusedApplicationAttribute),
-                let focused: AXUIElement = accessibilityAttribute(app, kAXFocusedWindowAttribute)
-            else { return false }
+        let id = visibleTarget?.id ?? window.id
 
-            return window.matches(AccessibleWindow(focused))
+        func matchesFocusedWindow(in app: AXUIElement) -> Bool? {
+            guard let element: AXUIElement = accessibilityAttribute(app, kAXFocusedWindowAttribute) else { return nil }
+            let focused = AccessibleWindow(element)
+            if window.matches(focused) { return true }
+            guard let id, let focusedID = focused.id else { return nil }
+            return focusedID == id
         }
+
+        func isFocused() -> Bool {
+            if let app: AXUIElement = accessibilityAttribute(system, kAXFocusedApplicationAttribute) {
+                var focusedPID: pid_t = 0
+                guard AXUIElementGetPid(app, &focusedPID) == .success, focusedPID == pid else { return false }
+                if let matches = matchesFocusedWindow(in: app) { return matches }
+            } else {
+                // Some apps come forward without publishing a system-wide AX focus.
+                guard visibleTarget != nil, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
+                if let matches = matchesFocusedWindow(in: AXUIElementCreateApplication(pid)) { return matches }
+            }
+            guard let target = visibleTarget else { return false }
+            return visibleWindows().first { $0.pid == target.pid }?.id == target.id
+        }
+
+        if pid != NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+        }
+        if isFocused() { return true }
+
+        window.raise()
+        if isFocused() { return true }
+
+        window.makeMain()
+        if isFocused() { return true }
+
+        window.requestFocus()
+        // AppKit can complete the activation handoff on the main run loop.
+        return confirmAccessibilityChange(timeout: timeout, processEvents: true, isFocused)
+    }
+
+    func windowAfterDesktopSwitch(_ identity: WindowIdentity) -> AccessibleWindow? {
+        var target: AccessibleWindow?
+        _ = confirmAccessibilityChange(timeout: .milliseconds(300), interval: 0.02) {
+            guard visibleWindows().contains(where: { $0.id == identity.id && $0.pid == identity.pid }) else { return false }
+            target = findWindow(id: identity.id, pid: identity.pid)
+            return target != nil
+        }
+        return target
     }
 
     func activeDisplayBounds() -> [CGRect] {
@@ -109,11 +167,16 @@ struct Desktop {
     }
 
     func visibleWindows() -> [Window] {
+        windowList(options: [.optionOnScreenOnly, .excludeDesktopElements])
+    }
+
+    func allWindows() -> [Window] {
+        windowList(options: [.optionAll, .excludeDesktopElements])
+    }
+
+    private func windowList(options: CGWindowListOption) -> [Window] {
         guard
-            let list = CGWindowListCopyWindowInfo(
-                [.optionOnScreenOnly, .excludeDesktopElements],
-                kCGNullWindowID
-            ) as? [[String: Any]]
+            let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
         else { return [] }
 
         return list.compactMap { info in
@@ -130,7 +193,7 @@ struct Desktop {
                 return nil
             }
 
-            return Window(pid: pid, frame: rect, id: id)
+            return Window(pid: pid, frame: rect, id: id, title: info[kCGWindowName as String] as? String)
         }
     }
 

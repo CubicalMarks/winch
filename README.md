@@ -26,7 +26,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Run `make install` again after updating the source.
 
-Run `make test-switcher` from a logged-in macOS desktop to test concurrent background launches and picker dismissal. The test uses a sample window card and its own lock, and doesn’t need Accessibility or Screen Recording access.
+Run `make test-switcher` from a logged-in macOS desktop to test concurrent background launches, cycling, and dismissal. The test uses sample window cards and its own lock, and doesn’t need Accessibility or Screen Recording access.
 
 ## Use
 
@@ -59,18 +59,22 @@ winch focus last
 
 ```sh
 winch-switch
-winch switch --app
-winch switch --display=current
-winch-switch --no-previews
+winch switch -app
+winch switch -desktop=all
+winch-switch -thumbnail-size 360
+winch-switch -no-previews
 ```
 
 - Tab and Shift-Tab cycle, the arrow keys move through the grid, Return focuses the selection, and Escape dismisses the picker. You can also click a card.
-- While the picker is open, repeated launches from a hotkey are ignored. Release the launch shortcut and use Tab or the arrow keys to navigate.
-- `--app` shows one window per app. `--display=current` shows windows assigned to the display where the picker opens. The picker shows visible windows on the current Space.
+- In the standalone picker, repeated launches are ignored. Use Tab or the arrow keys to navigate.
+- `-app` shows one window per app. `-desktop=current` is the default and shows windows from the active Spaces on all displays. `-desktop=screen` limits the list to the display where the picker opens. Both include windows from hidden apps. Selecting a hidden window unhides its app.
+- `-desktop=all` adds windows on inactive macOS Spaces and switches to the destination Space when you select one. This mode uses private macOS Spaces APIs. An inactive window may show only its app name until macOS provides a window title or preview.
+- `-thumbnail-size` sets the maximum thumbnail width in screen points, from 128 to 640. The default is 280. Previews keep their window’s proportions, and the picker packs them into centered rows.
 - The currently focused window comes first, followed by recent focus changes made through Winch and then the remaining windows in macOS front-to-back order. Winch stores up to 32 recent window identities in login-session shared memory.
 - If Accessibility access is missing, the switcher asks macOS to prompt for it. Run the switcher again after granting access.
-- Choose **Enable previews** in the picker or run `winch-switch --request-preview-access` to request Screen Recording access, then reopen the picker. The picker shows icons and titles while access is pending. Previews live only in the picker process.
-- Use `--hold-option` from a shortcut to start on the next window and confirm when you release Option. For example, bind `alt - space : ~/.local/bin/winch-switch --hold-option` in skhd. Keep Option held and use Tab or the arrows to change the selection. The launch shortcut leaves Tab available to the picker.
+- Previews are on by default. Cached previews are visible when the picker opens. Fresh previews that are ready by 150 ms fade in together, and late previews stay as placeholders until selected. Winch continues capturing visible windows while the picker is open and prioritizes cards without a preview. The login-session shared-memory cache holds up to 64 compressed previews for 30 minutes.
+- If Screen Recording permission is missing, the picker shows icons and titles and asks macOS for access after it closes, once per login. Run `winch-switch -request-preview-access` to request it again, or use `-no-previews` for the icons-and-titles picker.
+- Bind `cmd - tab : ~/.local/bin/winch-switch -hold=cmd` or `alt - tab : ~/.local/bin/winch-switch -hold=option` in skhd. Hold the modifier and press the same shortcut again to cycle. Releasing the modifier selects the highlighted window. Use a binding that consumes every press. Command–Tab also belongs to the macOS app switcher, so the hotkey runner must be able to intercept it.
 
 ### Move the focused window
 

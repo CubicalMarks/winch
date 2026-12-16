@@ -1,15 +1,97 @@
 import CoreGraphics
+import Darwin
 import Foundation
 import Testing
 
 @testable import Winch
 
 @Test func switchOptionsCanBeCombined() throws {
-    let command = try #require(SwitchCommand(arguments: ["--app", "--display=current", "--hold-option", "--no-previews"]))
-    #expect(command.byApplication && command.currentDisplay && command.holdOption && !command.showPreviews)
+    let command = try #require(SwitchCommand(arguments: ["-app", "-display=current", "-hold=option", "-no-previews"]))
+    #expect(command.byApplication && command.desktopScope == .screen && command.hold == .option && !command.showPreviews)
+    #expect(SwitchCommand(arguments: ["--hold=cmd"])?.hold == .command)
+    #expect(SwitchCommand(arguments: ["--hold=cmd", "--hold=option"]) == nil)
     #expect(SwitchCommand(arguments: ["--request-preview-access"])?.requestPreviewAccess == true)
     #expect(SwitchCommand(arguments: ["--request-preview-access", "--app"]) == nil)
     #expect(SwitchCommand(arguments: ["--display=other"]) == nil)
+    #expect(SwitchCommand(arguments: ["-display=all"])?.desktopScope == .current)
+    #expect(SwitchCommand(arguments: ["-display=current", "-display=all"])?.desktopScope == .current)
+    #expect(SwitchCommand(arguments: ["-desktop=all"])?.desktopScope == .all)
+    #expect(SwitchCommand(arguments: ["-desktop=current"])?.desktopScope == .current)
+    #expect(SwitchCommand(arguments: ["-desktop=screen"])?.desktopScope == .screen)
+    #expect(SwitchCommand(arguments: ["-desktop=other"]) == nil)
+}
+
+@Test func inactiveDesktopsExcludeTheActiveSpaceFromEveryDisplay() {
+    let displays: [[String: Any]] = [
+        ["Current Space": ["id64": UInt64(3)], "Spaces": [["id64": UInt64(3)], ["id64": UInt64(5)]]],
+        ["Current Space": ["id64": UInt64(8)], "Spaces": [["id64": UInt64(7)], ["id64": UInt64(8)]]],
+    ]
+    #expect(SwitchDesktops.inactiveDesktops(from: displays) == [5, 7])
+}
+
+@Test func desktopRouteUsesTheDestinationDisplaysOwnDesktopOrder() {
+    let displays: [[String: Any]] = [
+        ["Display Identifier": "Main", "Current Space": ["id64": UInt64(3)], "Spaces": [["id64": UInt64(3)], ["id64": UInt64(5)]]],
+        ["Display Identifier": "second", "Current Space": ["id64": UInt64(8)], "Spaces": [["id64": UInt64(7)], ["id64": UInt64(8)]]],
+    ]
+    #expect(SwitchDesktops.destination(for: [7], in: displays) == .init(id: 7, display: "second", steps: -1))
+    #expect(SwitchDesktops.destination(for: [5], in: displays) == .init(id: 5, display: "Main", steps: 1))
+    #expect(SwitchDesktops.destination(for: [5, 8], in: displays) == .init(id: 8, display: "second", steps: 0))
+    #expect(SwitchDesktops.destination(for: [55], in: displays) == nil)
+}
+
+@Test func processLaunchDateCanIdentifyAnAppWithoutAnAppKitLaunchDate() throws {
+    let launch = try #require(processLaunchDate(for: getpid()))
+    #expect(launch <= Date())
+    #expect(processLaunchDate(for: getpid()) == launch)
+    #expect(processLaunchDate(for: -1) == nil)
+}
+
+@Test func hiddenWindowDiscoveryRequiresARealNonMinimizedWindow() {
+    let frame = CGRect(x: -200, y: 30, width: 720, height: 480)
+    let hidden = hiddenSwitchWindow(pid: 100, id: 8, frame: frame, minimized: false)
+    #expect(hidden?.pid == 100 && hidden?.id == 8 && hidden?.frame == frame)
+    #expect(hiddenSwitchWindow(pid: 100, id: 8, frame: frame, minimized: true) == nil)
+    #expect(hiddenSwitchWindow(pid: 100, id: nil, frame: frame, minimized: false) == nil)
+    #expect(hiddenSwitchWindow(pid: 100, id: 8, frame: .zero, minimized: false) == nil)
+}
+
+@Test func switchThumbnailSizeUsesScreenPoints() {
+    #expect(SwitchCommand(arguments: [])?.thumbnailWidth == 280)
+    #expect(SwitchCommand(arguments: ["-thumbnail-size", "360", "-hold=cmd"])?.thumbnailWidth == 360)
+    #expect(SwitchCommand(arguments: ["-hold=cmd", "-thumbnail-size=128"])?.thumbnailWidth == 128)
+    #expect(SwitchCommand(arguments: ["-thumbnail-size", "127"]) == nil)
+    #expect(SwitchCommand(arguments: ["-thumbnail-size", "641"]) == nil)
+    #expect(SwitchCommand(arguments: ["-thumbnail-size", "-app"]) == nil)
+}
+
+@Test func switchGridPacksNativeWindowShapesIntoCenteredRows() throws {
+    let display = CGRect(x: -900, y: 30, width: 800, height: 900)
+    let landscape = CGSize(width: 1600, height: 900)
+    let portrait = CGSize(width: 900, height: 1600)
+    let ultrawide = CGSize(width: 2400, height: 1000)
+    let windows = [landscape, portrait, ultrawide, landscape]
+    let grid = SwitchPanelLayout(area: display, windows: windows, thumbnailWidth: 280)
+    #expect(grid.rows == [0..<3, 3..<4])
+    #expect(grid.frame.midX == display.midX && grid.frame.midY == display.midY)
+    for (card, window) in zip(grid.cards, windows) {
+        let preview = try #require(card.preview)
+        #expect(abs(preview.width / preview.height - window.width / window.height) < 0.001)
+        #expect(preview.width <= 280)
+    }
+    #expect(grid.cards[1].width < grid.cards[0].width)
+    #expect(grid.cards[2].height < grid.cards[0].height)
+    #expect(grid.adjacentCard(from: 3, rowOffset: -1) == 1)
+    #expect(grid.adjacentCard(from: 0, rowOffset: 1) == 3)
+    #expect(grid.adjacentCard(from: 3, rowOffset: 1) == nil)
+
+    let largeWindows = Array(repeating: landscape, count: 12)
+    let narrowDisplay = CGRect(x: 0, y: 0, width: 540, height: 500)
+    let narrowGrid = SwitchPanelLayout(area: narrowDisplay, windows: largeWindows, thumbnailWidth: 640)
+    #expect(narrowGrid.rows.allSatisfy { $0.count == 1 })
+    let narrowPreview = try #require(narrowGrid.cards[0].preview)
+    #expect(abs(narrowPreview.width - 456) < 0.001)
+    #expect(abs(narrowGrid.frame.width - 504) < 0.001 && narrowGrid.frame.height == 464)
 }
 
 @Test func switchOrderUsesCurrentWindowThenObservedRecencyAndFrontToBackOrder() {

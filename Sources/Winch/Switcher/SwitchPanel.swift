@@ -6,32 +6,26 @@ import SwiftUI
 final class SwitchPanel: NSObject, NSWindowDelegate {
     private let panel: PickerWindow
     private let model: PickerModel
-    private let holdOption: Bool
+    private let hold: SwitchHold?
     private let showsPreviews: Bool
-    private let columns: Int
+    private let layout: SwitchPanelLayout
+    private let backingScale: CGFloat
+    private var previewSession: SwitchPreviewSession?
     private var finished = false
-    private var confirmed = false
+    private var confirmedIndex: Int?
     private var focusFailed = false
 
-    init(candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, holdOption: Bool, showPreviews: Bool) {
+    init(
+        candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, hold: SwitchHold?, showPreviews: Bool,
+        thumbnailWidth: CGFloat = CGFloat(SwitchCommand.defaultThumbnailWidth), backingScale: CGFloat = 1
+    ) {
         model = PickerModel(candidates: candidates, selected: initialIndex)
-        self.holdOption = holdOption
-        showsPreviews = showPreviews && CGPreflightScreenCaptureAccess()
-
-        let padding: CGFloat = 18
-        let spacing: CGFloat = 10
-        let availableWidth = max(1, area.width - 36)
-        let columnCount = max(1, Int((availableWidth - 2 * padding + spacing) / (210 + spacing)))
-        columns = min(4, candidates.count, columnCount)
-        let width = min(availableWidth, CGFloat(columns) * 224 + CGFloat(columns - 1) * spacing + 2 * padding)
-        let cardHeight: CGFloat = showsPreviews ? 166 : 68
-        let rows = (candidates.count + columns - 1) / columns
-        let offersPreviewAccess = showPreviews && !showsPreviews
-        let footerHeight: CGFloat = offersPreviewAccess ? 62 : 31
-        let contentHeight = CGFloat(rows) * cardHeight + CGFloat(rows - 1) * spacing + 2 * padding + footerHeight
-        let height = min(area.height - 36, contentHeight)
+        self.hold = hold
+        showsPreviews = showPreviews
+        self.backingScale = backingScale
+        layout = SwitchPanelLayout(area: area, windows: candidates.map(\.size), thumbnailWidth: showPreviews ? thumbnailWidth : nil)
         panel = PickerWindow(
-            contentRect: CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height),
+            contentRect: layout.frame,
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
         )
         super.init()
@@ -41,61 +35,75 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
+        panel.animationBehavior = .none
         panel.hidesOnDeactivate = false
         panel.level = .modalPanel
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         panel.setAccessibilityLabel("Winch window switcher")
-        panel.contentView = NSHostingView(
+        let host = NSHostingView(
             rootView: PickerGrid(
-                model: model, columns: columns, cardHeight: cardHeight, showsPreviews: showsPreviews,
-                offersPreviewAccess: offersPreviewAccess, holdOption: holdOption,
+                model: model, layout: layout, hold: hold,
                 choose: { [weak self] index in self?.finish(index) }
             )
         )
+        host.sizingOptions = []
+        let container = NSView(frame: CGRect(origin: .zero, size: layout.frame.size))
+        host.frame = container.bounds
+        host.autoresizingMask = [.width, .height]
+        container.addSubview(host)
+        panel.contentView = container
     }
 
-    func pick() throws(WinchError) -> SwitchCandidate? {
-        // A hotkey runner can take longer to launch the picker than it takes to release Option.
-        if holdOption && !NSEvent.modifierFlags.contains(.option) { return model.candidates[model.selected] }
+    func pick(
+        drainCycles: @escaping @MainActor () -> Int = { 0 },
+        modifierFlags: @escaping @MainActor () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
+    ) throws(WinchError) -> SwitchCandidate? {
+        if let hold {
+            // Hotkey commands can arrive while Winch is still discovering windows.
+            model.advance(drainCycles())
+            if !modifierFlags().contains(hold.modifier) { return model.candidates[model.selected] }
+        }
 
         let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
-            let key = event.type == .keyDown ? Int(event.keyCode) : nil
-            let shiftHeld = event.modifierFlags.contains(.shift)
-            let optionHeld = event.modifierFlags.contains(.option)
-            let consumed = MainActor.assumeIsolated { self?.handle(key: key, shiftHeld: shiftHeld, optionHeld: optionHeld) ?? false }
+            let key = Int(event.keyCode)
+            let flags = event.modifierFlags
+            let flagsChanged = event.type == .flagsChanged
+            let consumed = MainActor.assumeIsolated {
+                guard let self, !self.finished else { return false }
+                if flagsChanged {
+                    if let hold = self.hold, self.isReleaseKey(key, for: hold), !flags.contains(hold.modifier) {
+                        self.updateHeldSelection(hold, flags: flags, drainCycles: drainCycles)
+                    }
+                    return false
+                }
+                return self.handle(key: key, shiftHeld: flags.contains(.shift))
+            }
             return consumed ? nil : event
         }
-        let releaseTimer: Timer? =
-            holdOption
-            ? Timer(timeInterval: 0.025, repeats: true) { [weak self] _ in
+        let releaseTimer = hold.map { hold in
+            Timer(timeInterval: 0.025, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    if let self, !NSEvent.modifierFlags.contains(.option) { self.finish(self.model.selected) }
+                    self?.updateHeldSelection(hold, flags: modifierFlags(), drainCycles: drainCycles)
                 }
             }
-            : nil
+        }
         if let releaseTimer { RunLoop.main.add(releaseTimer, forMode: .common) }
 
-        let previews = Task { [weak model] in
-            guard showsPreviews, let model else { return }
-            let identities = model.candidates.map(\.identity)
-            let first = identities[model.selected]
-            await loadSwitcherPreviews(for: [first] + identities.filter { $0 != first }) { identity, image in
-                model.previews[identity] = image
-            }
-        }
         defer {
             releaseTimer?.invalidate()
-            previews.cancel()
+            previewSession?.stop()
             if let monitor { NSEvent.removeMonitor(monitor) }
-            panel.orderOut(nil)
+            if panel.isVisible { panel.orderOut(nil) }
         }
 
         NSApp.finishLaunching()
         // Present inside the event loop so losing focus during launch can stop it.
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.finished else { return }
+            self.preparePreviews()
             self.panel.orderFrontRegardless()
             self.panel.makeKey()
+            self.previewSession?.start()
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(650)) { [weak self] in
                 guard let self, !self.finished, !self.panel.isKeyWindow else { return }
                 self.focusFailed = true
@@ -104,18 +112,53 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         }
         NSApp.run()
         if focusFailed { throw WinchError("The Winch switcher could not take keyboard focus.") }
-        return confirmed ? model.candidates[model.selected] : nil
+        return confirmedIndex.map { model.candidates[$0] }
+    }
+
+    private func preparePreviews() {
+        guard showsPreviews, !finished else { return }
+        let candidates = model.candidates
+        let requests = candidates.indices.compactMap { index -> SwitchPreviewRequest? in
+            guard let size = layout.cards[index].preview else { return nil }
+            return SwitchPreviewRequest(
+                identity: candidates[index].identity,
+                pixelSize: CGSize(width: size.width * backingScale, height: size.height * backingScale)
+            )
+        }
+        let selected = model.selected
+        let initial = layout.initialPreviewIndices(around: selected).map { candidates[$0].identity }
+        let session = SwitchPreviewSession(requests: requests, initial: initial, selected: candidates[selected].identity) { [weak model] in
+            model?.previews = $0
+        }
+        previewSession = session
+        model.openingPreviews = Set(session.openingPreviews.keys)
+        model.previews = session.openingPreviews
+        model.selectionChanged = { [weak session] identity in session?.select(identity) }
     }
 
     func windowDidResignKey(_ notification: Notification) {
         finish(nil)
     }
 
-    private func handle(key: Int?, shiftHeld: Bool, optionHeld: Bool) -> Bool {
-        guard let key else {
-            if holdOption && !optionHeld { finish(model.selected) }
-            return false
+    private func isReleaseKey(_ key: Int, for hold: SwitchHold) -> Bool {
+        switch hold {
+        case .command: key == kVK_Command || key == kVK_RightCommand
+        case .option: key == kVK_Option || key == kVK_RightOption
         }
+    }
+
+    private func updateHeldSelection(_ hold: SwitchHold, flags: NSEvent.ModifierFlags, drainCycles: () -> Int) {
+        guard !finished else { return }
+        let cycles = drainCycles()
+        if flags.contains(hold.modifier) {
+            model.advance(cycles)
+        } else {
+            // Count forwarded presses without asking the closing picker to load another preview.
+            finish(model.index(after: cycles + drainCycles()))
+        }
+    }
+
+    private func handle(key: Int, shiftHeld: Bool) -> Bool {
         switch key {
         case kVK_Escape: finish(nil)
         case kVK_Return, kVK_ANSI_KeypadEnter: finish(model.selected)
@@ -123,8 +166,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
             model.advance(shiftHeld ? -1 : 1)
         case kVK_LeftArrow: model.advance(-1)
         case kVK_RightArrow: model.advance(1)
-        case kVK_UpArrow: model.moveRow(-columns)
-        case kVK_DownArrow: model.moveRow(columns)
+        case kVK_UpArrow: model.selected = layout.adjacentCard(from: model.selected, rowOffset: -1) ?? model.selected
+        case kVK_DownArrow: model.selected = layout.adjacentCard(from: model.selected, rowOffset: 1) ?? model.selected
         default: return false
         }
         return true
@@ -133,10 +176,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     private func finish(_ index: Int?) {
         guard !finished else { return }
         finished = true
-        if let index {
-            model.selected = index
-            confirmed = true
-        }
+        panel.orderOut(nil)
+        confirmedIndex = index
         NSApp.stop(nil)
         // Wake AppKit when completion came from the release timer.
         if let event = NSEvent.otherEvent(
@@ -155,8 +196,14 @@ private final class PickerWindow: NSPanel {
 @MainActor
 private final class PickerModel: ObservableObject {
     let candidates: [SwitchCandidate]
-    @Published var selected: Int
+    @Published var selected: Int {
+        didSet {
+            if oldValue != selected { selectionChanged?(candidates[selected].identity) }
+        }
+    }
     @Published var previews: [WindowIdentity: CGImage] = [:]
+    var openingPreviews: Set<WindowIdentity> = []
+    var selectionChanged: ((WindowIdentity) -> Void)?
 
     init(candidates: [SwitchCandidate], selected: Int) {
         self.candidates = candidates
@@ -164,77 +211,58 @@ private final class PickerModel: ObservableObject {
     }
 
     func advance(_ offset: Int) {
-        selected = (selected + offset + candidates.count) % candidates.count
+        if offset != 0 {
+            selected = index(after: offset)
+        }
     }
 
-    func moveRow(_ offset: Int) {
-        let next = selected + offset
-        guard candidates.indices.contains(next) else { return }
-        selected = next
+    func index(after offset: Int) -> Int {
+        (selected + offset % candidates.count + candidates.count) % candidates.count
     }
 }
 
 private struct PickerGrid: View {
     @ObservedObject var model: PickerModel
-    let columns: Int
-    let cardHeight: CGFloat
-    let showsPreviews: Bool
-    let offersPreviewAccess: Bool
-    let holdOption: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let layout: SwitchPanelLayout
+    let hold: SwitchHold?
     let choose: (Int) -> Void
-    @State private var requestedPreviewAccess = false
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollViewReader { reader in
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
-                        ForEach(model.candidates.indices, id: \.self) { index in
-                            let candidate = model.candidates[index]
-                            let isSelected = model.selected == index
-                            Button {
-                                choose(index)
-                            } label: {
-                                card(candidate, preview: model.previews[candidate.identity], selected: isSelected)
+                    LazyVStack(spacing: layout.spacing) {
+                        ForEach(layout.rows, id: \.lowerBound) { row in
+                            HStack(alignment: .top, spacing: layout.spacing) {
+                                ForEach(row, id: \.self) { index in
+                                    card(at: index)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(candidate.title), \(candidate.applicationName)")
-                            .accessibilityAddTraits(isSelected ? .isSelected : [])
-                            .id(index)
+                            .id(row.lowerBound)
                         }
                     }
-                    .padding(18)
+                    .padding(layout.padding)
                 }
-                .onChange(of: model.selected, initial: true) { _, selected in reader.scrollTo(selected) }
-            }
-            if offersPreviewAccess {
-                Group {
-                    if requestedPreviewAccess {
-                        Text("Reopen Winch after allowing access")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Button("Enable previews") {
-                            requestedPreviewAccess = true
-                            requestSwitcherPreviewAccess()
-                        }
-                        .keyboardShortcut("p", modifiers: .command)
+                .scrollIndicators(.hidden)
+                .onChange(of: model.selected, initial: true) { _, selected in
+                    if let row = layout.rows.first(where: { $0.contains(selected) }) {
+                        reader.scrollTo(row.lowerBound)
                     }
                 }
-                .frame(height: 31)
             }
             HStack(spacing: 18) {
-                Label("Navigate", systemImage: "arrow.left.arrow.right")
-                Label(holdOption ? "Release Option to switch" : "Return to switch", systemImage: holdOption ? "option" : "return")
+                Label(hold.map { "Release \($0.label) to switch" } ?? "Return to switch", systemImage: hold?.symbol ?? "return")
                 Text("Esc to cancel")
             }
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .frame(height: 31)
+            .frame(height: layout.footerHeight)
             .padding(.horizontal, 12)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 19))
         .overlay {
             RoundedRectangle(cornerRadius: 19).strokeBorder(.white.opacity(0.15), lineWidth: 1)
@@ -243,42 +271,53 @@ private struct PickerGrid: View {
         .clipShape(RoundedRectangle(cornerRadius: 19))
     }
 
-    private func card(_ candidate: SwitchCandidate, preview: CGImage?, selected: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if showsPreviews {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7).fill(.black.opacity(0.28))
-                    if let preview {
-                        Image(decorative: preview, scale: 1).resizable().scaledToFit()
-                    } else {
-                        appIcon(candidate, size: 38)
-                    }
-                }
-                .frame(height: 108)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-                .accessibilityHidden(true)
-            }
-            HStack(spacing: 8) {
-                appIcon(candidate, size: showsPreviews ? 25 : 34).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
+    private func card(at index: Int) -> some View {
+        let candidate = model.candidates[index]
+        let card = layout.cards[index]
+        let selected = model.selected == index
+        return Button {
+            choose(index)
+        } label: {
+            VStack(alignment: .leading, spacing: layout.cardInset) {
+                HStack(spacing: 6) {
+                    appIcon(candidate, size: card.preview == nil ? 24 : 18)
                     Text(candidate.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                    if candidate.title != candidate.applicationName {
-                        Text(candidate.applicationName).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
-                    }
                 }
-                Spacer(minLength: 0)
-                if selected { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.mint) }
+                .frame(maxWidth: .infinity, minHeight: layout.titleHeight, alignment: .leading)
+                if let size = card.preview {
+                    thumbnail(candidate, size: size)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(layout.cardInset)
+            .frame(width: card.width, height: card.height)
+            .background(selected ? Color.mint.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Color.mint : Color.clear, lineWidth: 2)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityLabel("\(candidate.title), \(candidate.applicationName)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(candidate.title)
+    }
+
+    private func thumbnail(_ candidate: SwitchCandidate, size: CGSize) -> some View {
+        let preview = model.previews[candidate.identity]
+        let fade = !reduceMotion && !model.openingPreviews.contains(candidate.identity)
+        return ZStack {
+            Color(cgColor: switchPreviewMatte).opacity(0.72)
+            if let preview {
+                Image(decorative: preview, scale: 1).resizable().scaledToFit()
+                    .transition(fade ? .opacity : .identity)
             }
         }
-        .padding(9)
-        .frame(maxWidth: .infinity, minHeight: cardHeight, maxHeight: cardHeight)
-        .background(selected ? Color.mint.opacity(0.15) : Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 11))
-        .overlay {
-            RoundedRectangle(cornerRadius: 11)
-                .strokeBorder(selected ? Color.mint : Color.white.opacity(0.1), lineWidth: selected ? 2 : 1)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 11))
-        .help(candidate.title)
+        .frame(width: size.width, height: size.height)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .animation(fade ? .easeOut(duration: 0.12) : nil, value: preview != nil)
     }
 
     private func appIcon(_ candidate: SwitchCandidate, size: CGFloat) -> some View {

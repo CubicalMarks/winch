@@ -1,7 +1,4 @@
-import CWinch
-import Darwin
 import Foundation
-import Security
 
 // Callers hold the Winch lock while opening and accessing the region.
 final class SharedWindowHistory {
@@ -10,42 +7,15 @@ final class SharedWindowHistory {
     private static let slotSize = lengthSize + capacity
     private static let regionSize = lengthSize + 2 * slotSize
 
-    private let region: UnsafeMutableRawPointer
+    private let mapping: LoginSharedMemory
+    private var region: UnsafeMutableRawPointer { mapping.bytes }
 
     static func openForLoginSession() throws -> SharedWindowHistory {
-        var session: SecuritySessionId = 0
-        let status = SessionGetInfo(callerSecuritySession, &session, nil)
-        guard status == errSecSuccess else {
-            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
-        }
-        let user = String(geteuid(), radix: 16)
-        let login = String(session, radix: 16)
-        return try SharedWindowHistory(name: "/winch1-\(user)-\(login)")
+        try SharedWindowHistory(name: LoginSharedMemory.name(prefix: "winch1"))
     }
 
     init(name: String) throws {
-        let descriptor = winch_open_shared_memory(name)
-        guard descriptor >= 0 else { throw Self.posixError() }
-        defer { close(descriptor) }
-
-        var info = stat()
-        guard fstat(descriptor, &info) == 0 else { throw Self.posixError() }
-        let size = off_t(Self.regionSize)
-        if info.st_size == 0 {
-            guard ftruncate(descriptor, size) == 0 else { throw Self.posixError() }
-        } else if info.st_size < size {
-            // Darwin can report a page-rounded size for a shared memory object.
-            throw CocoaError(.fileReadCorruptFile)
-        }
-
-        guard let mapping = mmap(nil, Self.regionSize, PROT_READ | PROT_WRITE, MAP_SHARED, descriptor, 0),
-            mapping != MAP_FAILED
-        else { throw Self.posixError() }
-        region = mapping
-    }
-
-    deinit {
-        munmap(region, Self.regionSize)
+        mapping = try LoginSharedMemory(name: name, size: Self.regionSize)
     }
 
     func load() throws -> WindowHistory {
@@ -76,7 +46,4 @@ final class SharedWindowHistory {
         region.advanced(by: Self.lengthSize + (Int(slot) - 1) * Self.slotSize)
     }
 
-    private static func posixError() -> POSIXError {
-        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-    }
 }

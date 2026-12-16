@@ -1,40 +1,67 @@
 import AppKit
 
+enum SwitchHold: UInt8 {
+    case command = 1
+    case option = 2
+
+    var modifier: NSEvent.ModifierFlags { self == .command ? .command : .option }
+    var label: String { self == .command ? "Command" : "Option" }
+    var symbol: String { self == .command ? "command" : "option" }
+}
+
 struct SwitchCommand: Equatable {
+    static let defaultThumbnailWidth = 280
+    static let thumbnailWidths = 128...640
+
     var byApplication = false
-    var currentDisplay = false
-    var holdOption = false
+    var desktopScope: SwitchDesktopScope = .current
+    var hold: SwitchHold?
     var showPreviews = true
     var requestPreviewAccess = false
+    var thumbnailWidth = Self.defaultThumbnailWidth
 
     static func usage(invocation: String) -> String {
         """
-        Usage: \(invocation) [--app] [--display=current] [--hold-option] [--no-previews]
-               \(invocation) --request-preview-access
+        Usage: \(invocation) [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews]
+               \(invocation) -request-preview-access
 
         Tab or arrows to select, Return to switch, Escape to cancel.
-        With --hold-option, release Option to switch.
+        With -hold, run the shortcut again to cycle and release the modifier to switch.
+        Thumbnail width defaults to \(defaultThumbnailWidth) screen points.
         """
     }
 
     init?(arguments: [String]) {
-        if arguments == ["--request-preview-access"] {
+        var options = arguments.map { $0.hasPrefix("--") ? String($0.dropFirst()) : $0 }[...]
+        if options.elementsEqual(["-request-preview-access"]) {
             requestPreviewAccess = true
             return
         }
-        for argument in arguments {
+        while let argument = options.popFirst() {
             switch argument {
-            case "--app": byApplication = true
-            case "--display=current": currentDisplay = true
-            case "--hold-option": holdOption = true
-            case "--no-previews": showPreviews = false
+            case "-app": byApplication = true
+            case "-desktop=all": desktopScope = .all
+            case "-desktop=current", "-display=all": desktopScope = .current
+            case "-desktop=screen", "-display=current": desktopScope = .screen
+            case "-hold=cmd", "-hold=command":
+                guard hold != .option else { return nil }
+                hold = .command
+            case "-hold=option", "-hold-option":
+                guard hold != .command else { return nil }
+                hold = .option
+            case "-thumbnail-size",
+                _ where argument.hasPrefix("-thumbnail-size="):
+                let rawSize = argument == "-thumbnail-size" ? options.popFirst() : String(argument.dropFirst("-thumbnail-size=".count))
+                guard let value = rawSize.flatMap(Int.init), Self.thumbnailWidths.contains(value) else { return nil }
+                thumbnailWidth = value
+            case "-no-previews": showPreviews = false
             default: return nil
             }
         }
     }
 
     @MainActor
-    func run() throws(WinchError) {
+    func run(cycles: SwitchCycleSocket?) throws(WinchError) {
         let startingApplication = NSWorkspace.shared.frontmostApplication
         guard let desktop = Desktop() else { throw WinchError("Could not read the active desktop.") }
         let displays = desktop.screenDisplays()
@@ -45,27 +72,43 @@ struct SwitchCommand: Equatable {
         }
         let screen = displays[activeDisplay].screen
         let source = desktop.focusedWindowIdentity
+        let previewsAvailable = showPreviews && CGPreflightScreenCaptureAccess()
 
         var recent: [WindowIdentity] = []
-        try? desktop.withWindowHistory(skipIfBusy: true) { history in
-            recent = history.recentWindows
+        var requestPermission = false
+        let savedHistory =
+            (try? desktop.withWindowHistory(skipIfBusy: true) { history in
+                recent = history.recentWindows
+                if showPreviews && !previewsAvailable && history.requestedPreviewAccess != true {
+                    history.requestedPreviewAccess = true
+                    requestPermission = true
+                }
+            }) != nil
+        defer {
+            if savedHistory && requestPermission { _ = CGRequestScreenCaptureAccess() }
         }
-        var windows = desktop.visibleWindows()
-        if currentDisplay {
-            windows = windows.filter { displayIndex(for: $0.frame, in: bounds) == activeDisplay }
+        let desktops = desktopScope == .all ? SwitchDesktops() : nil
+        if desktopScope == .all && desktops == nil {
+            throw WinchError("All-desktops switching is unavailable on this macOS version.")
         }
-        let candidates = desktop.switchCandidates(windows: windows, focused: source, recent: recent, byApplication: byApplication)
+        let visible = desktop.visibleWindows()
+        let other = desktops?.windowsOnOtherDesktops(in: desktop.allWindows(), excluding: visible) ?? []
+        let candidates = desktop.switchCandidates(
+            windows: visible, otherDesktopWindows: other, focused: source, recent: recent, byApplication: byApplication
+        ) { frame in
+            desktopScope != .screen || displayIndex(for: frame, in: bounds) == activeDisplay
+        }
         guard !candidates.isEmpty else { throw WinchError("No switchable windows found.") }
         let startsOnCurrent = candidates.first?.identity == source
-        let initialIndex = holdOption && startsOnCurrent && candidates.count > 1 ? 1 : 0
+        let initialIndex = hold != nil && startsOnCurrent && candidates.count > 1 ? 1 : 0
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let controller = SwitchPanel(
             candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
-            holdOption: holdOption, showPreviews: showPreviews
+            hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor
         )
-        guard let selection = try controller.pick() else {
+        guard let selection = try controller.pick(drainCycles: { cycles?.drain() ?? 0 }) else {
             if app.isActive, let startingApplication {
                 app.yieldActivation(to: startingApplication)
                 startingApplication.activate(from: .current, options: [])
@@ -73,18 +116,30 @@ struct SwitchCommand: Equatable {
             return
         }
 
-        guard let candidate = desktop.visibleWindow(matching: selection.identity),
-            let window = desktop.findWindow(candidate),
-            let application = NSRunningApplication(processIdentifier: candidate.pid)
+        let identity = selection.identity
+        guard let application = NSRunningApplication(processIdentifier: identity.pid),
+            application.windowIdentityLaunchDate == identity.launchedAt
         else { throw WinchError("The selected window is no longer available.") }
 
+        if selection.otherDesktop {
+            guard let desktops, desktops.reveal(identity) else { throw WinchError("Could not switch to the selected desktop.") }
+        }
+        if application.isHidden { application.unhide() }
+        let window =
+            selection.otherDesktop
+            ? desktop.windowAfterDesktopSwitch(identity)
+            : desktop.findWindow(id: identity.id, pid: identity.pid)
+        guard let window else { throw WinchError("The selected window is no longer available.") }
+
+        // The Space can become current before its windows appear. Hand off activation
+        // only after the selected window is ready on the destination Space.
         app.yieldActivation(to: application)
-        guard desktop.focus(window, for: candidate, timeout: .milliseconds(350)) else {
+        guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(350), visibleTarget: identity) else {
             throw WinchError("The selected window could not be focused.")
         }
         try? desktop.withWindowHistory(skipIfBusy: true) { history in
-            if source != selection.identity {
-                history.recordFocus(from: source, to: selection.identity)
+            if source != identity {
+                history.recordFocus(from: source, to: identity)
                 history.focusStackTraversal = nil
             }
         }
