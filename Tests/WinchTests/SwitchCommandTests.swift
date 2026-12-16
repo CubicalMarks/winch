@@ -21,20 +21,28 @@ import Testing
     #expect(SwitchCommand(arguments: ["-desktop=other"]) == nil)
 }
 
-@Test func activeSpacesComeFirstEvenWhenAnInactiveWindowWasUsedMoreRecently() {
+@Test func switchOrderPutsVisibleWindowsOnActiveSpacesFirstAndRestorableWindowsLast() {
     let current = identity(1, pid: 10)
     let currentPeer = identity(2, pid: 20)
     let remotePeer = identity(3, pid: 20)
     let remote = identity(4, pid: 30)
-    let available = [current, remote, remotePeer, currentPeer]
-    let recent = [remotePeer, remote, currentPeer]
-    let otherDesktops: Set<WindowIdentity> = [remotePeer, remote]
+    let minimizedHere = identity(5, pid: 30)
+    let minimizedElsewhere = identity(6, pid: 40)
+    let hidden = identity(7, pid: 50)
+    let available = [current, minimizedHere, remote, remotePeer, hidden, currentPeer, minimizedElsewhere]
+    let recent = [minimizedElsewhere, minimizedHere, remotePeer, remote, currentPeer]
+    let otherDesktops: Set<WindowIdentity> = [remotePeer, remote, minimizedElsewhere]
+    let hiddenOrMinimized: Set<WindowIdentity> = [minimizedHere, minimizedElsewhere, hidden]
     #expect(
-        orderedSwitchWindows(available, focused: current, recent: recent, byApplication: false, otherDesktops: otherDesktops)
-            == [current, currentPeer, remotePeer, remote])
+        orderedSwitchWindows(
+            available, focused: current, recent: recent, byApplication: false,
+            otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
+        ) == [current, currentPeer, remotePeer, remote, minimizedElsewhere, minimizedHere, hidden])
     #expect(
-        orderedSwitchWindows(available, focused: current, recent: recent, byApplication: true, otherDesktops: otherDesktops)
-            == [current, currentPeer, remote])
+        orderedSwitchWindows(
+            available, focused: current, recent: recent, byApplication: true,
+            otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
+        ) == [current, currentPeer, remote, minimizedElsewhere, hidden])
 }
 
 @Test func inactiveDesktopsExcludeTheActiveSpaceFromEveryDisplay() {
