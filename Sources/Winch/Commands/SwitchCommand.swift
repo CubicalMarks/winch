@@ -25,6 +25,7 @@ struct SwitchCommand: Equatable {
                winch switch -request-preview-access
 
         Tab or arrows to select, Return to switch, Escape to cancel.
+        Selecting a minimized window restores it.
         With -hold, run the shortcut again to cycle and release the modifier to switch.
         Thumbnail width defaults to \(defaultThumbnailWidth) screen points.
         """
@@ -85,13 +86,13 @@ struct SwitchCommand: Equatable {
         defer {
             if savedHistory && requestPermission { _ = CGRequestScreenCaptureAccess() }
         }
-        let desktops = desktopScope == .all ? SwitchDesktops() : nil
+        let desktops = SwitchDesktops()
         if desktopScope == .all && desktops == nil {
             throw WinchError("All-desktops switching is unavailable on this macOS version.")
         }
         let visible = desktop.visibleWindows()
         let candidates = desktop.switchCandidates(
-            windows: visible, desktops: desktops, focused: source, recent: recent, byApplication: byApplication
+            windows: visible, desktops: desktops, scope: desktopScope, focused: source, recent: recent, byApplication: byApplication
         ) { frame in
             desktopScope != .screen || displayIndex(for: frame, in: bounds) == activeDisplay
         }
@@ -126,11 +127,7 @@ struct SwitchCommand: Equatable {
             guard let desktops, desktops.reveal(identity) else { throw WinchError("Could not switch to the selected desktop.") }
         }
         if application.isHidden { application.unhide() }
-        let window =
-            selection.otherDesktop
-            ? desktop.windowAfterDesktopSwitch(identity)
-            : desktop.findWindow(id: identity.id, pid: identity.pid)
-        guard let window else { throw WinchError("The selected window is no longer available.") }
+        let window = try desktop.windowForSwitch(identity, afterSpaceChange: selection.otherDesktop)
 
         // The Space can become current before its windows appear. Hand off activation
         // only after the selected window is ready on the destination Space.

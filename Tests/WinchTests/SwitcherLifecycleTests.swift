@@ -82,9 +82,14 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
             pids.append(try fixture.pid())
         }
         try waitFor("Only the picker must remain before dismissal.") { pids.filter(isRunning) == [winnerPID] }
+        let expected = dismissal.hold == nil ? 0 : 2 + fixtureCount - 1 + livePressCount
+        if dismissal.hold != nil {
+            try waitFor("The socket must advance the selection before Command is released.") {
+                (try? winner.read("selection")) == String(expected)
+            }
+        }
         try winner.write("dismiss")
         try waitFor("Dismissing the picker must record its selection.") { winner.exists("dismissed") }
-        let expected = dismissal.hold == nil ? 0 : 2 + fixtureCount - 1 + livePressCount
         #expect(try winner.read("dismissed") == String(expected))
 
         if dismissal == .releaseEventDuringHandoff {
@@ -203,6 +208,7 @@ private struct PickerFixture: Sendable {
         )
         let panel = try #require(app.windows.first { $0 is NSPanel })
         let expectedFrame = SwitchPanelLayout(area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil).frame
+        var observedSelection: Int?
         let timer = Timer(timeInterval: 0.02, repeats: true) { timer in
             let sentDismissal = MainActor.assumeIsolated {
                 let visible = app.windows.filter(\.isVisible)
@@ -212,6 +218,12 @@ private struct PickerFixture: Sendable {
                     let ready = presentationMatches && framesMatch(panel.frame, expectedFrame) && panel.animationBehavior == .none
                     let state = ready ? "ready" : "\(panel.frame) vs \(expectedFrame), visible windows \(visible.count)"
                     do { try write("opened", contents: state) } catch { XCTFail("Could not record the open picker. \(error)") }
+                }
+                if observedSelection != picker.selectedIndex {
+                    observedSelection = picker.selectedIndex
+                    do { try write("selection", contents: String(picker.selectedIndex + 1)) } catch {
+                        XCTFail("Could not record the selection. \(error)")
+                    }
                 }
                 guard dismissal != .releasePoll, exists("dismiss") else { return false }
                 let releasing = dismissal.hold != nil

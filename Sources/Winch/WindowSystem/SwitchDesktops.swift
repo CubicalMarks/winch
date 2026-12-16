@@ -60,10 +60,14 @@ final class SwitchDesktops {
     func windowsOnOtherDesktops(in windows: [Window], excluding visible: [Window]) -> [Window] {
         let visibleIDs = Set(visible.map(\.id))
         return windows.filter { window in
-            guard !visibleIDs.contains(window.id), !inactive.isEmpty else { return false }
-            let spaces = desktopIDs(for: window.id)
-            return !spaces.isEmpty && spaces.allSatisfy(inactive.contains)
+            !visibleIDs.contains(window.id) && isWindowOnInactiveDesktop(window.id)
         }
+    }
+
+    func isWindowOnInactiveDesktop(_ id: CGWindowID) -> Bool {
+        guard !inactive.isEmpty else { return false }
+        let spaces = desktopIDs(for: id)
+        return !spaces.isEmpty && spaces.allSatisfy(inactive.contains)
     }
 
     func isWindowOrderedIn(_ id: CGWindowID) -> Bool? {

@@ -79,13 +79,13 @@ import Testing
     #expect(!candidate.matchesProcess(kernelLaunch: nil, appLaunch: nil))
 }
 
-@Test func hiddenWindowDiscoveryRequiresARealNonMinimizedWindow() {
+@Test func offscreenWindowDiscoveryRequiresAWindowIDAndUsableBounds() {
     let frame = CGRect(x: -200, y: 30, width: 720, height: 480)
-    let hidden = hiddenSwitchWindow(pid: 100, id: 8, frame: frame, minimized: false)
+    let hidden = offscreenSwitchWindow(pid: 100, id: 8, frame: frame)
     #expect(hidden?.pid == 100 && hidden?.id == 8 && hidden?.frame == frame)
-    #expect(hiddenSwitchWindow(pid: 100, id: 8, frame: frame, minimized: true) == nil)
-    #expect(hiddenSwitchWindow(pid: 100, id: nil, frame: frame, minimized: false) == nil)
-    #expect(hiddenSwitchWindow(pid: 100, id: 8, frame: .zero, minimized: false) == nil)
+    #expect(offscreenSwitchWindow(pid: 100, id: kCGNullWindowID, frame: frame) == nil)
+    #expect(offscreenSwitchWindow(pid: 100, id: 8, frame: nil) == nil)
+    #expect(offscreenSwitchWindow(pid: 100, id: 8, frame: .zero) == nil)
 }
 
 @Test func unverifiedOtherDesktopWindowMustNotBeKnownClosedUnlessTheAppIsHidden() {
@@ -111,7 +111,8 @@ import Testing
     let ultrawide = CGSize(width: 2400, height: 1000)
     let windows = [landscape, portrait, ultrawide, landscape]
     let grid = SwitchPanelLayout(area: display, windows: windows, thumbnailWidth: 280)
-    #expect(grid.rows == [0..<3, 3..<4])
+    #expect(grid.rows == [0..<2, 2..<4])
+    #expect(!grid.requiresScrolling)
     #expect(grid.frame.midX == display.midX && grid.frame.midY == display.midY)
     for (card, window) in zip(grid.cards, windows) {
         let preview = try #require(card.preview)
@@ -121,16 +122,53 @@ import Testing
     #expect(grid.cards[1].width < grid.cards[0].width)
     #expect(grid.cards[2].height < grid.cards[0].height)
     #expect(grid.adjacentCard(from: 3, rowOffset: -1) == 1)
-    #expect(grid.adjacentCard(from: 0, rowOffset: 1) == 3)
+    #expect(grid.adjacentCard(from: 0, rowOffset: 1) == 2)
     #expect(grid.adjacentCard(from: 3, rowOffset: 1) == nil)
+    #expect(grid.initialPreviewIndices(around: 3) == Array(windows.indices))
 
     let largeWindows = Array(repeating: landscape, count: 12)
     let narrowDisplay = CGRect(x: 0, y: 0, width: 540, height: 500)
     let narrowGrid = SwitchPanelLayout(area: narrowDisplay, windows: largeWindows, thumbnailWidth: 640)
+    #expect(narrowGrid.requiresScrolling)
     #expect(narrowGrid.rows.allSatisfy { $0.count == 1 })
     let narrowPreview = try #require(narrowGrid.cards[0].preview)
     #expect(abs(narrowPreview.width - 456) < 0.001)
     #expect(abs(narrowGrid.frame.width - 504) < 0.001 && narrowGrid.frame.height == 464)
+}
+
+@Test func switchGridBalancesRowsOnAnUltrawideDisplay() throws {
+    let display = CGRect(x: 0, y: 30, width: 3440, height: 1410)
+    let widths: [CGFloat] = [1400, 700, 1100, 1450, 840, 1380, 940, 940, 1000, 940, 945, 1170, 1170]
+    let windows = widths.map { CGSize(width: $0, height: 900) }
+    let grid = SwitchPanelLayout(area: display, windows: windows, thumbnailWidth: 280)
+    try #require(grid.rows.count == 2)
+    let rowWidths = grid.rows.map { row in
+        grid.cards[row].reduce(CGFloat(0)) { $0 + $1.width } + CGFloat(row.count - 1) * grid.spacing
+    }
+    #expect(grid.rows.flatMap { $0 } == Array(windows.indices))
+    #expect(abs(rowWidths[0] - rowWidths[1]) < 220)
+    #expect(grid.frame.width <= 1800)
+    #expect(grid.frame.midX == display.midX && grid.frame.midY == display.midY)
+    #expect(!grid.requiresScrolling)
+}
+
+@Test(arguments: [
+    CGSize(width: 1280, height: 720),
+    CGSize(width: 1920, height: 1080),
+    CGSize(width: 900, height: 1400),
+])
+func switchGridFitsTheUsableDisplayAndScrollsToTheSelection(_ size: CGSize) {
+    let display = CGRect(origin: CGPoint(x: -size.width, y: 30), size: size)
+    let windows = Array(repeating: CGSize(width: 1600, height: 900), count: 40)
+    let grid = SwitchPanelLayout(area: display, windows: windows, thumbnailWidth: 280)
+    #expect(display.contains(grid.frame))
+    #expect(grid.rows.flatMap { $0 } == Array(windows.indices))
+    #expect(grid.frame.width <= size.width - 2 * grid.padding)
+    #expect(grid.frame.height <= size.height - 2 * grid.padding)
+    #expect(grid.requiresScrolling)
+    let openingPreviews = grid.initialPreviewIndices(around: 39)
+    #expect(openingPreviews.contains(39))
+    #expect(!openingPreviews.contains(0))
 }
 
 @Test func switchOrderUsesCurrentWindowThenObservedRecencyAndFrontToBackOrder() {

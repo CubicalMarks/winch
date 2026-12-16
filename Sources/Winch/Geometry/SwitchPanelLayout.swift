@@ -15,10 +15,15 @@ struct SwitchPanelLayout {
     let cards: [Card]
     let rows: [Range<Int>]
     let frame: CGRect
+    let requiresScrolling: Bool
 
     init(area: CGRect, windows: [CGSize], thumbnailWidth: CGFloat?) {
         let screenWidth = max(1, area.width - 2 * padding)
-        let availableWidth = thumbnailWidth == nil ? min(screenWidth, 4 * 224 + 3 * spacing + 2 * padding) : screenWidth
+        // Use the display's usable size in points. On smaller displays, use
+        // the available width so the preview setting can still fit.
+        let previewWidth = max(1000, min(1800, area.width * 0.8, area.height * 1.35))
+        let preferredWidth = thumbnailWidth == nil ? 4 * 224 + 3 * spacing + 2 * padding : previewWidth
+        let availableWidth = min(screenWidth, preferredWidth)
         let rowLimit = max(1, availableWidth - 2 * padding)
         let inset = cardInset
         let headerHeight = titleHeight
@@ -39,29 +44,53 @@ struct SwitchPanelLayout {
             cards = windows.map { _ in Card(width: min(224, rowLimit), height: 42, preview: nil) }
         }
 
-        var rows: [Range<Int>] = []
-        var rowStart = 0
-        var rowWidth: CGFloat = 0
-        var rowHeight: CGFloat = 0
+        let packedRows = Self.balanceRows(cards, spacing: spacing, limit: rowLimit)
+        rows = packedRows
         var widestRow: CGFloat = 0
-        var contentHeight: CGFloat = 0
-        for (index, card) in cards.enumerated() {
-            if index > rowStart && rowWidth + spacing + card.width > rowLimit {
-                rows.append(rowStart..<index)
-                widestRow = max(widestRow, rowWidth)
-                contentHeight += rowHeight + spacing
-                rowStart = index
-                rowWidth = 0
-                rowHeight = 0
-            }
-            rowWidth += (index == rowStart ? 0 : spacing) + card.width
-            rowHeight = max(rowHeight, card.height)
+        var contentHeight: CGFloat = CGFloat(max(0, packedRows.count - 1)) * spacing
+        for row in packedRows {
+            widestRow = max(widestRow, cards[row].reduce(0) { $0 + $1.width } + CGFloat(row.count - 1) * spacing)
+            contentHeight += cards[row].map(\.height).max() ?? 0
         }
-        if rowStart < cards.count { rows.append(rowStart..<cards.count) }
-        self.rows = rows
-        let width = min(availableWidth, max(296, max(widestRow, rowWidth) + 2 * padding))
-        let height = min(max(1, area.height - 2 * padding), contentHeight + rowHeight + 2 * padding + footerHeight)
+        let width = min(availableWidth, max(296, widestRow + 2 * padding))
+        let totalHeight = contentHeight + 2 * padding + footerHeight
+        let height = min(max(1, area.height - 2 * padding), totalHeight)
+        requiresScrolling = height < totalHeight
         frame = CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
+    }
+
+    private static func balanceRows(_ cards: [Card], spacing: CGFloat, limit: CGFloat) -> [Range<Int>] {
+        struct Plan {
+            let count: Int
+            let unevenness: CGFloat
+            let end: Int
+        }
+        var plans = Array(repeating: Plan(count: cards.count + 1, unevenness: .infinity, end: cards.count), count: cards.count + 1)
+        plans[cards.count] = Plan(count: 0, unevenness: 0, end: cards.count)
+        // Keep the fewest rows that fit. Squared unused widths distribute
+        // space evenly, so the final row doesn't end up with a lone card.
+        for start in cards.indices.reversed() {
+            var width: CGFloat = 0
+            for index in start..<cards.count {
+                width += cards[index].width + (index == start ? 0 : spacing)
+                guard width <= limit else { break }
+                let tail = plans[index + 1]
+                let remainingWidth = limit - width
+                let plan = Plan(count: tail.count + 1, unevenness: tail.unevenness + remainingWidth * remainingWidth, end: index + 1)
+                let best = plans[start]
+                if plan.count < best.count || (plan.count == best.count && plan.unevenness <= best.unevenness) {
+                    plans[start] = plan
+                }
+            }
+        }
+        var rows: [Range<Int>] = []
+        var start = 0
+        while start < cards.count {
+            let end = plans[start].end
+            rows.append(start..<end)
+            start = end
+        }
+        return rows
     }
 
     func adjacentCard(from selected: Int, rowOffset: Int) -> Int? {
@@ -73,12 +102,19 @@ struct SwitchPanelLayout {
 
     func initialPreviewIndices(around selected: Int) -> [Int] {
         guard let row = rows.firstIndex(where: { $0.contains(selected) }) else { return [] }
-        var space = frame.height - footerHeight - padding
+        if !requiresScrolling { return Array(cards.indices) }
+
+        let heights = rows.map { cards[$0].map(\.height).max() ?? 0 }
+        let viewportHeight = frame.height - footerHeight
+        let selectedBottom = padding + heights[...row].reduce(0, +) + CGFloat(row) * spacing
+        let viewportTop = max(0, selectedBottom - viewportHeight)
+        let viewportBottom = viewportTop + viewportHeight
+        var offset = padding
         var indices: [Int] = []
-        for visible in rows[row...] {
-            indices.append(contentsOf: visible)
-            space -= (cards[visible].map(\.height).max() ?? 0) + spacing
-            if space <= 0 { break }
+        for (range, height) in zip(rows, heights) {
+            if offset >= viewportBottom { break }
+            if offset + height > viewportTop { indices.append(contentsOf: range) }
+            offset += height + spacing
         }
         return indices
     }

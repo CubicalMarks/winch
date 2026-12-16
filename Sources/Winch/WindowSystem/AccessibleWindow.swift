@@ -60,6 +60,10 @@ struct AccessibleWindow {
     var title: String? { accessibilityAttribute(element, kAXTitleAttribute) }
     var isMinimized: Bool { accessibilityAttribute(element, kAXMinimizedAttribute) ?? false }
 
+    func restore() -> Bool {
+        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success
+    }
+
     var canMove: Bool { isSettable(kAXPositionAttribute) }
     var canResize: Bool { isSettable(kAXSizeAttribute) }
 

@@ -31,11 +31,14 @@ struct SwitchPreviewBatch<Image> {
         return showSelected()
     }
 
-    mutating func reveal() {
-        guard !revealed else { return }
+    @discardableResult
+    mutating func reveal() -> Bool {
+        guard !revealed else { return false }
         revealed = true
+        guard !ready.isEmpty else { return false }
         displayed.merge(ready) { _, ready in ready }
         ready.removeAll()
+        return true
     }
 
     mutating func select(_ identity: WindowIdentity) -> Bool {
@@ -110,9 +113,9 @@ final class SwitchPreviewSession {
             try? await clock.sleep(until: revealAt)
             guard let self, !Task.isCancelled else { return }
             let displayedBefore = self.batch.displayed.count
-            self.batch.reveal()
+            let changed = self.batch.reveal()
             self.trace("reveal added=\(self.batch.displayed.count - displayedBefore) captured=\(self.freshCaptures.count)")
-            self.publish(self.batch.displayed)
+            if changed { self.publish(self.batch.displayed) }
         }
         preparation = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }

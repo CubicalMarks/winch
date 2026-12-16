@@ -30,10 +30,12 @@ func withSwitcherLaunch(
     throw WinchError("The previous Winch switch did not finish in time.")
 }
 
+@MainActor
 final class SwitchCycleSocket {
     private let path: String
     private var descriptor: Int32?
     private let hold: SwitchHold
+    private var readSource: DispatchSourceRead?
 
     init(path: String, hold: SwitchHold) throws(WinchError) {
         guard var address = Self.address(for: path) else { throw WinchError("The Winch switcher socket path is too long.") }
@@ -50,14 +52,29 @@ final class SwitchCycleSocket {
         self.hold = hold
     }
 
+    func monitor(_ onReadable: @escaping @MainActor () -> Void) {
+        guard let descriptor, readSource == nil else { return }
+        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { onReadable() } }
+        // The source must stop using the descriptor before it can be closed.
+        source.setCancelHandler { close(descriptor) }
+        readSource = source
+        source.activate()
+    }
+
     @discardableResult
     func finish() -> Int {
         guard let descriptor else { return 0 }
         // Stop accepting new presses before reading the ones already queued.
         unlink(path)
         let cycles = drain()
-        close(descriptor)
         self.descriptor = nil
+        if let source = readSource {
+            source.cancel()
+            readSource = nil
+        } else {
+            close(descriptor)
+        }
         return cycles
     }
 

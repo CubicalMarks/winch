@@ -16,6 +16,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     private var confirmedIndex: Int?
     private var focusFailed = false
 
+    var selectedIndex: Int { model.selected }
+
     init(
         candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, hold: SwitchHold?, showPreviews: Bool,
         thumbnailWidth: CGFloat = CGFloat(SwitchCommand.defaultThumbnailWidth), backingScale: CGFloat = 1,
@@ -43,6 +45,9 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         panel.level = .modalPanel
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         panel.setAccessibilityLabel("Winch window switcher")
+    }
+
+    private func installContent() {
         let host = NSHostingView(
             rootView: PickerGrid(
                 model: model, layout: layout, hold: hold,
@@ -77,7 +82,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
                 guard let self, !self.finished else { return false }
                 if flagsChanged {
                     if let hold = self.hold, self.isReleaseKey(key, for: hold), !flags.contains(hold.modifier) {
-                        self.updateHeldSelection(hold, flags: flags)
+                        self.finishHeldSelection()
                     }
                     return false
                 }
@@ -86,16 +91,29 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
             return consumed ? nil : event
         }
         let releaseTimer = hold.map { hold in
-            Timer(timeInterval: 0.025, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.updateHeldSelection(hold, flags: modifierFlags())
+            cycles?.monitor { [weak self] in
+                guard let self, !self.finished else { return }
+                if modifierFlags().contains(hold.modifier) {
+                    self.model.advance(self.cycles?.drain() ?? 0)
+                } else {
+                    self.finishHeldSelection()
                 }
             }
+            // The local flagsChanged monitor handles the normal release. Check
+            // physical state occasionally in case AppKit misses that event.
+            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if !modifierFlags().contains(hold.modifier) { self?.finishHeldSelection() }
+                }
+            }
+            timer.tolerance = 0.02
+            return timer
         }
         if let releaseTimer { RunLoop.main.add(releaseTimer, forMode: .common) }
 
         defer {
             releaseTimer?.invalidate()
+            cycles?.finish()
             previewSession?.stop()
             if let monitor { NSEvent.removeMonitor(monitor) }
             if panel.isVisible { panel.orderOut(nil) }
@@ -107,6 +125,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
             guard let self, !self.finished else { return }
             self.preparePreviews()
             if showPanel {
+                self.installContent()
                 self.panel.orderFrontRegardless()
                 self.panel.makeKey()
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(650)) { [weak self] in
@@ -139,7 +158,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         }
         previewSession = session
         model.openingPreviews = Set(session.openingPreviews.keys)
-        model.previews = session.openingPreviews
+        if !session.openingPreviews.isEmpty { model.previews = session.openingPreviews }
         model.selectionChanged = { [weak session] identity in session?.select(identity) }
     }
 
@@ -154,13 +173,9 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         }
     }
 
-    private func updateHeldSelection(_ hold: SwitchHold, flags: NSEvent.ModifierFlags) {
+    private func finishHeldSelection() {
         guard !finished else { return }
-        if flags.contains(hold.modifier) {
-            model.advance(cycles?.drain() ?? 0)
-        } else {
-            finish(model.index(after: cycles?.finish() ?? 0))
-        }
+        finish(model.index(after: cycles?.finish() ?? 0))
     }
 
     private func handle(key: Int, shiftHeld: Bool) -> Bool {
@@ -217,9 +232,8 @@ private final class PickerModel: ObservableObject {
     }
 
     func advance(_ offset: Int) {
-        if offset != 0 {
-            selected = index(after: offset)
-        }
+        let next = index(after: offset)
+        if selected != next { selected = next }
     }
 
     func index(after offset: Int) -> Int {
@@ -236,26 +250,23 @@ private struct PickerGrid: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { reader in
-                ScrollView {
-                    LazyVStack(spacing: layout.spacing) {
-                        ForEach(layout.rows, id: \.lowerBound) { row in
-                            HStack(alignment: .top, spacing: layout.spacing) {
-                                ForEach(row, id: \.self) { index in
-                                    card(at: index)
-                                }
-                            }
-                            .id(row.lowerBound)
+            if layout.requiresScrolling {
+                ScrollViewReader { reader in
+                    ScrollView {
+                        LazyVStack(spacing: layout.spacing) { rows }
+                            .padding(layout.padding)
+                    }
+                    .scrollIndicators(.hidden)
+                    .onChange(of: model.selected, initial: true) { _, selected in
+                        if let row = layout.rows.first(where: { $0.contains(selected) }) {
+                            reader.scrollTo(row.lowerBound)
                         }
                     }
+                }
+            } else {
+                VStack(spacing: layout.spacing) { rows }
                     .padding(layout.padding)
-                }
-                .scrollIndicators(.hidden)
-                .onChange(of: model.selected, initial: true) { _, selected in
-                    if let row = layout.rows.first(where: { $0.contains(selected) }) {
-                        reader.scrollTo(row.lowerBound)
-                    }
-                }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             HStack(spacing: 18) {
                 Label(hold.map { "Release \($0.label) to switch" } ?? "Return to switch", systemImage: hold?.symbol ?? "return")
@@ -275,6 +286,17 @@ private struct PickerGrid: View {
                 .allowsHitTesting(false)
         }
         .clipShape(RoundedRectangle(cornerRadius: 19))
+    }
+
+    private var rows: some View {
+        ForEach(layout.rows, id: \.lowerBound) { row in
+            HStack(alignment: .top, spacing: layout.spacing) {
+                ForEach(row, id: \.self) { index in
+                    card(at: index)
+                }
+            }
+            .id(row.lowerBound)
+        }
     }
 
     private func card(at index: Int) -> some View {
