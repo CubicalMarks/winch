@@ -1,7 +1,37 @@
+import Darwin
+import Dispatch
+import Foundation
 import Testing
 
 @testable import Winch
 @testable import WinchCLI
+
+@Test func overlappingDesktopCommandsWaitForTheTransitionLock() throws {
+    let path = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString).path
+    let lock = open(path, O_CREAT | O_EXCL | O_RDWR, S_IRUSR | S_IWUSR)
+    try #require(lock >= 0)
+    defer {
+        close(lock)
+        unlink(path)
+    }
+    try #require(flock(lock, LOCK_EX) == 0)
+
+    let started = DispatchSemaphore(value: 0)
+    let finished = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async {
+        defer { finished.signal() }
+        started.signal()
+        do {
+            try Spaces.withTransitionLock(at: path) {}
+        } catch {
+            Issue.record(error)
+        }
+    }
+    try #require(started.wait(timeout: .now() + .seconds(2)) == .success)
+    try #require(finished.wait(timeout: .now() + .milliseconds(50)) == .timedOut)
+    try #require(flock(lock, LOCK_UN) == 0)
+    #expect(finished.wait(timeout: .now() + .seconds(2)) == .success)
+}
 
 @Test func parsesDesktopDirectionsAndOneBasedPositions() {
     #expect(DesktopCommand(arguments: ["left"])?.selection == .left)

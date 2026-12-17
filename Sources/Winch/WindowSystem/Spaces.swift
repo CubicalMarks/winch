@@ -78,7 +78,7 @@ package final class Spaces {
 
     package func reveal(_ identity: WindowIdentity) -> Bool {
         do {
-            try withTransitionLock { () throws(WinchError) in
+            try Self.withTransitionLock { () throws(WinchError) in
                 guard let destination = Self.destination(for: desktopIDs(for: identity.id), in: displays()) else {
                     throw WinchError("Could not find the selected window’s Space.")
                 }
@@ -91,7 +91,7 @@ package final class Spaces {
     }
 
     package func switchSpace(_ selection: SpaceSelection) throws(WinchError) {
-        try withTransitionLock { () throws(WinchError) in
+        try Self.withTransitionLock { () throws(WinchError) in
             guard let pointer = CGEvent(source: nil)?.location else {
                 throw WinchError("Could not read the pointer location.")
             }
@@ -137,16 +137,19 @@ package final class Spaces {
         guard reachedDestination else { throw WinchError("macOS did not confirm the requested Space.") }
     }
 
-    private func withTransitionLock(_ run: () throws(WinchError) -> Void) throws(WinchError) {
-        guard let path = lockPath(named: "winch-space-transition.lock") else {
+    static func withTransitionLock(
+        at path: String? = lockPath(named: "winch-space-transition.lock"),
+        _ run: () throws(WinchError) -> Void
+    ) throws(WinchError) {
+        guard let path else {
             throw WinchError("Could not locate the Space transition lock.")
         }
         let lock = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
         guard lock >= 0 else { throw WinchError("Could not open the Space transition lock.") }
         defer { close(lock) }
-        guard flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-            if errno == EWOULDBLOCK { throw WinchError("Another Winch Space switch is in progress.") }
-            throw WinchError("Could not acquire the Space transition lock.")
+        // A second press needs to resolve its destination after the first switch completes.
+        while flock(lock, LOCK_EX) != 0 {
+            guard errno == EINTR else { throw WinchError("Could not acquire the Space transition lock.") }
         }
         try run()
     }

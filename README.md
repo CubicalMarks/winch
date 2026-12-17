@@ -105,7 +105,7 @@ winch desktop 1
 
 Left and right stop at the ends. Numbers are one-based positions from left to right on that display, including full-screen Spaces. Numbered shortcuts follow the current Mission Control order. If macOS rearranges Spaces based on recent use, their numbers can change. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
 
-The command uses the same Dock gesture as the window picker’s `-desktop=all` mode and checks that macOS reached the requested desktop.
+The command uses the same Dock gesture as the window picker’s `-desktop=all` mode and checks that macOS reached the requested desktop. Overlapping commands wait for the in-progress switch before choosing their destination, so two quick presses in the same direction can move two desktops.
 
 ### Move the focused window
 
