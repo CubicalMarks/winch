@@ -6,6 +6,7 @@ enum WindowCommand: Equatable {
     case resize(ResizeCommand)
     case snap(SnapCommand)
     case undo(UndoCommand)
+    case zen
 
     static let usage = """
         Usage: \(FocusCommand.usage)
@@ -14,6 +15,7 @@ enum WindowCommand: Equatable {
                \(ResizeCommand.usage)
                \(SnapCommand.usage)
                \(UndoCommand.usage)
+               winch zen
 
         Default snap cycle: 1/3 → 1/2 → 2/3 → 3/4 → 1/4.
         """
@@ -38,6 +40,9 @@ enum WindowCommand: Equatable {
         case "undo":
             guard let command = UndoCommand(arguments: arguments.dropFirst()) else { return nil }
             self = .undo(command)
+        case "zen":
+            guard arguments.count == 1 else { return nil }
+            self = .zen
         default:
             return nil
         }
@@ -51,6 +56,7 @@ enum WindowCommand: Equatable {
         case .resize(let command): try command.run(in: desktop)
         case .snap(let command): try command.run(in: desktop)
         case .undo(let command): try command.run(in: desktop)
+        case .zen: try desktop.toggleZen()
         }
     }
 }

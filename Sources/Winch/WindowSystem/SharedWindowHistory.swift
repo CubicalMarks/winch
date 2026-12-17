@@ -1,7 +1,31 @@
 import Foundation
 
-// Callers hold the Winch lock while opening and accessing the region.
 final class SharedWindowHistory {
+    private let record: SharedSessionRecord
+
+    static func regionName() throws -> String {
+        try LoginSharedMemory.name(prefix: "winch1")
+    }
+
+    static func openForLoginSession() throws -> SharedWindowHistory {
+        try SharedWindowHistory(name: regionName())
+    }
+
+    init(name: String) throws {
+        record = try SharedSessionRecord(name: name)
+    }
+
+    func load() throws -> WindowHistory {
+        try record.load(WindowHistory.self) ?? WindowHistory()
+    }
+
+    func save(_ history: WindowHistory) throws {
+        try record.save(history)
+    }
+}
+
+// Callers hold the Winch lock while opening and accessing the region.
+final class SharedSessionRecord {
     private static let capacity = 16 * 1024
     private static let lengthSize = MemoryLayout<UInt32>.size
     private static let slotSize = lengthSize + capacity
@@ -10,28 +34,24 @@ final class SharedWindowHistory {
     private let mapping: LoginSharedMemory
     private var region: UnsafeMutableRawPointer { mapping.bytes }
 
-    static func openForLoginSession() throws -> SharedWindowHistory {
-        try SharedWindowHistory(name: LoginSharedMemory.name(prefix: "winch1"))
-    }
-
     init(name: String) throws {
         mapping = try LoginSharedMemory(name: name, size: Self.regionSize)
     }
 
-    func load() throws -> WindowHistory {
+    func load<Value: Decodable>(_ type: Value.Type) throws -> Value? {
         let published = region.load(as: UInt32.self)
-        guard published != 0 else { return WindowHistory() }
+        guard published != 0 else { return nil }
         guard published <= 2 else { throw CocoaError(.fileReadCorruptFile) }
 
         let slot = pointer(to: published)
         let length = Int(slot.load(as: UInt32.self))
         guard (1...Self.capacity).contains(length) else { throw CocoaError(.fileReadCorruptFile) }
         let data = Data(bytes: slot.advanced(by: Self.lengthSize), count: length)
-        return try JSONDecoder().decode(WindowHistory.self, from: data)
+        return try JSONDecoder().decode(type, from: data)
     }
 
-    func save(_ history: WindowHistory) throws {
-        let data = try JSONEncoder().encode(history)
+    func save(_ value: some Encodable) throws {
+        let data = try JSONEncoder().encode(value)
         guard data.count <= Self.capacity else { throw CocoaError(.fileWriteOutOfSpace) }
 
         // Fill the inactive slot before publishing it so an interrupted write leaves the old history readable.

@@ -22,6 +22,29 @@ extension Desktop {
         skipIfBusy: Bool = false,
         _ update: (inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
+        try withWindowLock(skipIfBusy: skipIfBusy) { () throws(WinchError) in
+            let storage: SharedWindowHistory
+            let original: WindowHistory
+            do {
+                storage = try SharedWindowHistory.openForLoginSession()
+                original = try storage.load()
+            } catch {
+                throw WinchError("Could not read Winch history: \(error.localizedDescription)")
+            }
+
+            var history = original
+            try update(&history)
+            if history != original {
+                do {
+                    try storage.save(history)
+                } catch {
+                    throw WinchError("Could not save Winch history: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    func withWindowLock(skipIfBusy: Bool = false, _ run: () throws(WinchError) -> Void) throws(WinchError) {
         guard let lockPath = lockPath(named: "window-focus-resize.lock") else {
             throw WinchError("Could not locate the window geometry lock.")
         }
@@ -35,25 +58,7 @@ extension Desktop {
             }
             throw WinchError("Could not acquire the window geometry lock.")
         }
-
-        let storage: SharedWindowHistory
-        let original: WindowHistory
-        do {
-            storage = try SharedWindowHistory.openForLoginSession()
-            original = try storage.load()
-        } catch {
-            throw WinchError("Could not read Winch history: \(error.localizedDescription)")
-        }
-
-        var history = original
-        try update(&history)
-        if history != original {
-            do {
-                try storage.save(history)
-            } catch {
-                throw WinchError("Could not save Winch history: \(error.localizedDescription)")
-            }
-        }
+        try run()
     }
 
     package func updateFocusedWindow(
