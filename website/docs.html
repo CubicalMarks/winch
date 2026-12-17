@@ -7,8 +7,10 @@
   <title>Documentation — Winch</title>
   <meta name="description" content="Install Winch, control macOS windows, search across Spaces and configure global keyboard shortcuts.">
   <link rel="icon" href="mark.png">
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="docs.css">
+  <script defer src="anchors.js"></script>
   <script defer src="copy.js"></script>
   <script defer src="docs.js"></script>
 </head>
@@ -20,6 +22,7 @@
       <a href="index.html#reference">Commands</a>
       <a href="index.html">Home</a>
       <a class="github" href="https://github.com/CubicalMarks/winch">GitHub ↗</a>
+      <button id="theme" hidden></button>
     </nav>
   </header>
   <main class="wrap">
@@ -51,38 +54,45 @@
       <h1>Documentation</h1>
       <p class="intro">Get started with <a href="#use">window commands</a>, search across Spaces with <a href="#pick-a-window-visually">winch-switch</a>, or set up <a href="#configuration">global shortcuts</a>.</p>
       <h2 id="build-and-install"><a href="#build-and-install">Build and install</a></h2>
-<p>Winch requires macOS 26 or later. To build it, use Swift 6.2 or later and the macOS 26 SDK, available with Xcode 26 or its Command Line Tools.</p>
-<p>Run <code>make install</code> from the project directory to build and install <code>winch</code>, <code>winch-switch</code>, and <code>winch-hotkey</code> in <code>~/.local/bin</code>.</p>
+<p>Winch runs on <strong>macOS 26 or later</strong>. Build with Swift 6.2+ and the macOS 26 SDK from Xcode 26 or its Command Line Tools.</p>
+<p>From the project directory, install <code>winch</code>, <code>winch-switch</code> and <code>winch-hotkey</code> in <code>~/.local/bin</code>.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">make install</code></pre></div>
-<p>Use <code>make build</code> to build without installing and <code>make clean</code> to remove SwiftPM build artifacts. To install somewhere else, pass <code>PREFIX=/path/to/prefix</code> to <code>make install</code>. The executables go in the prefix&#39;s <code>bin</code> directory.</p>
-<p>If <code>~/.local/bin</code> is missing from your <code>PATH</code>, add this line to <code>~/.zshrc</code> and open a new terminal.</p>
+<ul>
+<li><strong>Custom location</strong> — <code>make install PREFIX=/path/to/prefix</code> installs in the prefix’s <code>bin</code> directory.</li>
+<li><strong>Build only</strong> — <code>make build</code>. Remove SwiftPM artifacts with <code>make clean</code>.</li>
+<li><strong>Updates</strong> — rerun <code>make install</code>. A <a href="#sign-local-builds">consistent signing identity</a> helps macOS recognize rebuilt binaries.</li>
+</ul>
+<p>If <code>~/.local/bin</code> is missing from <code>PATH</code>, add this line to <code>~/.zshrc</code> and open a new terminal.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
-<p>Run <code>make install</code> again after updating the source. For repeated local rebuilds, use a <a href="#sign-local-builds">consistent signing identity</a> so macOS can recognize the updated binaries.</p>
-<p>Run <code>make test-switcher</code> from a logged-in macOS desktop to test concurrent background launches, cycling, and dismissal without showing a window. The test uses sample window cards and its own lock, and doesn’t need Accessibility or Screen Recording access. Use <code>WINCH_SWITCHER_TEST_VISIBLE=1 make test-switcher</code> to also exercise the visible panel and real keyboard focus.</p>
 <h2 id="use"><a href="#use">Window commands</a></h2>
-<p>Winch needs Accessibility access. If you see <code>Accessibility permission required.</code>, open <strong>System Settings → Privacy &amp; Security → Accessibility</strong> and enable access for the app launching Winch, such as your terminal or hotkey runner. <a href="https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac">Apple&#39;s Accessibility settings guide</a></p>
-<p>For keyboard shortcuts, use <code>~/.local/bin/winch</code> with the arguments shown below. Move and resize accept <code>-step</code> in whole screen points and default to 10. A window that spans displays belongs to the one containing most of its area.</p>
+<p>Winch needs <strong>Accessibility</strong> access. If you see <code>Accessibility permission required.</code>, enable your terminal or hotkey runner under <strong>System Settings → Privacy &amp; Security → Accessibility</strong>. <a href="https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac">Apple’s guide</a></p>
+<p>For shortcuts, use <code>~/.local/bin/winch</code> with the arguments below. Move and resize default to <code>-step 10</code> in whole screen points. A window belongs to the display containing most of its area.</p>
 <h3 id="focus-a-window"><a href="#focus-a-window">Focus a window</a></h3>
-<p>Switch focus to a window in the requested direction.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch focus left
 winch focus right
 winch focus up
 winch focus down
 winch focus last</code></pre></div>
+<p><code>focus last</code> returns to the window you left with a Winch focus command. That window must still be visible. Repeat to switch back.</p>
+<p>If no visible window has focus, any direction picks the frontmost window on the pointer’s display. If that display is empty, Winch picks the frontmost window elsewhere.</p>
+<p><strong>Directional order</strong></p>
 <ul>
-<li><code>focus last</code> returns to the window you left with a Winch focus command. Press it again to switch back. The previous window must still be visible.</li>
-<li>If no visible window is focused, any direction picks the frontmost window on the pointer’s display. If that display has no windows, Winch picks the frontmost window it can find.</li>
-<li>Right orders windows by their left edge, left by their right edge, down by their top edge, and up by their bottom edge. Windows that share an edge keep a consistent order as focus changes within a stack.</li>
-<li>Left and right prefer windows that overlap vertically by at least half the shorter window&#39;s height. Edge order applies within each group.</li>
-<li>Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.</li>
-<li>Windows that overlap by at least 90% of the larger window&#39;s area form a stack. Winch enters a stack at its frontmost window and cycles through its peers in a stable order. A smaller window is nested when at least 99% of its own area lies inside a stack member. A nested window whose center is behind the focused window along the requested axis is skipped. A nested window whose center is at least 10% of the focused window’s width or height ahead can take priority over an overlapping peer. For smaller shifts, the nested window gets priority when it sits in front of the next peer. The next press resumes the peer cycle.</li>
-<li>If Winch cannot focus any of those candidates, it tries overlapping windows on the same display with at least half the shorter span overlapping on the other axis. It first tries windows whose centers are at least 10% of the focused window’s width or height ahead. Then it tries windows whose centers are closer than that in either direction and whose frames extend at least 16 screen points past the focused edge.</li>
+<li>Winch tries windows ahead on this display, then a display in that direction, then an enclosing window extending farther or another window in the current stack.</li>
+<li>Right sorts by left edge, left by right edge, down by top edge and up by bottom edge. Ties stay stable within a stack.</li>
+<li>Left and right first consider windows that overlap vertically by at least half the shorter height. Both groups follow edge order.</li>
+</ul>
+<p><strong>Overlapping windows</strong></p>
+<ul>
+<li><strong>Stacks</strong> form when windows overlap by at least 90% of the larger window’s area. Winch starts with the frontmost window and cycles in stable order.</li>
+<li><strong>Nested windows</strong> have at least 99% of their area inside a larger stack member. Winch skips those centered behind the focused window. A center at least 10% of the focused width or height ahead can take priority over a peer. For smaller advances, the nested window must be in front of the next peer. The next press resumes the cycle.</li>
+<li><strong>Fallback</strong> — If focus fails, Winch tries overlapping windows on this display that share at least half the shorter span on the perpendicular axis. Centers at least 10% of the focused width or height ahead come first. Closer centers in either direction qualify if the window extends at least 16 points past the focused edge.</li>
 </ul>
 <h3 id="clear-the-current-space-with-zen"><a href="#clear-the-current-space-with-zen">Clear the current Space with Zen</a></h3>
-<p>Run <code>winch zen</code> to keep the focused window visible, hide the other apps with windows on its current Space, and minimize the focused app’s other windows on that Space. When displays have separate Spaces, Zen starts from the focused window’s display. Hiding an app also hides its windows on other Spaces.</p>
-<p>Run <code>winch zen</code> again, even from a different Space, to restore what Winch changed and keep focus on the window you were using when you ran restore. Zen also tries to recover the original front-to-back order of windows that are still visible. Zen uses a single session for the login and skips apps and windows that are gone or already restored. If a hide is still unconfirmed or a window cannot be read, Zen restores the other items and keeps the unresolved entries for another press. Zen keeps its restore record in a dedicated login-session shared-memory region, so each invocation can exit immediately after its work completes.</p>
+<p>Run <code>winch zen</code> to keep the focused window visible. On its Space, Winch minimizes the same app’s other windows and hides other apps with windows there. Hiding an app affects all its Spaces. With separate Spaces per display, Zen uses the focused window’s display.</p>
+<p>Run it again from any Space to restore the windows, keeping your current focus. Winch tries to restore visible windows’ stacking order, skips closed or restored items and retries unreadable windows or unconfirmed hides on the next press.</p>
+<p>One dedicated shared-memory record per login lets each invocation exit when done.</p>
 <h3 id="pick-a-window-visually"><a href="#pick-a-window-visually">Pick a window visually</a></h3>
-<p><code>winch-switch</code> centers the keyboard-driven picker on the focused window’s display. If there’s no focused window on a display, the picker uses the display under the pointer. The process exits when you select a window or cancel.</p>
+<p><code>winch-switch</code> opens a centered picker on the focused window’s display, falling back to the pointer’s display. It exits on selection or cancellation.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-switch
 winch-switch -app
 winch-switch -desktop=all
@@ -91,35 +101,41 @@ winch-switch -fade 180
 winch-switch -no-previews
 winch-switch -style=icons
 winch-switch -style=list</code></pre></div>
+<p><strong>Navigate and search</strong></p>
 <ul>
-<li>Tab and Shift-Tab cycle, the arrow keys move through the grid, Return focuses the selection, and Escape dismisses the picker. You can also click a card.</li>
-<li>When opened without <code>-hold</code>, type to search app names and window titles. Every search word must match. Exact names and titles rank first, then consecutive words in query order, then other word, prefix, and partial matches. Ties follow the original switcher order. The search field appears in the footer when you start typing. Use Tab or the up and down arrows to select a result.</li>
-<li>In hold-to-switch mode, press <strong>S</strong> while holding Command or Option. Then release the modifier, type your search, and press Return to switch or Escape to cancel.</li>
-<li>Without <code>-hold</code>, repeated launches are ignored. Use Tab or the arrow keys to navigate.</li>
-<li><code>-app</code> shows one window per app. <code>-desktop=current</code> is the default and shows windows from the active Spaces on all displays. <code>-desktop=screen</code> limits the list to the active Space on the display where the picker opens. Both include windows from hidden apps on the selected Spaces. Selecting a hidden window unhides its app.</li>
-<li><code>-desktop=all</code> adds windows on inactive macOS Spaces and switches to the destination Space when you select one. This mode uses private macOS Spaces APIs. An inactive window may show only its app name until macOS provides a window title or preview.</li>
-<li>The picker includes minimized windows. Selecting one restores it from the Dock and focuses it.</li>
-<li><code>-thumbnail-size</code> sets the maximum thumbnail width in screen points, from 128 to 640. The default is 280. Previews keep their window’s proportions. The picker balances centered rows and uses a shorter arrangement when that avoids scrolling.</li>
-<li><code>-fade</code> fades the panel in and out over 250 ms each way. Use <code>-fade 180</code> for a custom duration in milliseconds, from 0 to 500. Winch starts focusing the selected window as soon as you confirm, while the panel fades out. The panel appears and disappears instantly by default, with <code>-fade 0</code>, or when macOS Reduce Motion is on.</li>
-<li>Visible windows on active Spaces come first, followed by visible windows on other Spaces and then minimized windows and windows from hidden apps. Within each group, Winch puts the focused window first, then recently focused windows, then the remaining windows in macOS front-to-back order. In <code>-app</code> mode, Winch keeps the highest-ranked window per app. Winch stores up to 32 recent window identities in login-session shared memory.</li>
-<li>If Accessibility access is missing, the switcher asks macOS to prompt for it. Run the switcher again after granting access.</li>
-<li><code>-style=thumbnails</code> is the default. <code>-style=icons</code> shows a compact icon grid and <code>-style=list</code> shows a single-column list. Both compact styles skip preview capture.</li>
-<li>Cached thumbnails are visible when the picker opens. If you increase the thumbnail size, a higher-resolution capture can replace a smaller cached preview. Cards without a preview show the app icon. Fresh previews that are ready by 150 ms fade in together, and late previews can replace the app icon when selected. Winch continues capturing visible windows while the picker is open and prioritizes cards without a preview. The login-session shared-memory cache holds up to 64 compressed previews for 30 minutes.</li>
-<li>If Screen Recording permission is missing, the thumbnail style opens as an icon grid and asks macOS for access after it closes, once per login. Run <code>winch-switch -request-preview-access</code> to request it again, or use <code>-no-previews</code> for the compact grid of labeled cards.</li>
+<li>Cycle with Tab or Shift-Tab, move with arrows, select with Return or a click, and cancel with Escape. Without <code>-hold</code>, repeated launches are ignored.</li>
+<li>Type an app name or window title to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names or titles rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.</li>
+<li>With <code>-hold</code>, press <strong>S</strong> while holding Command or Option, release the modifier, then type. Return switches and Escape cancels.</li>
 </ul>
-<p>In a <a href="#configuration">winch-hotkey config</a>, use one of these bindings. The Command–Tab example includes windows on every desktop.</p>
+<p><strong>Choose windows</strong></p>
+<ul>
+<li><code>-desktop=current</code> (default) includes active Spaces on all displays. <code>-desktop=screen</code> limits results to the picker display’s active Space. Both include hidden apps. Selecting a hidden or minimized window unhides its app or restores it from the Dock and focuses it.</li>
+<li><code>-desktop=all</code> uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. Inactive windows may show only the app name until macOS supplies a title or preview.</li>
+<li>Visible windows on active Spaces come first, then visible windows elsewhere, then minimized and hidden windows. Each group sorts by focus, recency and macOS front-to-back order. <code>-app</code> keeps each app’s highest-ranked window. Login-session shared memory tracks up to 32 recent window identities.</li>
+</ul>
+<p><strong>Appearance and permissions</strong></p>
+<ul>
+<li><code>-style=thumbnails</code> is the default. <code>-style=icons</code> and <code>-style=list</code> skip capture and show a compact grid or single column. <code>-no-previews</code> shows compact labeled cards.</li>
+<li><code>-thumbnail-size</code> sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.</li>
+<li><code>-fade</code> takes 250 ms each way. Specify 0–500 ms with <code>-fade 180</code>, for example. Focus starts on confirmation, during fade-out. The panel appears and disappears instantly by default, with <code>-fade 0</code> or under Reduce Motion.</li>
+<li><strong>Accessibility</strong> — Grant access when prompted, then reopen the picker.</li>
+<li><strong>Screen Recording</strong> — Without access, thumbnails fall back to icons. Winch requests access after closing, once per login. Retry with <code>winch-switch -request-preview-access</code>.</li>
+</ul>
+<p><strong>Preview cache</strong></p>
+<p>The picker opens with cached thumbnails or app icons. Fresh previews ready within 150 ms fade in together. Later previews can replace icons on selection. Winch keeps capturing visible windows, prioritizing missing previews and replacing smaller cached images at higher requested sizes. Shared memory holds up to 64 compressed previews for 30 minutes within the login session.</p>
+<p><strong>Hold to switch</strong></p>
+<p>Add one binding to your <a href="#configuration">hotkey config</a>. Command–Tab here includes every desktop.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">cmd - 0x30 : ~/.local/bin/winch-switch -desktop=all -hold=cmd
 alt - tab : ~/.local/bin/winch-switch -hold=option</code></pre></div>
-<p>Hold the modifier and tap Tab again to cycle. Release the modifier to focus the highlighted window. The binding must consume each press, including Command–Tab, which macOS also uses for its app switcher.</p>
+<p>Hold the modifier, tap Tab to cycle and release to focus. The binding must consume every press, including macOS’s Command–Tab app shortcut.</p>
 <h3 id="switch-desktops-instantly"><a href="#switch-desktops-instantly">Switch desktops instantly</a></h3>
-<p>Jump to the next, previous, or numbered macOS Space on the display under the pointer. The destination can be empty.</p>
+<p>Jump to an adjacent or numbered Space on the pointer’s display, even if it’s empty.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch desktop left
 winch desktop right
 winch desktop 1</code></pre></div>
-<p>Left and right stop at the ends. Numbers are one-based positions from left to right on that display, including full-screen Spaces. Numbered shortcuts follow the current Mission Control order. If macOS rearranges Spaces based on recent use, their numbers can change. <a href="https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac">Apple’s Spaces guide</a></p>
-<p>Winch sends a completed swipe directly to the Dock for a near-instant transition, then checks that macOS reached the requested desktop. The window picker’s <code>-desktop=all</code> mode uses the same gesture. Overlapping commands wait for the in-progress switch before choosing their destination, so two quick presses in the same direction can move two desktops.</p>
+<p>Left and right stop at the ends. Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. <a href="https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac">Apple’s Spaces guide</a></p>
+<p>Winch sends a completed swipe to the Dock for a near-instant switch, then verifies arrival. <code>winch-switch -desktop=all</code> uses the same gesture. Each command waits for the last switch before choosing its destination, so two quick presses can move two desktops.</p>
 <h3 id="move-the-focused-window"><a href="#move-the-focused-window">Move the focused window</a></h3>
-<p>Shift the focused window by a set distance, to a display edge, or to the center of its display.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch move left -step 10
 winch move down -step 25
 winch move right
@@ -127,29 +143,23 @@ winch move right -step 40 -force
 winch move center
 winch move edge right
 winch summon</code></pre></div>
+<p>Moves preserve window size. Use <code>winch undo</code> to restore the previous position.</p>
 <ul>
-<li><code>move center</code> centers the window in its display’s usable area and keeps its current size.</li>
-<li><code>move edge left|right|up|down</code> aligns the window with the corresponding edge of its display’s usable area. It keeps its size and its position along the other axis. Use <code>winch undo</code> to restore the previous position.</li>
-<li><code>summon</code> moves the focused window so its center is under the pointer, keeping its current size. macOS or the app may adjust the position near a display edge.</li>
-<li>For directional moves, <code>-step</code> sets how far the window moves.</li>
-<li>Movement stops at the current display&#39;s usable edge. Use <code>-force</code> to move past it where macOS and the app allow.</li>
+<li><strong>Direction</strong> — Move by <code>-step</code> up to the usable display edge. <code>-force</code> lets you go farther where macOS and the app allow.</li>
+<li><code>move center</code> centers the window in the usable area.</li>
+<li><code>move edge left|right|up|down</code> aligns one edge and preserves the other axis.</li>
+<li><code>summon</code> centers the window under the pointer. macOS or the app may adjust placement near edges.</li>
 </ul>
 <h3 id="resize-the-focused-window"><a href="#resize-the-focused-window">Resize the focused window</a></h3>
-<p>Increase or decrease the width or height of the focused window.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch increase horizontal -step 10
 winch decrease vertical -step 20
 winch increase vertical
 winch increase horizontal -step 40 -anchor topLeft
 winch decrease vertical -anchor bottom</code></pre></div>
-<ul>
-<li><code>-step</code> sets the total size change along the chosen axis. For example, decreasing vertically by 20 points moves the top and bottom edges inward by 10 points each.</li>
-<li>By default, growth goes to both edges equally while there is room. Once one edge reaches the usable display boundary, the opposite edge takes the remaining growth.</li>
-<li>Use <code>-anchor</code> to hold a corner, edge midpoint, or the center fixed. Available anchors are <code>topLeft</code>, <code>top</code>, <code>topRight</code>, <code>left</code>, <code>center</code>, <code>right</code>, <code>bottomLeft</code>, <code>bottom</code>, and <code>bottomRight</code>.</li>
-<li>With an anchor, growth stops when a moving edge reaches the usable display boundary. For example, increasing width with <code>topLeft</code> moves only the right edge, while decreasing height with <code>bottom</code> moves only the top edge.</li>
-<li>An app may round the change to its supported sizes.</li>
-</ul>
+<p><code>-step</code> changes the total width or height. Decreasing height by 20 moves both edges inward by 10. Growth splits evenly until one edge reaches the usable boundary, then continues on the other side. Apps may round sizes.</p>
+<p><code>-anchor</code> fixes a corner, edge midpoint or center. Growth stops when a moving edge hits the boundary. With <code>topLeft</code>, added width extends right. With <code>bottom</code>, decreasing height moves only the top.</p>
+<p>Choose <code>topLeft</code>, <code>top</code>, <code>topRight</code>, <code>left</code>, <code>center</code>, <code>right</code>, <code>bottomLeft</code>, <code>bottom</code> or <code>bottomRight</code>.</p>
 <h3 id="snap-the-focused-window"><a href="#snap-the-focused-window">Snap the focused window</a></h3>
-<p>Fit the focused window to a region of its current display&#39;s usable area.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch snap left
 winch snap center
 winch snap right
@@ -161,19 +171,22 @@ winch snap fill
 winch snap center -cycle thirds
 winch snap right -cycle -gap 12
 winch snap topLeft -gap 12</code></pre></div>
+<p><code>left</code>, <code>center</code> and <code>right</code> use half the usable width and full height. Corners take a quarter. <code>fill</code> uses the entire usable area. Apps may limit size or position.</p>
+<p><strong>Cycle widths</strong> by repeating a left, center or right snap.</p>
 <ul>
-<li>Left, center, and right use the full height and snap to half width without <code>-cycle</code>. Corners use a quarter of the display. Fill uses the entire usable area.</li>
-<li>On <code>left</code>, <code>center</code>, and <code>right</code>, repeat a command with <code>-cycle</code> to step through widths <code>⅓ → ½ → ⅔ → ¾ → ¼</code>. Use <code>-cycle thirds</code> for <code>½ → ⅔ → ⅓</code> or <code>-cycle fourths</code> for <code>½ → ¾ → ¼</code>. Winch remembers the last requested step if the app limits the width. When starting a cycle, Winch uses the current frame to find a matching step or starts at the preset’s first width.</li>
-<li><code>-gap</code> sets the spacing in whole screen points. A gap of 12 leaves 12 points between adjacent tiles that use the same gap and along the usable left, right, and bottom edges. Windows snap flush to the usable top edge. The default is 0.</li>
-<li>An app may constrain the size or position it accepts.</li>
+<li><code>-cycle</code> — ⅓ → ½ → ⅔ → ¾ → ¼</li>
+<li><code>-cycle thirds</code> — ½ → ⅔ → ⅓</li>
+<li><code>-cycle fourths</code> — ½ → ¾ → ¼</li>
 </ul>
+<p>Winch matches the current frame to a step or starts at the first width. It remembers the requested step even if the app limits width.</p>
+<p><code>-gap</code> sets spacing in whole screen points and defaults to 0. <code>-gap 12</code> leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush.</p>
 <h3 id="undo-a-window-change"><a href="#undo-a-window-change">Undo a window change</a></h3>
-<p>Restore the frame from before the most recent Winch move, summon, resize, or snap on the focused window. Repeating the command steps back through that window&#39;s history.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch undo</code></pre></div>
-<p>Winch keeps the last 50 frame changes across windows and the previous focus target in shared memory for the current macOS login session. Each command can access that history without a background helper. A new login starts with empty history, and macOS releases the memory at reboot. Winch matches windows by macOS window ID, process ID, and app launch time.</p>
+<p>Restore the focused window’s position and size before its last move, summon, resize or snap. Repeat to step back through that window’s history.</p>
+<p>Shared memory holds the last 50 frame changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.</p>
 <h2 id="global-hotkeys"><a href="#global-hotkeys">Global hotkeys</a></h2>
-<p>Inspired by skhd’s simple approach to global shortcuts, <code>winch-hotkey</code> binds keys to shell commands and uses a skhd-compatible config format for ordinary bindings. <a href="#winch-hotkey">Setup guide</a> · <a download href="examples/hotkeys.conf">Example config</a></p>
-<p>Already using skhd? Both <code>winch</code> and <code>winch-switch</code> work with skhd and other hotkey runners that launch shell commands. <a href="#skhd-compatibility">skhd compatibility and example bindings</a></p>
+<p><code>winch-hotkey</code> takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. <a href="#winch-hotkey">Setup guide</a> · <a download href="examples/hotkeys.conf">Example config</a></p>
+<p><code>winch</code> and <code>winch-switch</code> also work with skhd and other runners that launch shell commands. <a href="#skhd-compatibility">skhd compatibility and examples</a></p>
 <h2 id="winch-hotkey"><a href="#winch-hotkey">winch-hotkey</a></h2>
 <p><code>winch-hotkey</code> is a macOS global shortcut listener. Each binding runs a shell command, so you can use it to start apps, run scripts, or call <a href="#use">Winch’s window commands</a>. Run <code>make install</code> from the repository root to install the executable in <code>~/.local/bin</code>.</p>
 <h3 id="configuration"><a href="#configuration">Configuration</a></h3>
@@ -225,8 +238,11 @@ ctrl + alt - backspace : ~/.local/bin/winch undo</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">make lint
 make test
 make build</code></pre></div>
-<p><code>make lint</code> checks Swift sources and tests using the toolchain&#39;s formatter. Run <code>make format</code> to apply the repository style.</p>
-<p>The tests cover directional edge ordering, enclosing windows, stack cycling, pointer fallback, window move, resize, and snap geometry, and shared-memory history without requiring Accessibility permissions.</p>
+<ul>
+<li><strong>Formatting</strong> — <code>make lint</code> checks Swift sources and tests with the toolchain formatter. <code>make format</code> applies the repository style.</li>
+<li><strong>Tests</strong> — The suite covers directional edge order, enclosing windows, stack cycling, pointer fallback, move, resize and snap geometry, and shared-memory history without Accessibility access.</li>
+<li><strong>Switcher</strong> — From a logged-in macOS desktop, <code>make test-switcher</code> tests concurrent background launches, cycling and dismissal using sample cards and a separate lock. It runs invisibly without Accessibility or Screen Recording access. Use <code>WINCH_SWITCHER_TEST_VISIBLE=1 make test-switcher</code> to exercise the visible panel and real keyboard focus.</li>
+</ul>
 <h2 id="license"><a href="#license">License</a></h2>
 <h3>MIT License</h3>
 <p>Copyright (c) 2026 Marcus Libäck</p>
