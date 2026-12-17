@@ -130,7 +130,19 @@ func reachesACenteredWindowThatExtendsPastTheFocusedEdge(_ direction: Direction)
     let stackTargets = rankedCandidates(in: [wide, tall, peer], from: wide.frame, toward: direction, focusedWindowID: wide.id)
 
     #expect(targets.map(\.id) == [tall.id])
-    #expect(stackTargets.map(\.id) == [peer.id])
+    #expect(stackTargets.map(\.id) == [peer.id, tall.id])
+}
+
+@Test func ranksEachOverlapFallbackAfterAllHigherPriorityCandidates() {
+    let focused = Window(pid: 1, frame: CGRect(x: 0, y: 0, width: 100, height: 100), id: 1)
+    let normal = Window(pid: 2, frame: CGRect(x: -100, y: 0, width: 50, height: 100), id: 2)
+    let center = Window(pid: 3, frame: CGRect(x: -50, y: 10, width: 160, height: 90), id: 3)
+    let exposed = Window(pid: 4, frame: CGRect(x: -25, y: 10, width: 150, height: 90), id: 4)
+
+    let ranked = rankedCandidates(
+        in: [focused, exposed, center, normal], from: focused.frame, toward: .left, focusedWindowID: focused.id)
+
+    #expect(ranked.map(\.id) == [normal.id, center.id, exposed.id])
 }
 
 @Test func overlapFallbackRequiresAnExposedEdgeOrDirectionalCenterShiftAndAlignment() {
@@ -188,7 +200,7 @@ func reachesTheEnclosingWindowAfterTheTwoInnerWindows(
         focusedWindowID: focused.id
     )
 
-    #expect(ranked.map(\.id) == [ahead.id, later.id, enclosing.id, farther.id, earlier.id])
+    #expect(ranked.map(\.id) == [ahead.id, later.id, enclosing.id, farther.id, earlier.id, partial.id])
 }
 
 @Test(arguments: [Direction.left, .right, .up, .down], [false, true])

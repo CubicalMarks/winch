@@ -267,10 +267,10 @@ func rankedCandidates(
             }
             ranked.insert(resume.next, at: destination)
         }
-        if !ranked.isEmpty { return ranked }
-
+        // Keep the lower tiers available if every higher-ranked window fails to focus.
+        let rankedIDs = Set(ranked.map(\.id))
         let overlapping = behind.filter { target in
-            guard traversal?.visitedNestedIDs?.contains(target.id) != true else { return false }
+            guard !rankedIDs.contains(target.id), traversal?.visitedNestedIDs?.contains(target.id) != true else { return false }
             let overlap = focusedFrame.intersection(target.frame)
             guard !overlap.isEmpty else { return false }
             let sharedLength = isHorizontal ? overlap.height : overlap.width
@@ -282,8 +282,6 @@ func rankedCandidates(
         }.sorted {
             direction.centerPosition(of: $0.frame) < direction.centerPosition(of: $1.frame)
         }
-        if !centerTargets.isEmpty { return frontmostStacks(in: centerTargets, zOrder: zOrder) }
-
         // Aligned centers can still leave a substantial strip beyond the focused edge.
         let exposedTargets = overlapping.filter {
             abs(direction.centerPosition(of: $0.frame) - focusedCenter) < materialAdvance
@@ -291,7 +289,7 @@ func rankedCandidates(
         }.sorted {
             direction.farEdgePosition(of: $0.frame) > direction.farEdgePosition(of: $1.frame)
         }
-        return frontmostStacks(in: exposedTargets, zOrder: zOrder)
+        return ranked + frontmostStacks(in: centerTargets, zOrder: zOrder) + frontmostStacks(in: exposedTargets, zOrder: zOrder)
     }
 
     return []
