@@ -21,13 +21,18 @@ struct SwitchPanelLayout {
     let spacing: CGFloat = 10
     let cardInset: CGFloat = 6
     let titleHeight: CGFloat = 22
-    let footerHeight: CGFloat = 31
+    let footerHeight: CGFloat = 44
+    let style: SwitchStyle
     let cards: [Card]
     let rows: [Range<Int>]
     let frame: CGRect
     let requiresScrolling: Bool
 
-    init(area: CGRect, windows: [CGSize], thumbnailWidth: CGFloat?) {
+    init(
+        area: CGRect, windows: [CGSize], thumbnailWidth: CGFloat?, style: SwitchStyle = .thumbnails,
+        maximumWidth: CGFloat = .infinity
+    ) {
+        self.style = style
         let screenWidth = max(1, area.width - 2 * padding)
         // Use the display's usable size in points. On smaller displays, use
         // the available width so the preview setting can still fit.
@@ -40,12 +45,21 @@ struct SwitchPanelLayout {
         )
         let titleOnlyCount = Self.preferredTitleOnlyCardsPerRow
         let titleOnlyWidth = titleOnlyCount * Self.titleOnlyCardWidth + (titleOnlyCount - 1) * spacing + 2 * padding
-        let preferredWidth = thumbnailWidth == nil ? titleOnlyWidth : previewWidth
-        let availableWidth = min(screenWidth, preferredWidth)
+        let preferredWidth: CGFloat =
+            switch style {
+            case .thumbnails: thumbnailWidth == nil ? titleOnlyWidth : previewWidth
+            case .icons: 690
+            case .list: 460
+            }
+        let availableWidth = min(screenWidth, preferredWidth, maximumWidth)
         let rowLimit = max(1, availableWidth - 2 * padding)
         let inset = cardInset
         let headerHeight = titleHeight
-        if let thumbnailWidth {
+        if style == .icons {
+            cards = windows.map { _ in Card(width: min(106, rowLimit), height: 96, preview: nil) }
+        } else if style == .list {
+            cards = windows.map { _ in Card(width: rowLimit, height: Self.titleOnlyCardHeight, preview: nil) }
+        } else if let thumbnailWidth {
             let maxWidth = max(1, min(thumbnailWidth, rowLimit - 2 * inset))
             let maxHeight = max(1, min(maxWidth * 9 / 16, area.height - 4 * padding - footerHeight - headerHeight - 3 * inset))
             cards = windows.map { window in

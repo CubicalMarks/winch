@@ -1,6 +1,7 @@
 import CoreGraphics
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Winch
@@ -20,6 +21,72 @@ import Testing
     #expect(SwitchCommand(arguments: ["-desktop=current"])?.desktopScope == .current)
     #expect(SwitchCommand(arguments: ["-desktop=screen"])?.desktopScope == .screen)
     #expect(SwitchCommand(arguments: ["-desktop=other"]) == nil)
+}
+
+@Test func switchDisplayStylesUseSingleDashOptions() {
+    #expect(SwitchCommand(arguments: [])?.style == .thumbnails)
+    #expect(SwitchCommand(arguments: ["-style=icons", "-hold=cmd"])?.style == .icons)
+    #expect(SwitchCommand(arguments: ["-style=list", "-desktop=all"])?.style == .list)
+    #expect(SwitchCommand(arguments: ["-style=unknown"]) == nil)
+}
+
+@MainActor
+@Test func switchSearchPreservesWindowOrderAndSelection() {
+    let candidates = [
+        SwitchCandidate(identity: identity(1), title: "Budget 2027", applicationName: "Numbers", icon: nil, size: .zero),
+        SwitchCandidate(identity: identity(2), title: "Launch checklist", applicationName: "Safari", icon: nil, size: .zero),
+        SwitchCandidate(identity: identity(3), title: "Launch budget", applicationName: "Safari", icon: nil, size: .zero),
+    ]
+    let makeLayout = { (windows: [CGSize]) in
+        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
+    }
+    let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
+    model.query = "SAFARI launch"
+    #expect(model.displayedIndices == [1, 2])
+    #expect(model.selected == 1)
+    #expect(model.layout.rows == [0..<1, 1..<2])
+    model.moveRow(1)
+    #expect(model.selected == 2)
+    #expect(model.index(after: 1) == 1)
+    model.query = "missing"
+    #expect(model.displayedIndices.isEmpty && model.selectedPosition == nil)
+    model.query = ""
+    #expect(model.displayedIndices == [0, 1, 2] && model.selected == 2)
+}
+
+@MainActor
+@Test func switchSearchPrefersExactAndPrefixMatchesOverNewerSubstrings() {
+    let titles = ["Prelaunch checklist", "Launcher", "Marketing launch", "Láunch", "Design launch"]
+    let candidates = titles.enumerated().map { index, title in
+        SwitchCandidate(identity: identity(UInt32(index + 1)), title: title, applicationName: "Notes", icon: nil, size: .zero)
+    }
+    let makeLayout = { (windows: [CGSize]) in
+        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
+    }
+    let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
+    model.query = "LAUNCH"
+    #expect(model.displayedIndices == [3, 2, 4, 1, 0])
+    #expect(model.selected == 3 && model.selectedPosition == 0)
+    #expect(model.index(after: 1) == 2)
+    model.query = "notes design"
+    #expect(model.displayedIndices == [4] && model.selected == 4)
+    model.query = ""
+    #expect(model.displayedIndices == [0, 1, 2, 3, 4])
+}
+
+@MainActor
+@Test func switchSearchRanksContiguousPhrasesBeforeScatteredWords() {
+    let titles = ["Budget for launch", "Prelaunch budget", "Launch budget 2027", "Launch budget", "Launch: budget draft"]
+    let candidates = titles.enumerated().map { index, title in
+        SwitchCandidate(identity: identity(UInt32(index + 1)), title: title, applicationName: "Notes", icon: nil, size: .zero)
+    }
+    let makeLayout = { (windows: [CGSize]) in
+        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
+    }
+    let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
+    model.query = "LAUNCH budget"
+    #expect(model.displayedIndices == [3, 2, 4, 0, 1])
+    #expect(model.selected == 3 && model.selectedPosition == 0)
 }
 
 @Test func switchOrderPutsVisibleWindowsOnActiveSpacesFirstAndRestorableWindowsLast() {
@@ -44,6 +111,66 @@ import Testing
             available, focused: current, recent: recent, byApplication: true,
             otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
         ) == [current, currentPeer, remote, minimizedElsewhere, hidden])
+}
+
+@Test func slowTitleReadLeavesAllIdentifiedWindowsInTheSwitcher() throws {
+    struct ReadState {
+        var identified: Set<CGWindowID> = []
+        var identifiedWhenSlowTitleStarted: Set<CGWindowID> = []
+        var requestedTitles: Set<CGWindowID> = []
+        var expired = false
+    }
+
+    let state = Mutex(ReadState())
+    let makeWindow: @Sendable (CGWindowID, Bool) -> DiscoveryWindowFixture = { id, minimized in
+        DiscoveryWindowFixture(
+            isMinimized: minimized,
+            readID: {
+                state.withLock { _ = $0.identified.insert(id) }
+                return id
+            },
+            readTitle: {
+                state.withLock {
+                    $0.requestedTitles.insert(id)
+                    if id == 1 {
+                        $0.identifiedWhenSlowTitleStarted = $0.identified
+                        // Simulate a title lookup that times out and consumes the remaining budget.
+                        $0.expired = true
+                        return nil
+                    }
+                    return "Window \(id)"
+                }
+            }
+        )
+    }
+    let requests = [
+        SwitchAppRequest(pid: 10, visible: [1, 2], inactive: [3], hidden: false),
+        SwitchAppRequest(pid: 20, visible: [5], inactive: [], hidden: false),
+    ]
+    let snapshots = readSwitchAppSnapshots(
+        requests, budgetExpired: { state.withLock { $0.expired } },
+        windowsForApp: { pid in
+            pid == 10 ? [makeWindow(1, false), makeWindow(2, false), makeWindow(3, true), makeWindow(4, true)] : [makeWindow(5, false)]
+        }
+    )
+    let first = try #require(snapshots[10])
+    let second = try #require(snapshots[20])
+    #expect(state.withLock { $0.identifiedWhenSlowTitleStarted } == [1, 2, 3, 4, 5])
+    #expect(first.listed == [1: false, 2: false, 3: true])
+    #expect(first.restorable.map(\.id) == [4])
+    #expect(second.listed == [5: false])
+    #expect(first.titles.isEmpty)
+    #expect(state.withLock { $0.requestedTitles }.isDisjoint(with: [2, 3, 4]))
+}
+
+private struct DiscoveryWindowFixture: SwitchDiscoveryWindow {
+    let isMinimized: Bool
+    let readID: @Sendable () -> CGWindowID
+    let readTitle: @Sendable () -> String?
+
+    var id: CGWindowID? { readID() }
+    var frame: CGRect? { CGRect(x: 0, y: 0, width: 200, height: 200) }
+    var title: String? { readTitle() }
 }
 
 @Test func inactiveDesktopsExcludeTheActiveSpaceFromEveryDisplay() {
@@ -203,7 +330,7 @@ import Testing
     #expect(grid.rows.count == 4)
     #expect(grid.rows.flatMap { $0 } == Array(windows.indices))
     #expect(!grid.requiresScrolling)
-    #expect(abs(grid.frame.height - 670.4375) < 0.001)
+    #expect(abs(grid.frame.height - 683.4375) < 0.001)
 }
 
 @Test(arguments: [

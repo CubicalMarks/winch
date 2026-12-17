@@ -10,6 +10,10 @@ enum SwitchHold: UInt8 {
     var symbol: String { self == .command ? "command" : "option" }
 }
 
+enum SwitchStyle: String {
+    case thumbnails, icons, list
+}
+
 struct SwitchCommand: Equatable {
     static let defaultThumbnailWidth = 280
     static let thumbnailWidths = 128...640
@@ -20,17 +24,20 @@ struct SwitchCommand: Equatable {
     var desktopScope: SwitchDesktopScope = .current
     var hold: SwitchHold?
     var showPreviews = true
+    var style: SwitchStyle = .thumbnails
     var requestPreviewAccess = false
     var thumbnailWidth = Self.defaultThumbnailWidth
     var fadeMilliseconds = 0
 
     static let usage = """
-        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
+        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-style=thumbnails|icons|list] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
                winch-switch -request-preview-access
 
         Tab or arrows to select, Return to switch, Escape to cancel.
+        Type to filter by application or window title when opened without -hold.
         Selecting a minimized window restores it.
         With -hold, run the shortcut again to cycle and release the modifier to switch.
+        Press S while holding the modifier to keep the picker open for search. Release, type, and press Return.
         Thumbnail width defaults to \(defaultThumbnailWidth) screen points.
         -fade animates the panel in and out in \(defaultFadeMilliseconds) ms per direction.
         Pass \(fadeMillisecondsRange.lowerBound)–\(fadeMillisecondsRange.upperBound) ms to set the duration. 0 or Reduce Motion disables the panel fade.
@@ -48,6 +55,9 @@ struct SwitchCommand: Equatable {
             case "-desktop=all": desktopScope = .all
             case "-desktop=current", "-display=all": desktopScope = .current
             case "-desktop=screen", "-display=current": desktopScope = .screen
+            case _ where argument.hasPrefix("-style="):
+                guard let style = SwitchStyle(rawValue: String(argument.dropFirst("-style=".count))) else { return nil }
+                self.style = style
             case "-hold=cmd", "-hold=command":
                 guard hold != .option else { return nil }
                 hold = .command
@@ -81,29 +91,44 @@ struct SwitchCommand: Equatable {
 
     @MainActor
     func run(cycles: SwitchCycleSocket?) throws(WinchError) {
+        let timing = ProcessInfo.processInfo.environment["WINCH_SWITCH_DISCOVERY_TIMING"] == "1" ? SwitchDiscoveryTiming() : nil
         let startingApplication = NSWorkspace.shared.frontmostApplication
         let discoveryBudget = AccessibilityReadBudget(duration: .milliseconds(180))
         guard let desktop = Desktop(budget: discoveryBudget) else { throw WinchError("Could not read the active desktop.") }
-        let displays = desktop.screenDisplays()
-        let bounds = displays.map(\.bounds)
-        let index = switchDisplayIndex(focusedFrame: desktop.focusedWindow?.frame, pointer: desktop.pointerLocation, displays: bounds)
-        guard let activeDisplay = index ?? displays.firstIndex(where: { $0.screen == NSScreen.main }) ?? displays.indices.first else {
-            throw WinchError("Could not find a display for the window switcher.")
+        timing?.mark("focused_window")
+        let focusedFrame = desktop.focusedWindow?.frame
+        let pointer = desktop.pointerLocation
+        var display: (bounds: [CGRect], index: Int, screen: NSScreen)?
+        let selectDisplay: @MainActor () -> Void = {
+            let displays = desktop.screenDisplays()
+            let bounds = displays.map(\.bounds)
+            let index = switchDisplayIndex(focusedFrame: focusedFrame, pointer: pointer, displays: bounds)
+            if let active = index ?? displays.firstIndex(where: { $0.screen == NSScreen.main }) ?? displays.indices.first {
+                display = (bounds, active, displays[active].screen)
+            }
         }
-        let screen = displays[activeDisplay].screen
+        // Screen-scoped discovery needs the display before it can filter windows.
+        if desktopScope == .screen {
+            selectDisplay()
+            guard display != nil else { throw WinchError("Could not find a display for the window switcher.") }
+        }
         let source = desktop.focusedWindowIdentity
-        let previewsAvailable = showPreviews && CGPreflightScreenCaptureAccess()
+        let wantsPreviews = showPreviews && style == .thumbnails
+        let previewsAvailable = wantsPreviews && CGPreflightScreenCaptureAccess()
+        let panelStyle: SwitchStyle = wantsPreviews && !previewsAvailable ? .icons : style
+        timing?.mark("scope_and_permissions")
 
         var recent: [WindowIdentity] = []
         var requestPermission = false
         let savedHistory =
             (try? desktop.withWindowHistory(skipIfBusy: true) { history in
                 recent = history.recentWindows
-                if showPreviews && !previewsAvailable && history.requestedPreviewAccess != true {
+                if wantsPreviews && !previewsAvailable && history.requestedPreviewAccess != true {
                     history.requestedPreviewAccess = true
                     requestPermission = true
                 }
             }) != nil
+        timing?.mark("history")
         defer {
             if savedHistory && requestPermission { _ = CGRequestScreenCaptureAccess() }
         }
@@ -112,12 +137,17 @@ struct SwitchCommand: Equatable {
             throw WinchError("All-desktops switching is unavailable on this macOS version.")
         }
         let visible = desktop.visibleWindows()
+        timing?.mark("window_server")
+        let whileReadingApps = desktopScope == .screen ? nil : selectDisplay
         let candidates = desktop.switchCandidates(
             windows: visible, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
-            byApplication: byApplication, budget: discoveryBudget
+            byApplication: byApplication, budget: discoveryBudget, timing: timing, whileReadingApps: whileReadingApps
         ) { frame in
-            desktopScope != .screen || displayIndex(for: frame, in: bounds) == activeDisplay
+            guard desktopScope == .screen, let display else { return true }
+            return displayIndex(for: frame, in: display.bounds) == display.index
         }
+        timing?.report(windows: candidates.count)
+        guard let screen = display?.screen else { throw WinchError("Could not find a display for the window switcher.") }
         guard !candidates.isEmpty else { throw WinchError("No switchable windows found.") }
         let startsOnCurrent = candidates.first?.identity == source
         let initialIndex = hold != nil && startsOnCurrent && candidates.count > 1 ? 1 : 0
@@ -127,7 +157,7 @@ struct SwitchCommand: Equatable {
         let controller = SwitchPanel(
             candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
             hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor,
-            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles
+            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles, style: panelStyle
         )
         let selection = try controller.pick { (selection) throws(WinchError) in
             try focus(selection, from: source, in: desktop, using: desktops)

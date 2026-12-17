@@ -4,7 +4,7 @@ import SwiftUI
 import Winch
 
 @MainActor
-final class SwitchPanel: NSObject, NSWindowDelegate {
+final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private static let modifierReleasePollInterval: TimeInterval = 0.1
     private static let modifierReleasePollTolerance: TimeInterval = 0.02
     private static let keyboardFocusTimeout: DispatchTimeInterval = .milliseconds(650)
@@ -17,6 +17,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     private let layout: SwitchPanelLayout
     private let backingScale: CGFloat
     private let fadeDuration: TimeInterval
+    private var searchField: NSSearchField?
+    private var searchTriggerKey: Int?
     private var previewSession: SwitchPreviewSession?
     private var finished = false
     private var confirmedIndex: Int?
@@ -29,15 +31,24 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     init(
         candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, hold: SwitchHold?, showPreviews: Bool,
         thumbnailWidth: CGFloat = CGFloat(SwitchCommand.defaultThumbnailWidth), backingScale: CGFloat = 1,
-        fadeDuration: TimeInterval = 0, cycles: SwitchCycleSocket? = nil
+        fadeDuration: TimeInterval = 0, cycles: SwitchCycleSocket? = nil, style: SwitchStyle = .thumbnails
     ) {
-        model = PickerModel(candidates: candidates, selected: initialIndex)
+        let previewWidth = showPreviews ? thumbnailWidth : nil
+        let initialLayout = SwitchPanelLayout(
+            area: area, windows: candidates.map(\.size), thumbnailWidth: previewWidth, style: style)
+        let makeLayout = { (windows: [CGSize]) in
+            SwitchPanelLayout(
+                area: area, windows: windows, thumbnailWidth: previewWidth, style: style,
+                maximumWidth: initialLayout.frame.width)
+        }
+        model = PickerModel(
+            candidates: candidates, selected: initialIndex, layout: initialLayout, isSearching: hold == nil, makeLayout: makeLayout)
         self.hold = hold
         self.cycles = cycles
         showsPreviews = showPreviews
         self.backingScale = backingScale
         self.fadeDuration = fadeDuration
-        layout = SwitchPanelLayout(area: area, windows: candidates.map(\.size), thumbnailWidth: showPreviews ? thumbnailWidth : nil)
+        layout = initialLayout
         panel = PickerWindow(
             contentRect: layout.frame,
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
@@ -59,7 +70,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     private func installContent() {
         let host = NSHostingView(
             rootView: PickerGrid(
-                model: model, layout: layout, hold: hold,
+                model: model, hold: hold,
                 choose: { [weak self] index in self?.finish(index) }
             )
         )
@@ -68,7 +79,24 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         host.frame = container.bounds
         host.autoresizingMask = [.width, .height]
         container.addSubview(host)
+        if model.isSearching { searchField = installSearchField(in: container) }
         panel.contentView = container
+    }
+
+    private func installSearchField(in container: NSView) -> NSSearchField {
+        let searchWidth = max(1, min(320, container.bounds.width - 2 * layout.padding))
+        let searchHeight: CGFloat = 24
+        let search = NSSearchField(
+            frame: CGRect(
+                x: (container.bounds.width - searchWidth) / 2, y: 12,
+                width: searchWidth, height: searchHeight
+            ))
+        search.placeholderString = "Search windows"
+        search.setAccessibilityLabel("Search windows")
+        search.alphaValue = 0
+        search.delegate = self
+        container.addSubview(search)
+        return search
     }
 
     private var shouldFade: Bool {
@@ -80,6 +108,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         if fadesIn { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
         panel.makeKey()
+        if model.isSearching, let searchField { panel.makeFirstResponder(searchField) }
         if fadesIn {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = fadeDuration
@@ -112,17 +141,29 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
             model.advance(cycles?.drain() ?? 0)
         }
 
-        let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             let key = Int(event.keyCode)
             let flags = event.modifierFlags
-            let flagsChanged = event.type == .flagsChanged
+            let type = event.type
+            let startsSearch = type == .keyDown && event.charactersIgnoringModifiers?.lowercased() == "s"
+            let repeats = type == .keyDown && event.isARepeat
             let consumed = MainActor.assumeIsolated {
                 guard let self, !self.finished else { return false }
-                if flagsChanged {
+                if type == .flagsChanged {
                     if let hold = self.hold, self.isReleaseKey(key, for: hold), !flags.contains(hold.modifier) {
                         self.finishHeldSelection()
                     }
                     return false
+                }
+                if self.searchTriggerKey == key {
+                    if repeats { return true }
+                    self.searchTriggerKey = nil
+                    if type == .keyUp { return true }
+                }
+                guard type == .keyDown else { return false }
+                if startsSearch, !self.model.isSearching, let hold = self.hold, flags.contains(hold.modifier) {
+                    self.beginHeldSearch(key: key)
+                    return true
                 }
                 return self.handle(key: key, shiftHeld: flags.contains(.shift))
             }
@@ -131,7 +172,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         let releaseTimer = hold.map { hold in
             cycles?.monitor { [weak self] in
                 guard let self, !self.finished else { return }
-                if modifierFlags().contains(hold.modifier) {
+                if self.model.isSearching || modifierFlags().contains(hold.modifier) {
                     self.model.advance(self.cycles?.drain() ?? 0)
                 } else {
                     self.finishHeldSelection()
@@ -141,7 +182,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
             // physical state occasionally in case AppKit misses that event.
             let timer = Timer(timeInterval: Self.modifierReleasePollInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    if !modifierFlags().contains(hold.modifier) { self?.finishHeldSelection() }
+                    guard let self, !self.model.isSearching else { return }
+                    if !modifierFlags().contains(hold.modifier) { self.finishHeldSelection() }
                 }
             }
             timer.tolerance = Self.modifierReleasePollTolerance
@@ -203,6 +245,13 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
         finish(nil, animated: false)
     }
 
+    func controlTextDidChange(_ notification: Notification) {
+        if let searchField {
+            revealSearchField(searchField)
+            model.query = searchField.stringValue
+        }
+    }
+
     private func isReleaseKey(_ key: Int, for hold: SwitchHold) -> Bool {
         switch hold {
         case .command: key == kVK_Command || key == kVK_RightCommand
@@ -211,20 +260,41 @@ final class SwitchPanel: NSObject, NSWindowDelegate {
     }
 
     private func finishHeldSelection() {
-        guard !finished else { return }
+        guard !finished, !model.isSearching else { return }
         finish(model.index(after: cycles?.finish() ?? 0))
     }
 
+    private func beginHeldSearch(key: Int) {
+        guard let container = panel.contentView else { return }
+        searchTriggerKey = key
+        model.isSearching = true
+        let search = installSearchField(in: container)
+        searchField = search
+        revealSearchField(search)
+        panel.makeFirstResponder(search)
+    }
+
+    private func revealSearchField(_ field: NSSearchField) {
+        guard !model.showsSearchField else { return }
+        model.showsSearchField = true
+        field.alphaValue = 1
+    }
+
     private func handle(key: Int, shiftHeld: Bool) -> Bool {
+        if model.isSearching, let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
+            if editor.hasMarkedText() { return false }
+            if !model.query.isEmpty, key == kVK_LeftArrow || key == kVK_RightArrow { return false }
+        }
         switch key {
         case kVK_Escape: finish(nil)
-        case kVK_Return, kVK_ANSI_KeypadEnter: finish(model.selected)
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            if !model.displayedIndices.isEmpty { finish(model.selected) }
         case kVK_Tab:
             model.advance(shiftHeld ? -1 : 1)
-        case kVK_LeftArrow: model.advance(-1)
-        case kVK_RightArrow: model.advance(1)
-        case kVK_UpArrow: model.selected = layout.adjacentCard(from: model.selected, rowOffset: -1) ?? model.selected
-        case kVK_DownArrow: model.selected = layout.adjacentCard(from: model.selected, rowOffset: 1) ?? model.selected
+        case kVK_LeftArrow, kVK_RightArrow:
+            model.advance(key == kVK_LeftArrow ? -1 : 1)
+        case kVK_UpArrow: model.moveRow(-1)
+        case kVK_DownArrow: model.moveRow(1)
         default: return false
         }
         return true
@@ -285,9 +355,46 @@ private final class PickerWindow: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+private struct WindowSearchField {
+    let text: String
+    let words: [Substring]
+
+    init(_ value: String) {
+        text = Self.normalize(value)
+        words = text.split { !$0.isLetter && !$0.isNumber }
+    }
+
+    static func normalize(_ value: String) -> String {
+        value.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
+    }
+
+    func matchCost(for term: Substring) -> Int? {
+        if words.contains(term) { return 0 }
+        if words.contains(where: { $0.hasPrefix(term) }) { return 1 }
+        return text.contains(term) ? 2 : nil
+    }
+
+    func containsPhrase(_ terms: [Substring]) -> Bool {
+        guard terms.count > 1, words.count >= terms.count else { return false }
+        return (0...(words.count - terms.count)).contains { index in
+            words[index..<(index + terms.count)].elementsEqual(terms)
+        }
+    }
+}
+
 @MainActor
-private final class PickerModel: ObservableObject {
+final class PickerModel: ObservableObject {
     let candidates: [SwitchCandidate]
+    private let initialLayout: SwitchPanelLayout
+    private let makeLayout: ([CGSize]) -> SwitchPanelLayout
+    private lazy var searchFields = candidates.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
+    private(set) var displayedIndices: [Int]
+    private(set) var layout: SwitchPanelLayout
+    @Published var isSearching: Bool
+    @Published var showsSearchField = false
+    @Published var query = "" {
+        didSet { filterCandidates() }
+    }
     @Published var selected: Int {
         didSet {
             if oldValue != selected { selectionChanged?(candidates[selected].identity) }
@@ -297,9 +404,58 @@ private final class PickerModel: ObservableObject {
     var openingPreviews: Set<WindowIdentity> = []
     var selectionChanged: ((WindowIdentity) -> Void)?
 
-    init(candidates: [SwitchCandidate], selected: Int) {
+    init(
+        candidates: [SwitchCandidate], selected: Int, layout: SwitchPanelLayout, isSearching: Bool = true,
+        makeLayout: @escaping ([CGSize]) -> SwitchPanelLayout
+    ) {
         self.candidates = candidates
         self.selected = selected
+        self.layout = layout
+        self.isSearching = isSearching
+        initialLayout = layout
+        self.makeLayout = makeLayout
+        displayedIndices = Array(candidates.indices)
+    }
+
+    private func filterCandidates() {
+        let terms = WindowSearchField.normalize(query).split(whereSeparator: \.isWhitespace)
+        if terms.isEmpty {
+            displayedIndices = Array(candidates.indices)
+            layout = initialLayout
+            return
+        }
+
+        let phrase = terms.joined(separator: " ")
+        let matches = searchFields.enumerated().compactMap { index, fields -> (index: Int, phraseCost: Int, termCost: Int)? in
+            let (title, app) = fields
+            if title.text == phrase || app.text == phrase { return (index, 0, 0) }
+            var termCost = 0
+            for term in terms {
+                let costs = [title.matchCost(for: term), app.matchCost(for: term)].compactMap { $0 }
+                guard let cost = costs.min() else { return nil }
+                termCost += cost
+            }
+            let phraseCost = title.containsPhrase(terms) || app.containsPhrase(terms) ? 1 : 2
+            return (index, phraseCost, termCost)
+        }.sorted {
+            ($0.phraseCost, $0.termCost, $0.index) < ($1.phraseCost, $1.termCost, $1.index)
+        }.map(\.index)
+        if displayedIndices != matches {
+            layout = matches.elementsEqual(candidates.indices) ? initialLayout : makeLayout(matches.map { candidates[$0].size })
+        }
+        displayedIndices = matches
+        if let first = matches.first, selected != first { selected = first }
+    }
+
+    var selectedPosition: Int? {
+        if query.isEmpty { return selected }
+        return displayedIndices.firstIndex(of: selected)
+    }
+
+    func moveRow(_ offset: Int) {
+        if let position = selectedPosition, let next = layout.adjacentCard(from: position, rowOffset: offset) {
+            selected = displayedIndices[next]
+        }
     }
 
     func advance(_ offset: Int) {
@@ -308,11 +464,18 @@ private final class PickerModel: ObservableObject {
     }
 
     func index(after offset: Int) -> Int {
-        (selected + offset % candidates.count + candidates.count) % candidates.count
+        guard let position = selectedPosition else { return selected }
+        let count = displayedIndices.count
+        return displayedIndices[(position + offset % count + count) % count]
     }
 }
 
 private struct PickerGrid: View {
+    private struct ScrollSelection: Equatable {
+        let position: Int?
+        let query: String
+    }
+
     private static let panelCornerRadius: CGFloat = 19
     private static let panelBorderOpacity = 0.15
     private static let cardCornerRadius: CGFloat = 9
@@ -323,21 +486,25 @@ private struct PickerGrid: View {
 
     @ObservedObject var model: PickerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let layout: SwitchPanelLayout
     let hold: SwitchHold?
     let choose: (Int) -> Void
+    private var layout: SwitchPanelLayout { model.layout }
 
     var body: some View {
         VStack(spacing: 0) {
-            if layout.requiresScrolling {
+            if model.displayedIndices.isEmpty {
+                Text("No matching windows")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if layout.requiresScrolling || model.isSearching {
                 ScrollViewReader { reader in
                     ScrollView {
                         LazyVStack(spacing: layout.spacing) { rows }
                             .padding(layout.padding)
                     }
                     .scrollIndicators(.hidden)
-                    .onChange(of: model.selected, initial: true) { _, selected in
-                        if let row = layout.rows.first(where: { $0.contains(selected) }) {
+                    .onChange(of: ScrollSelection(position: model.selectedPosition, query: model.query), initial: true) { _, selection in
+                        if let position = selection.position, let row = layout.rows.first(where: { $0.contains(position) }) {
                             reader.scrollTo(row.lowerBound)
                         }
                     }
@@ -348,7 +515,13 @@ private struct PickerGrid: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             HStack(spacing: 18) {
-                Label(hold.map { "Release \($0.label) to switch" } ?? "Return to switch", systemImage: hold?.symbol ?? "return")
+                if let hold, !model.isSearching {
+                    Label("Release \(hold.label) to switch", systemImage: hold.symbol)
+                    Text("S to search")
+                } else {
+                    Label("Return to switch", systemImage: "return")
+                    Text("Type to search")
+                }
                 Text("Esc to cancel")
             }
             .font(.system(size: 11, weight: .medium))
@@ -357,6 +530,8 @@ private struct PickerGrid: View {
             .minimumScaleFactor(0.75)
             .frame(height: layout.footerHeight)
             .padding(.horizontal, 12)
+            .opacity(model.showsSearchField ? 0 : 1)
+            .accessibilityHidden(model.showsSearchField)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Self.panelCornerRadius))
@@ -379,22 +554,32 @@ private struct PickerGrid: View {
     }
 
     private func card(at index: Int) -> some View {
-        let candidate = model.candidates[index]
+        let candidateIndex = model.displayedIndices[index]
+        let candidate = model.candidates[candidateIndex]
         let card = layout.cards[index]
-        let selected = model.selected == index
+        let selected = model.selected == candidateIndex
         return Button {
-            choose(index)
+            choose(candidateIndex)
         } label: {
-            VStack(alignment: .leading, spacing: layout.cardInset) {
-                HStack(spacing: 6) {
-                    appIcon(candidate, size: card.preview == nil ? 24 : 18)
-                    Text(candidate.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, minHeight: layout.titleHeight, alignment: .leading)
-                if let size = card.preview {
-                    thumbnail(candidate, size: size)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityHidden(true)
+            Group {
+                if layout.style == .icons {
+                    VStack(spacing: 4) {
+                        appIcon(candidate, size: 60)
+                        Text(candidate.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: layout.cardInset) {
+                        HStack(spacing: 6) {
+                            appIcon(candidate, size: card.preview == nil ? 24 : 18)
+                            Text(candidate.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: layout.titleHeight, alignment: .leading)
+                        if let size = card.preview {
+                            thumbnail(candidate, size: size)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
             }
             .padding(layout.cardInset)
@@ -423,6 +608,8 @@ private struct PickerGrid: View {
             if let preview {
                 Image(decorative: preview, scale: 1).resizable().scaledToFit()
                     .transition(fade ? .opacity : .identity)
+            } else {
+                appIcon(candidate, size: min(52, size.width * 0.6, size.height * 0.6))
             }
         }
         .frame(width: size.width, height: size.height)
