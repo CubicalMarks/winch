@@ -226,17 +226,58 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
     #expect(record.entries.isEmpty)
 }
 
+@Test func zenKeepsAnUnconfirmedHideAfterItsWaitExpires() throws {
+    let hiddenLater = ZenChange.hideApplication(pid: 200, launchedAt: Date(timeIntervalSince1970: 12345))
+    let unrelated = ZenChange.hideApplication(pid: 300, launchedAt: Date(timeIntervalSince1970: 12345))
+    let expired = Date(timeIntervalSince1970: 12345)
+    var record = ZenRestoreRecord(entries: [.init(change: unrelated), .init(change: hiddenLater, pendingThrough: expired)])
+    var hidden = false
+    var terminated = false
+    var unhideRequests = 0
+
+    func restore(_ entry: ZenRestoreRecord.Entry) -> ZenChangeResult {
+        if entry.change == unrelated { return .changed }
+        return setZenApplicationHidden(
+            false, pendingHideThrough: entry.pendingThrough,
+            isHidden: { hidden }, isTerminated: { terminated },
+            request: {
+                unhideRequests += 1
+                hidden = false
+                return true
+            })
+    }
+
+    #expect(throws: WinchError.self) {
+        try record.leave(restore: restore, checkpoint: { _ in })
+    }
+    #expect(record.entries.map(\.change) == [hiddenLater])
+    #expect(unhideRequests == 0)
+
+    hidden = true
+    try record.leave(restore: restore, checkpoint: { _ in })
+    #expect(record.entries.isEmpty)
+    #expect(unhideRequests == 1)
+
+    terminated = true
+    var afterExit = ZenRestoreRecord(entries: [.init(change: hiddenLater, pendingThrough: expired)])
+    try afterExit.leave(restore: restore, checkpoint: { _ in })
+    #expect(afterExit.entries.isEmpty)
+    #expect(unhideRequests == 1)
+}
+
 @Test func zenKeepsAWindowWhenAccessibilityCannotReadItsListOrMinimizedState() {
     let id: CGWindowID = 5
-    let unreadable: [CGWindowID: Bool]? = nil
+    let unreadable: ZenWindowSnapshot<Bool>? = nil
+    let empty = ZenWindowSnapshot<Bool>([], id: { _ in id })
+    let readable = ZenWindowSnapshot([true], id: { _ in id })
     #expect(restoreZenWindow(id, in: unreadable, isMinimized: { $0 }, restore: { _ in }) == .failed)
-    #expect(restoreZenWindow(id, in: [:], isMinimized: { (_: Bool) in true }, restore: { _ in }) == .unavailable)
-    #expect(restoreZenWindow(id, in: [id: true], isMinimized: { _ in nil }, restore: { _ in }) == .failed)
+    #expect(restoreZenWindow(id, in: empty, isMinimized: { $0 }, restore: { _ in }) == .unavailable)
+    #expect(restoreZenWindow(id, in: readable, isMinimized: { _ in nil }, restore: { _ in }) == .failed)
 
     var requested = false
     var readsAfterRequest = 0
     let result = restoreZenWindow(
-        id, in: [id: true],
+        id, in: readable,
         isMinimized: { _ in
             if !requested { return true }
             readsAfterRequest += 1
@@ -244,6 +285,33 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
         }, restore: { _ in requested = true })
     #expect(result == .changed)
     #expect(readsAfterRequest >= 2)
+}
+
+@Test func zenRestoresReadableWindowsAndRetriesMissingIDsFromAnIncompleteSnapshot() throws {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let first = WindowIdentity(pid: 100, id: 4, launchedAt: launch)
+    let second = WindowIdentity(pid: 100, id: 5, launchedAt: launch)
+    var record = ZenRestoreRecord(entries: [.init(change: .minimizeWindow(first)), .init(change: .minimizeWindow(second))])
+    var snapshot = ZenWindowSnapshot([first.id, nil], id: { $0 })
+    var restored: [CGWindowID] = []
+
+    func restore(_ entry: ZenRestoreRecord.Entry) -> ZenChangeResult {
+        guard case .minimizeWindow(let window) = entry.change else { return .unavailable }
+        return restoreZenWindow(
+            window.id, in: snapshot, isMinimized: { _ in !restored.contains(window.id) },
+            restore: { _ in restored.append(window.id) })
+    }
+
+    #expect(throws: WinchError.self) {
+        try record.leave(restore: restore, checkpoint: { _ in })
+    }
+    #expect(record.entries.map(\.change) == [.minimizeWindow(second)])
+    #expect(restored == [first.id])
+
+    snapshot = ZenWindowSnapshot([first.id, second.id], id: { $0 })
+    try record.leave(restore: restore, checkpoint: { _ in })
+    #expect(record.entries.isEmpty)
+    #expect(restored == [first.id, second.id])
 }
 
 @Test func zenReportsFailedFocusHandoffAfterRestoringVisibility() throws {

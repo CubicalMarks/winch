@@ -15,13 +15,13 @@ func setZenApplicationHidden(
 ) -> ZenChangeResult {
     guard !isTerminated() else { return .unavailable }
     if isHidden() == hidden {
-        guard !hidden,
-            ZenRestoreRecord.waitForPendingChange(
-                through: pendingHideThrough,
-                observed: {
-                    isTerminated() || isHidden()
-                }), !isTerminated()
-        else { return .unavailable }
+        guard !hidden, let pendingHideThrough else { return .unavailable }
+        let resolved = ZenRestoreRecord.waitForPendingChange(through: pendingHideThrough) {
+            isTerminated() || isHidden()
+        }
+        if isTerminated() { return .unavailable }
+        // The deadline bounds how long this invocation waits. The hide can still arrive later.
+        guard resolved else { return .failed }
     }
     // AppKit can report failure before the requested visibility change arrives.
     _ = request()
@@ -32,12 +32,29 @@ func setZenApplicationHidden(
     return observed ? .changed : .failed
 }
 
+struct ZenWindowSnapshot<T> {
+    private(set) var byID: [CGWindowID: T] = [:]
+    private(set) var hasUnreadableIDs = false
+
+    init(_ windows: [T], id: (T) -> CGWindowID?) {
+        for window in windows {
+            guard let identifier = id(window) else {
+                hasUnreadableIDs = true
+                continue
+            }
+            if identifier != kCGNullWindowID && byID[identifier] == nil { byID[identifier] = window }
+        }
+    }
+
+    subscript(id: CGWindowID) -> T? { byID[id] }
+}
+
 func restoreZenWindow<T>(
-    _ id: CGWindowID, in windows: [CGWindowID: T]?, pendingThrough: Date? = nil,
+    _ id: CGWindowID, in windows: ZenWindowSnapshot<T>?, pendingThrough: Date? = nil,
     isMinimized: (T) -> Bool?, restore: (T) -> Void
 ) -> ZenChangeResult {
     guard let windows else { return .failed }
-    guard let window = windows[id] else { return .unavailable }
+    guard let window = windows[id] else { return windows.hasUnreadableIDs ? .failed : .unavailable }
     guard let minimized = isMinimized(window) else { return .failed }
     if !minimized && !ZenRestoreRecord.waitForPendingChange(through: pendingThrough, observed: { isMinimized(window) == true }) {
         return isMinimized(window) == false ? .unavailable : .failed
@@ -112,9 +129,9 @@ extension Desktop {
                 )
             else { throw WinchError("No focused window on the current Space for Zen.") }
 
-            let windows: [CGWindowID: AccessibleWindow]
+            let windows: ZenWindowSnapshot<AccessibleWindow>
             if targets.siblingWindows.isEmpty {
-                windows = [:]
+                windows = ZenWindowSnapshot([], id: \.id)
             } else {
                 guard let readable = readZenWindows(for: focused.pid) else {
                     throw WinchError("Zen could not read the focused app’s windows.")
@@ -189,7 +206,7 @@ extension Desktop {
     }
 
     private func restoreZenVisibility(
-        _ entry: ZenRestoreRecord.Entry, windows: [CGWindowID: AccessibleWindow]?
+        _ entry: ZenRestoreRecord.Entry, windows: ZenWindowSnapshot<AccessibleWindow>?
     ) -> ZenChangeResult {
         switch entry.change {
         case .hideApplication(let pid, let launchedAt):
@@ -216,7 +233,7 @@ extension Desktop {
             window = original
         } else {
             guard let available = readZenWindows(for: identity.pid) else { return false }
-            guard let match = available[identity.id] else { return nil }
+            guard let match = available[identity.id] else { return available.hasUnreadableIDs ? false : nil }
             window = match
         }
         return focus(window, for: identity.pid, timeout: zenFocusRestoreTimeout, visibleTarget: identity)
@@ -269,7 +286,7 @@ extension Desktop {
             withinBudget: { !budget.isExpired },
             raise: { identity in
                 if windows[identity.pid] == nil {
-                    windows[identity.pid] = readZenWindows(for: identity.pid, budget: budget) ?? [:]
+                    windows[identity.pid] = readZenWindows(for: identity.pid, budget: budget)?.byID ?? [:]
                 }
                 windows[identity.pid]?[identity.id]?.raise()
             },
@@ -278,12 +295,8 @@ extension Desktop {
 
     private func readZenWindows(
         for pid: pid_t, budget: AccessibilityReadBudget? = nil
-    ) -> [CGWindowID: AccessibleWindow]? {
-        guard let windows = readAccessibleWindows(for: pid, budget: budget) else { return nil }
-        return Dictionary(
-            windows.compactMap { window in
-                window.id.map { ($0, window) }
-            }, uniquingKeysWith: { first, _ in first })
+    ) -> ZenWindowSnapshot<AccessibleWindow>? {
+        readAccessibleWindows(for: pid, budget: budget).map { ZenWindowSnapshot($0, id: \.id) }
     }
 
     private func zenApplication(_ pid: pid_t, launchedAt: Date) -> NSRunningApplication? {
