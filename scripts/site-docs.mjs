@@ -58,7 +58,7 @@ const page = read('scripts/docs-template.html')
   .replace('<!-- topics -->', () => navigation.join('\n'))
   .replace('<!-- guide -->', () => content)
 
-for (const [, id] of (read('site/index.html') + page).matchAll(/href="docs\.html#([^"]+)"/g)) {
+for (const [, id] of (read('website/index.html') + page).matchAll(/href="docs\.html#([^"]+)"/g)) {
   if (!ids.has(id)) throw new Error('Missing documentation target: ' + id)
 }
 for (const [, id] of page.matchAll(/href="#([^"]+)"/g)) {
@@ -69,8 +69,8 @@ const examples = readdirSync('docs/examples')
 for (const [, name] of page.matchAll(/href="examples\/([^"]+)"/g)) {
   if (!examples.includes(name)) throw new Error('Missing example: ' + name)
 }
-publish('site/docs.html', page)
-if (!check) mkdirSync('site/examples', { recursive: true })
+publish('website/docs.html', page)
+if (!check) mkdirSync('website/examples', { recursive: true })
 for (const name of examples) {
-  publish('site/examples/' + name, read('docs/examples/' + name))
+  publish('website/examples/' + name, read('docs/examples/' + name))
 }
