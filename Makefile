@@ -3,7 +3,7 @@ PREFIX ?= $(HOME)/.local
 export CODESIGN_IDENTITY
 SWIFT_FORMAT_PATHS := Package.swift Sources Tests
 
-.PHONY: build clean test test-switcher lint format install install-agent
+.PHONY: build clean test test-switcher lint format install install-agent site-docs check-site-docs
 
 build:
 	$(SWIFT) build -c release
@@ -29,3 +29,9 @@ install: build
 
 install-agent: install
 	/bin/sh scripts/install-agent.sh "$(PREFIX)"
+
+site-docs:
+	node scripts/site-docs.mjs
+
+check-site-docs:
+	node scripts/site-docs.mjs --check
