@@ -51,7 +51,7 @@ import Testing
         ["Current Space": ["id64": UInt64(3)], "Spaces": [["id64": UInt64(3)], ["id64": UInt64(5)]]],
         ["Current Space": ["id64": UInt64(8)], "Spaces": [["id64": UInt64(7)], ["id64": UInt64(8)]]],
     ]
-    #expect(SwitchDesktops.inactiveDesktops(from: displays) == [5, 7])
+    #expect(Spaces.inactiveDesktops(from: displays) == [5, 7])
 }
 
 @Test func desktopRouteUsesTheDestinationDisplaysOwnDesktopOrder() {
@@ -59,10 +59,10 @@ import Testing
         ["Display Identifier": "Main", "Current Space": ["id64": UInt64(3)], "Spaces": [["id64": UInt64(3)], ["id64": UInt64(5)]]],
         ["Display Identifier": "second", "Current Space": ["id64": UInt64(8)], "Spaces": [["id64": UInt64(7)], ["id64": UInt64(8)]]],
     ]
-    #expect(SwitchDesktops.destination(for: [7], in: displays) == .init(id: 7, display: "second", steps: -1))
-    #expect(SwitchDesktops.destination(for: [5], in: displays) == .init(id: 5, display: "Main", steps: 1))
-    #expect(SwitchDesktops.destination(for: [5, 8], in: displays) == .init(id: 8, display: "second", steps: 0))
-    #expect(SwitchDesktops.destination(for: [55], in: displays) == nil)
+    #expect(Spaces.destination(for: [7], in: displays) == .init(id: 7, display: "second", steps: -1))
+    #expect(Spaces.destination(for: [5], in: displays) == .init(id: 5, display: "Main", steps: 1))
+    #expect(Spaces.destination(for: [5, 8], in: displays) == .init(id: 8, display: "second", steps: 0))
+    #expect(Spaces.destination(for: [55], in: displays) == nil)
 }
 
 @Test func processLaunchDateCanIdentifyAnAppWithoutAnAppKitLaunchDate() throws {

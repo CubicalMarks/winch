@@ -24,7 +24,7 @@ If `~/.local/bin` is missing from your `PATH`, add this line to `~/.zshrc` and o
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Run `make install` again after updating the source.
+Run `make install` again after updating the source. For repeated local rebuilds, use a [consistent signing identity](docs/winch-hotkey.md#sign-local-builds) so macOS can recognize the updated binaries.
 
 Run `make test-switcher` from a logged-in macOS desktop to test concurrent background launches, cycling, and dismissal without showing a window. The test uses sample window cards and its own lock, and doesn’t need Accessibility or Screen Recording access. Use `WINCH_SWITCHER_TEST_VISIBLE=1 make test-switcher` to also exercise the visible panel and real keyboard focus.
 
@@ -92,6 +92,20 @@ alt - tab : ~/.local/bin/winch-switch -hold=option
 ```
 
 Hold the modifier and tap Tab again to cycle. Release the modifier to focus the highlighted window. The binding must consume each press, including Command–Tab, which macOS also uses for its app switcher.
+
+### Switch desktops
+
+Switch directly between macOS Spaces on the display under the pointer. The destination can be empty.
+
+```sh
+winch desktop left
+winch desktop right
+winch desktop 1
+```
+
+Left and right stop at the ends. Numbers are one-based positions from left to right on that display, including full-screen Spaces. Numbered shortcuts follow the current Mission Control order. If macOS rearranges Spaces based on recent use, their numbers can change. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
+
+The command uses the same Dock gesture as the window picker’s `-desktop=all` mode and checks that macOS reached the requested desktop.
 
 ### Move the focused window
 

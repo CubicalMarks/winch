@@ -45,6 +45,18 @@ launchctl kickstart -k "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"
 
 To stop and unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After changing the config or plist, run `make install-agent` again to validate and reload the agent.
 
+## Sign local builds
+
+SwiftPM’s ad-hoc signatures identify a particular build. Replacing an executable with a different build can invalidate its Accessibility or Screen Recording approval. Use the same code-signing identity on each install so macOS can recognize updated Winch executables. [Apple’s guide to code-signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
+
+In Xcode, use **Settings → Accounts → Manage Certificates** to create an Apple Development certificate. Use `security find-identity -v -p codesigning` to find its name or hash, then pass it to the installer. [Apple’s signing identity setup](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates)
+
+```sh
+make install-agent CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
+```
+
+Use the same `CODESIGN_IDENTITY` with `make install` when installing without the agent. Grant permissions again when you first switch from an ad-hoc build to the new signing identity.
+
 ## skhd compatibility
 
 `winch-hotkey` draws on skhd’s simple format for binding keys to shell commands. The config format is skhd-compatible for ordinary chord-to-command bindings. If you already have an skhd config, validate it before copying its bindings. [skhd](https://github.com/asmvik/skhd#readme)
