@@ -9,7 +9,7 @@ struct HotkeyPresses {
     }
 
     let bindings: [Hotkey: String]
-    private var consumedKeys: Set<CGKeyCode> = []
+    private var consumedKeys: [CGKeyCode: (modifiers: CGEventFlags, command: String)] = [:]
 
     init(bindings: [Hotkey: String]) {
         self.bindings = bindings
@@ -17,17 +17,20 @@ struct HotkeyPresses {
 
     mutating func keyDown(_ key: Hotkey, isRepeat: Bool) -> Decision {
         if isRepeat {
-            return consumedKeys.contains(key.keyCode) ? .consume : .pass
+            guard let original = consumedKeys[key.keyCode] else { return .pass }
+            return original.modifiers == key.modifiers ? .run(original.command) : .consume
         }
-        // A key release can be missed while the tap is disabled.
-        consumedKeys.remove(key.keyCode)
-        guard let command = bindings[key] else { return .pass }
-        consumedKeys.insert(key.keyCode)
+        guard let command = bindings[key] else {
+            // A key release can be missed while the tap is disabled.
+            consumedKeys.removeValue(forKey: key.keyCode)
+            return .pass
+        }
+        consumedKeys[key.keyCode] = (key.modifiers, command)
         return .run(command)
     }
 
     mutating func keyUp(_ code: CGKeyCode) -> Decision {
-        consumedKeys.remove(code) == nil ? .pass : .consume
+        consumedKeys.removeValue(forKey: code) == nil ? .pass : .consume
     }
 }
 
