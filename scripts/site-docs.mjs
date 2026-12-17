@@ -1,0 +1,76 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+
+const read = path => readFileSync(path, 'utf8')
+const check = process.argv.includes('--check')
+
+function publish(path, contents) {
+  if (!check) {
+    writeFileSync(path, contents)
+  } else if (!existsSync(path) || read(path) !== contents) {
+    console.error(`${path} is out of date. Run make site-docs.`)
+    process.exitCode = 1
+  }
+}
+
+// Skip the README's centered project banner. The site supplies its own header.
+const readme = read('README.md')
+const start = readme.indexOf('\n## ')
+if (start < 0) throw new Error('Missing README sections')
+const development = readme.indexOf('\n## Development checks')
+if (development < start) throw new Error('Missing development section')
+const hotkeys = read('docs/winch-hotkey.md').replace(/^## /gm, '### ')
+const markdown = [
+  readme.slice(start, development),
+  hotkeys,
+  readme.slice(development),
+].join('\n\n')
+const rendered = execFileSync('npx', ['--yes', 'marked@15.0.12'], {
+  input: markdown,
+  encoding: 'utf8',
+})
+
+const navigation = []
+const ids = new Set()
+function heading(title, level) {
+  const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  if (ids.has(id)) throw new Error('Duplicate documentation heading: ' + id)
+  ids.add(id)
+  if (title === 'Use') title = 'Window commands'
+  navigation.push(`<a href="#${id}" class="level-${level}">${title}</a>`)
+  return `<h${level} id="${id}"><a href="#${id}">${title}</a></h${level}>`
+}
+
+const license = read('LICENSE').trim().split(/\n\n+/).slice(1)
+  .map(paragraph => '<p>' + paragraph.replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</p>')
+  .join('\n')
+const content = rendered
+  .replace(/<h([123])>(.*?)<\/h\1>/g, (_, level, title) => heading(title, Math.max(2, Number(level))))
+  .replace('<p><a href="LICENSE">MIT License</a></p>', () => '<h3>MIT License</h3>\n' + license)
+  .replaceAll('href="docs/winch-hotkey.md#', 'href="#')
+  .replaceAll('href="docs/winch-hotkey.md"', 'href="#winch-hotkey"')
+  .replaceAll('href="../README.md#', 'href="#')
+  .replaceAll(/href="(?:docs\/)?examples\//g, 'download href="examples/')
+  .replace(/<pre><code([^>]*)>([\s\S]*?)\n<\/code><\/pre>/g, (_, attributes, code) =>
+    `<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code${attributes}>${code}</code></pre></div>`)
+
+const page = read('scripts/docs-template.html')
+  .replace('<!-- topics -->', () => navigation.join('\n'))
+  .replace('<!-- guide -->', () => content)
+
+for (const [, id] of (read('site/index.html') + page).matchAll(/href="docs\.html#([^"]+)"/g)) {
+  if (!ids.has(id)) throw new Error('Missing documentation target: ' + id)
+}
+for (const [, id] of page.matchAll(/href="#([^"]+)"/g)) {
+  if (!ids.has(id) && !page.includes(`id="${id}"`)) throw new Error('Broken link: #' + id)
+}
+
+const examples = readdirSync('docs/examples')
+for (const [, name] of page.matchAll(/href="examples\/([^"]+)"/g)) {
+  if (!examples.includes(name)) throw new Error('Missing example: ' + name)
+}
+publish('site/docs.html', page)
+if (!check) mkdirSync('site/examples', { recursive: true })
+for (const name of examples) {
+  publish('site/examples/' + name, read('docs/examples/' + name))
+}

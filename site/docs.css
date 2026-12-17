@@ -1,0 +1,85 @@
+main.wrap {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 750px);
+  gap: 7%;
+  align-items: start;
+  padding-block: 64px 100px;
+}
+aside {
+  position: sticky;
+  top: 26px;
+  max-height: calc(100dvh - 52px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#contents {
+  display: grid;
+  gap: 2px;
+  align-items: stretch;
+  font-size: 15px;
+  line-height: 1.35;
+}
+#contents a {
+  text-decoration: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+}
+#contents .level-3 { padding-left: 24px; color: #435448; font-weight: 450 }
+#contents a:hover { background: #e8f4ca }
+#contents a[aria-current] { color: var(--ink); background: var(--lime) }
+#topics { display: none }
+article { overflow-wrap: anywhere; color: #304b3e; line-height: 1.7 }
+article h1, article h2, article h3, article a, article .label { color: var(--ink) }
+article h1 { font-size: clamp(32px, 6vw, 76px) }
+article h2, article h3 { line-height: 1.15; scroll-margin-top: 32px }
+article h2 {
+  margin: 52px 0 20px;
+  padding-top: 36px;
+  border-top: 1px solid #102d2133;
+  font-size: clamp(30px, 4vw, 42px);
+  letter-spacing: -.05em;
+}
+article h3 { margin: 44px 0 14px; font-size: clamp(23px, 3vw, 30px) }
+article :is(h2,h3) a { text-decoration: none; font-weight: inherit }
+article :is(h2,h3) a:hover::after { content: " #"; color: #577748 }
+article li + li { margin-top: 14px }
+article ul { padding-left: 22px }
+article li::marker { color: #61803b }
+article :not(pre) > code {
+  background: #e8f4ca;
+  color: var(--ink);
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: .88em;
+}
+article pre { padding: 20px 82px 20px 20px; margin-block: 24px }
+article .snippet button { top: 14px; bottom: auto }
+@media (max-width: 840px) {
+  main.wrap { display: block; padding-block: 0 52px }
+  aside { position: static; max-height: none; margin-bottom: 32px; background: var(--paper) }
+  aside:has(#topics:not([hidden])) {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    max-height: 72dvh;
+    border-bottom: 1px solid #102d2133;
+  }
+  #topics:not([hidden]) {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    border: 0;
+    padding: 18px 0;
+    font-weight: bold;
+  }
+  #topics::after { content: "+" }
+  #topics[aria-expanded=true]::after { content: "−" }
+  #topics:not([hidden])[aria-expanded=false] + #contents { display: none }
+  #contents { padding: 8px 0 16px }
+  #contents a { padding-block: 10px }
+  article :is(h2,h3) { scroll-margin-top: 72px }
+  article h1 { font-size: clamp(32px, 10.5vw, 64px) }
+  article pre { padding: 16px; font-size: 13px }
+  article .snippet:has(button:not([hidden])) pre { padding-bottom: 58px }
+  article .snippet button { top: auto; bottom: 12px }
+}

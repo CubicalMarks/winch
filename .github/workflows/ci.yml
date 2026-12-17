@@ -17,6 +17,8 @@ jobs:
           persist-credentials: false
       - name: Lint Swift code
         run: make lint
+      - name: Check static documentation
+        run: make check-site-docs
       - name: Run tests
         run: make test
       - name: Build release
