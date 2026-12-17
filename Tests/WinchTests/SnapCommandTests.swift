@@ -40,7 +40,8 @@ func rejectsInvalidSnapAndUndoArguments(_ arguments: [String]) {
 }
 
 @Test(arguments: [
-    (["left", "-cycle"], [600.0, 800.0, 900.0, 300.0, 400.0], false),
+    (["left", "-cycle"], [400.0, 600.0, 800.0, 900.0, 300.0], false),
+    (["right", "-cycle", "all"], [400.0, 600.0, 800.0, 900.0, 300.0], true),
     (["right", "-cycle", "thirds"], [600.0, 800.0, 400.0], true),
     (["left", "--cycle", "fourths"], [600.0, 900.0, 300.0], false),
 ])
@@ -49,7 +50,7 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
     let bounds = CGRect(x: -1200, y: 30, width: 1200, height: 800)
     var current = CGRect(x: -900, y: 120, width: 600, height: 500)
 
-    for width in widths + [600] {
+    for width in widths + widths.prefix(1) {
         let target = try #require(command.frame(in: bounds, from: current))
         let x = fromRight ? bounds.maxX - width : bounds.minX
         #expect(target == CGRect(x: x, y: bounds.minY, width: width, height: bounds.height))
@@ -80,15 +81,15 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
 @Test func recognizesARoundedCycleFrameWithAGap() throws {
     let command = try #require(SnapCommand(arguments: ["right", "--gap", "11", "-cycle"]))
     let bounds = CGRect(x: 0, y: 24, width: 801, height: 600)
-    let half = try #require(command.frame(in: bounds))
-    #expect(half == CGRect(x: 405.5, y: 24, width: 384.5, height: 589))
+    let third = try #require(command.frame(in: bounds))
+    #expect(third == CGRect(x: 539.5, y: 24, width: 250.5, height: 589))
     let rounded = CGRect(x: 406, y: 24, width: 384, height: 589)
     #expect(
         command.frame(in: bounds, from: rounded)
             == CGRect(x: 272.5, y: 24, width: 517.5, height: 589))
 
     let moved = rounded.offsetBy(dx: 40, dy: 0)
-    #expect(command.frame(in: bounds, from: moved) == half)
+    #expect(command.frame(in: bounds, from: moved) == third)
 }
 
 @Test func rejectsAGapThatLeavesNoRoomForASnapRegion() throws {
@@ -146,9 +147,9 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
 
     #expect(quarter.width == 450)
     #expect(command.frame(in: bounds, from: clamped, for: window, continuing: progress)?.width == 600)
-    #expect(command.frame(in: bounds, from: clamped, for: anotherWindow, continuing: progress)?.width == 900)
+    #expect(command.frame(in: bounds, from: clamped, for: anotherWindow, continuing: progress)?.width == 600)
     #expect(
         command.frame(
             in: bounds, from: clamped.offsetBy(dx: 30, dy: 0), for: window, continuing: progress
-        )?.width == 900)
+        )?.width == 600)
 }

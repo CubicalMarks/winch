@@ -62,7 +62,7 @@ struct SnapCommand: Equatable {
     ) -> CGRect? {
         let widths: [Width] =
             switch settings.cycle {
-            case .all: [.half, .twoThirds, .threeQuarters, .quarter, .third]
+            case .all: [.third, .half, .twoThirds, .threeQuarters, .quarter]
             case .thirds: [.half, .twoThirds, .third]
             case .fourths: [.half, .threeQuarters, .quarter]
             case nil: [.half]
