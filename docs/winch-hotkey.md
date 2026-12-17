@@ -47,15 +47,15 @@ To stop and unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cub
 
 ## skhd compatibility
 
-For an existing skhd config, validate the file before copying its bindings.
+`winch-hotkey` draws on skhd’s simple format for binding keys to shell commands. The config format is skhd-compatible for ordinary chord-to-command bindings. If you already have an skhd config, validate it before copying its bindings. [skhd](https://github.com/asmvik/skhd#readme)
 
 ```sh
 winch-hotkey -config "${XDG_CONFIG_HOME:-$HOME/.config}/skhd/skhdrc" -check
 ```
 
-Ordinary skhd chord-to-command bindings use the same syntax. Convert modes, per-app bindings, and directives to plain bindings before migrating.
+Convert modes, per-app bindings, and directives to plain bindings before migrating.
 
-Winch also works with skhd or any hotkey runner that launches shell commands. For skhd, these example bindings call the Winch executable directly. [skhd setup and configuration](https://github.com/asmvik/skhd#readme)
+Winch also works with skhd or any hotkey runner that launches shell commands. These example skhd bindings call the Winch executable directly.
 
 ```text
 shift + cmd - left    : ~/.local/bin/winch focus left

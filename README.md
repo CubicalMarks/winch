@@ -166,9 +166,9 @@ Winch keeps the last 50 frame changes across windows and the previous focus targ
 
 ## Global hotkeys
 
-[winch-hotkey](docs/winch-hotkey.md) runs shell commands from global keyboard shortcuts. Its guide includes [an example config](docs/examples/hotkeys.conf), permission setup, and startup at login.
+Inspired by skhd’s simple approach to global shortcuts, `winch-hotkey` binds keys to shell commands and uses a skhd-compatible config format for ordinary bindings. [Setup guide](docs/winch-hotkey.md) · [Example config](docs/examples/hotkeys.conf)
 
-You can also call `winch` and `winch-switch` from skhd or any other hotkey runner. See [skhd compatibility and example bindings](docs/winch-hotkey.md#skhd-compatibility).
+Already using skhd? Both `winch` and `winch-switch` work with skhd and other hotkey runners that launch shell commands. [skhd compatibility and example bindings](docs/winch-hotkey.md#skhd-compatibility)
 
 ## Development checks
 
