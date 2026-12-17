@@ -96,18 +96,27 @@ struct SwitchCommand: Equatable {
         let discoveryBudget = AccessibilityReadBudget(duration: .milliseconds(180))
         guard let desktop = Desktop(budget: discoveryBudget) else { throw WinchError("Could not read the active desktop.") }
         timing?.mark("focused_window")
-        let displays = desktop.screenDisplays()
-        let bounds = displays.map(\.bounds)
-        let index = switchDisplayIndex(focusedFrame: desktop.focusedWindow?.frame, pointer: desktop.pointerLocation, displays: bounds)
-        guard let activeDisplay = index ?? displays.firstIndex(where: { $0.screen == NSScreen.main }) ?? displays.indices.first else {
-            throw WinchError("Could not find a display for the window switcher.")
+        let focusedFrame = desktop.focusedWindow?.frame
+        let pointer = desktop.pointerLocation
+        var display: (bounds: [CGRect], index: Int, screen: NSScreen)?
+        let selectDisplay: @MainActor () -> Void = {
+            let displays = desktop.screenDisplays()
+            let bounds = displays.map(\.bounds)
+            let index = switchDisplayIndex(focusedFrame: focusedFrame, pointer: pointer, displays: bounds)
+            if let active = index ?? displays.firstIndex(where: { $0.screen == NSScreen.main }) ?? displays.indices.first {
+                display = (bounds, active, displays[active].screen)
+            }
         }
-        let screen = displays[activeDisplay].screen
+        // Screen-scoped discovery needs the display before it can filter windows.
+        if desktopScope == .screen {
+            selectDisplay()
+            guard display != nil else { throw WinchError("Could not find a display for the window switcher.") }
+        }
         let source = desktop.focusedWindowIdentity
         let wantsPreviews = showPreviews && style == .thumbnails
         let previewsAvailable = wantsPreviews && CGPreflightScreenCaptureAccess()
         let panelStyle: SwitchStyle = wantsPreviews && !previewsAvailable ? .icons : style
-        timing?.mark("display_and_permissions")
+        timing?.mark("scope_and_permissions")
 
         var recent: [WindowIdentity] = []
         var requestPermission = false
@@ -129,13 +138,16 @@ struct SwitchCommand: Equatable {
         }
         let visible = desktop.visibleWindows()
         timing?.mark("window_server")
+        let whileReadingApps = desktopScope == .screen ? nil : selectDisplay
         let candidates = desktop.switchCandidates(
             windows: visible, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
-            byApplication: byApplication, budget: discoveryBudget, timing: timing
+            byApplication: byApplication, budget: discoveryBudget, timing: timing, whileReadingApps: whileReadingApps
         ) { frame in
-            desktopScope != .screen || displayIndex(for: frame, in: bounds) == activeDisplay
+            guard desktopScope == .screen, let display else { return true }
+            return displayIndex(for: frame, in: display.bounds) == display.index
         }
         timing?.report(windows: candidates.count)
+        guard let screen = display?.screen else { throw WinchError("Could not find a display for the window switcher.") }
         guard !candidates.isEmpty else { throw WinchError("No switchable windows found.") }
         let startsOnCurrent = candidates.first?.identity == source
         let initialIndex = hold != nil && startsOnCurrent && candidates.count > 1 ? 1 : 0

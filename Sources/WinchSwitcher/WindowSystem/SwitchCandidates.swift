@@ -149,6 +149,7 @@ extension Desktop {
         byApplication: Bool,
         budget: AccessibilityReadBudget,
         timing: SwitchDiscoveryTiming?,
+        whileReadingApps: (@MainActor () -> Void)?,
         includesFrame: (CGRect) -> Bool
     ) -> [SwitchCandidate] {
         let visible = windows.filter { includesFrame($0.frame) }
@@ -166,8 +167,23 @@ extension Desktop {
             SwitchAppRequest(pid: pid, visible: visibleByPID[pid] ?? [], inactive: inactiveByPID[pid] ?? [], hidden: hidden[pid])
         }
         timing?.mark("app_plan")
-        let snapshots = readSwitchAppSnapshots(requests, budget: budget)
-        timing?.mark("app_reads")
+        let snapshots: [pid_t: SwitchAppSnapshot]
+        if let whileReadingApps {
+            let result = Mutex([pid_t: SwitchAppSnapshot]())
+            let reads = DispatchGroup()
+            DispatchQueue.global(qos: .userInitiated).async(group: reads) {
+                let snapshots = readSwitchAppSnapshots(requests, budget: budget)
+                result.withLock { $0 = snapshots }
+            }
+            // Screen enumeration stays on the main thread while workers read Accessibility.
+            whileReadingApps()
+            reads.wait()
+            snapshots = result.withLock { $0 }
+            timing?.mark("app_reads_and_display")
+        } else {
+            snapshots = readSwitchAppSnapshots(requests, budget: budget)
+            timing?.mark("app_reads")
+        }
 
         var resolved: [(window: Window, details: SwitchWindowDetails?, otherDesktop: Bool, needsRestore: Bool)] = []
         for window in visible {
