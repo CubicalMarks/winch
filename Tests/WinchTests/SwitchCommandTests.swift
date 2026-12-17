@@ -1,6 +1,7 @@
 import CoreGraphics
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Winch
@@ -110,6 +111,66 @@ import Testing
             available, focused: current, recent: recent, byApplication: true,
             otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
         ) == [current, currentPeer, remote, minimizedElsewhere, hidden])
+}
+
+@Test func slowTitleReadLeavesAllIdentifiedWindowsInTheSwitcher() throws {
+    struct ReadState {
+        var identified: Set<CGWindowID> = []
+        var identifiedWhenSlowTitleStarted: Set<CGWindowID> = []
+        var requestedTitles: Set<CGWindowID> = []
+        var expired = false
+    }
+
+    let state = Mutex(ReadState())
+    let makeWindow: @Sendable (CGWindowID, Bool) -> DiscoveryWindowFixture = { id, minimized in
+        DiscoveryWindowFixture(
+            isMinimized: minimized,
+            readID: {
+                state.withLock { _ = $0.identified.insert(id) }
+                return id
+            },
+            readTitle: {
+                state.withLock {
+                    $0.requestedTitles.insert(id)
+                    if id == 1 {
+                        $0.identifiedWhenSlowTitleStarted = $0.identified
+                        // Simulate a title lookup that times out and consumes the remaining budget.
+                        $0.expired = true
+                        return nil
+                    }
+                    return "Window \(id)"
+                }
+            }
+        )
+    }
+    let requests = [
+        SwitchAppRequest(pid: 10, visible: [1, 2], inactive: [3], hidden: false),
+        SwitchAppRequest(pid: 20, visible: [5], inactive: [], hidden: false),
+    ]
+    let snapshots = readSwitchAppSnapshots(
+        requests, budgetExpired: { state.withLock { $0.expired } },
+        windowsForApp: { pid in
+            pid == 10 ? [makeWindow(1, false), makeWindow(2, false), makeWindow(3, true), makeWindow(4, true)] : [makeWindow(5, false)]
+        }
+    )
+    let first = try #require(snapshots[10])
+    let second = try #require(snapshots[20])
+    #expect(state.withLock { $0.identifiedWhenSlowTitleStarted } == [1, 2, 3, 4, 5])
+    #expect(first.listed == [1: false, 2: false, 3: true])
+    #expect(first.restorable.map(\.id) == [4])
+    #expect(second.listed == [5: false])
+    #expect(first.titles.isEmpty)
+    #expect(state.withLock { $0.requestedTitles }.isDisjoint(with: [2, 3, 4]))
+}
+
+private struct DiscoveryWindowFixture: SwitchDiscoveryWindow {
+    let isMinimized: Bool
+    let readID: @Sendable () -> CGWindowID
+    let readTitle: @Sendable () -> String?
+
+    var id: CGWindowID? { readID() }
+    var frame: CGRect? { CGRect(x: 0, y: 0, width: 200, height: 200) }
+    var title: String? { readTitle() }
 }
 
 @Test func inactiveDesktopsExcludeTheActiveSpaceFromEveryDisplay() {

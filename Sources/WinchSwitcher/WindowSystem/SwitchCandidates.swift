@@ -86,57 +86,98 @@ final class SwitchDiscoveryTiming {
     }
 }
 
-private struct SwitchWindowDetails: Sendable {
-    let title: String?
-    let minimized: Bool
+protocol SwitchDiscoveryWindow: Sendable {
+    var id: CGWindowID? { get }
+    var isMinimized: Bool { get }
+    var frame: CGRect? { get }
+    var title: String? { get }
 }
 
-private struct SwitchAppSnapshot: Sendable {
-    var listed: [CGWindowID: SwitchWindowDetails] = [:]
-    var restorable: [(Window, SwitchWindowDetails)] = []
+// Discovery and title reads run in consecutive phases. Each handle is used by
+// one worker at a time, and the identifying worker finishes before title reads start.
+private struct SwitchAccessibilityWindow: SwitchDiscoveryWindow, @unchecked Sendable {
+    let window: AccessibleWindow
+    var id: CGWindowID? { window.id }
+    var isMinimized: Bool { window.isMinimized }
+    var frame: CGRect? { window.frame }
+    var title: String? { window.title }
 }
 
-private struct SwitchAppRequest: Sendable {
+struct SwitchAppSnapshot: Sendable {
+    var listed: [CGWindowID: Bool] = [:]
+    var restorable: [Window] = []
+    var titles: [CGWindowID: String] = [:]
+}
+
+struct SwitchAppRequest: Sendable {
     let pid: pid_t
     let visible: Set<CGWindowID>
     let inactive: Set<CGWindowID>
     let hidden: Bool?
-
-    func read(budget: AccessibilityReadBudget) -> SwitchAppSnapshot {
-        var snapshot = SwitchAppSnapshot()
-        for window in Desktop.readAccessibleWindows(for: pid, budget: budget) ?? [] {
-            if budget.isExpired { break }
-            guard let id = window.id else { continue }
-            if visible.contains(id) || inactive.contains(id) {
-                let minimized = !visible.contains(id) && window.isMinimized
-                snapshot.listed[id] = SwitchWindowDetails(title: window.title, minimized: minimized)
-            } else if let hidden, hidden || window.isMinimized, let frame = window.frame, frame.width > 50, frame.height > 50 {
-                let details = SwitchWindowDetails(title: window.title, minimized: !hidden)
-                snapshot.restorable.append((Window(pid: pid, frame: frame, id: id), details))
-            }
-        }
-        return snapshot
-    }
 }
 
-private func readSwitchAppSnapshots(_ requests: [SwitchAppRequest], budget: AccessibilityReadBudget) -> [pid_t: SwitchAppSnapshot] {
+func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
+    _ requests: [SwitchAppRequest], budgetExpired: @Sendable () -> Bool, windowsForApp: @Sendable (pid_t) -> [Accessible]
+) -> [pid_t: SwitchAppSnapshot] {
+    let identified = readSwitchApps(requests) { request in
+        var snapshot = SwitchAppSnapshot()
+        var titleWindows: [(CGWindowID, Accessible)] = []
+        guard !budgetExpired() else { return (request.pid, snapshot, titleWindows) }
+        for window in windowsForApp(request.pid) {
+            if budgetExpired() { break }
+            guard let id = window.id else { continue }
+            if request.visible.contains(id) || request.inactive.contains(id) {
+                snapshot.listed[id] = !request.visible.contains(id) && window.isMinimized
+            } else if let hidden = request.hidden, hidden || window.isMinimized,
+                let frame = window.frame, frame.width > 50, frame.height > 50
+            {
+                snapshot.restorable.append(Window(pid: request.pid, frame: frame, id: id))
+            } else {
+                continue
+            }
+            titleWindows.append((id, window))
+        }
+        return (request.pid, snapshot, titleWindows)
+    }
+    // Optional labels can use the remaining budget once every worker has finished identifying windows.
+    let snapshots = readSwitchApps(identified) { pid, discovered, titleWindows in
+        var snapshot = discovered
+        for (id, window) in titleWindows {
+            if budgetExpired() { break }
+            snapshot.titles[id] = window.title
+        }
+        return (pid, snapshot)
+    }
+    return Dictionary(uniqueKeysWithValues: snapshots)
+}
+
+private func readSwitchApps<Input: Sendable, Output: Sendable>(
+    _ inputs: [Input], read: @Sendable (Input) -> Output
+) -> [Output] {
     let next = Mutex(0)
-    let snapshots = Mutex([pid_t: SwitchAppSnapshot]())
-    // Workers claim requests in display priority order. Accessibility handles
-    // stay on their worker, while the main thread receives only window metadata.
-    DispatchQueue.concurrentPerform(iterations: min(4, requests.count)) { _ in
-        while !budget.isExpired {
+    let results = Mutex([Output?](repeating: nil, count: inputs.count))
+    // Workers claim requests in display priority order.
+    DispatchQueue.concurrentPerform(iterations: min(4, inputs.count)) { _ in
+        while true {
             let index = next.withLock { index in
                 defer { index += 1 }
                 return index
             }
-            guard requests.indices.contains(index) else { return }
-            let request = requests[index]
-            let snapshot = request.read(budget: budget)
-            snapshots.withLock { $0[request.pid] = snapshot }
+            guard inputs.indices.contains(index) else { return }
+            let result = read(inputs[index])
+            results.withLock { $0[index] = result }
         }
     }
-    return snapshots.withLock { $0 }
+    return results.withLock { $0.compactMap { $0 } }
+}
+
+private func readSwitchAppSnapshots(_ requests: [SwitchAppRequest], budget: AccessibilityReadBudget) -> [pid_t: SwitchAppSnapshot] {
+    readSwitchAppSnapshots(
+        requests, budgetExpired: { budget.isExpired },
+        windowsForApp: { pid in
+            (Desktop.readAccessibleWindows(for: pid, budget: budget) ?? []).map { SwitchAccessibilityWindow(window: $0) }
+        }
+    )
 }
 
 extension Desktop {
@@ -185,21 +226,19 @@ extension Desktop {
             timing?.mark("app_reads")
         }
 
-        var resolved: [(window: Window, details: SwitchWindowDetails?, otherDesktop: Bool, needsRestore: Bool)] = []
-        for window in visible {
-            if let details = snapshots[window.pid]?.listed[window.id] {
-                resolved.append((window, details, false, false))
-            }
+        var resolved: [(window: Window, verified: Bool, otherDesktop: Bool, needsRestore: Bool)] = []
+        for window in visible where snapshots[window.pid]?.listed[window.id] != nil {
+            resolved.append((window, true, false, false))
         }
         for window in inactive {
-            let details = snapshots[window.pid]?.listed[window.id]
-            resolved.append((window, details, true, details?.minimized == true))
+            let minimized = snapshots[window.pid]?.listed[window.id]
+            resolved.append((window, minimized != nil, true, minimized == true))
         }
         // The Dock can own the visible representation of a minimized window.
         // Discover the actual window through its app's Accessibility list.
         var listed = Set(resolved.map { $0.window.id })
         for app in regularApps {
-            for (restorable, details) in snapshots[app.processIdentifier]?.restorable ?? [] where !listed.contains(restorable.id) {
+            for restorable in snapshots[app.processIdentifier]?.restorable ?? [] where !listed.contains(restorable.id) {
                 guard
                     let (window, otherDesktop) = offscreenSwitchWindow(
                         pid: restorable.pid, id: restorable.id, frame: restorable.frame, scope: scope,
@@ -207,16 +246,16 @@ extension Desktop {
                     )
                 else { continue }
                 listed.insert(restorable.id)
-                resolved.append((window, details, otherDesktop, true))
+                resolved.append((window, true, otherDesktop, true))
             }
         }
 
         var applications: [pid_t: (app: NSRunningApplication, launchedAt: Date, kernelLaunch: Date?, hidden: Bool)] = [:]
-        var eligible: [WindowIdentity: (window: Window, details: SwitchWindowDetails?)] = [:]
+        var eligible: [WindowIdentity: Window] = [:]
         var otherDesktops: Set<WindowIdentity> = []
         var hiddenOrMinimized: Set<WindowIdentity> = []
         var available: [WindowIdentity] = []
-        for (window, details, otherDesktop, needsRestore) in resolved {
+        for (window, verified, otherDesktop, needsRestore) in resolved {
             if applications[window.pid] == nil, let app = NSRunningApplication(processIdentifier: window.pid) {
                 let kernelLaunch = processLaunchDate(for: window.pid)
                 if let launchedAt = app.launchDate ?? kernelLaunch {
@@ -227,12 +266,12 @@ extension Desktop {
             else { continue }
             let identity = WindowIdentity(pid: window.pid, id: window.id, launchedAt: launchedAt)
             guard eligible[identity] == nil else { continue }
-            if details == nil {
+            if !verified {
                 guard otherDesktop, app.activationPolicy == .regular,
                     includesUnverifiedOtherDesktopWindow(appHidden: hidden, orderedIn: desktops?.isWindowOrderedIn(window.id))
                 else { continue }
             }
-            eligible[identity] = (window, details)
+            eligible[identity] = window
             if otherDesktop { otherDesktops.insert(identity) }
             if needsRestore || hidden { hiddenOrMinimized.insert(identity) }
             available.append(identity)
@@ -245,12 +284,12 @@ extension Desktop {
             otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
         )
         .compactMap { identity in
-            guard let (window, details) = eligible[identity], let (app, _, kernelLaunch, _) = applications[identity.pid] else {
+            guard let window = eligible[identity], let (app, _, kernelLaunch, _) = applications[identity.pid] else {
                 return nil
             }
             let (name, icon) = presentation[identity.pid] ?? (app.localizedName ?? "Window", app.icon)
             presentation[identity.pid] = (name, icon)
-            let title = (details?.title ?? window.title)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = (snapshots[window.pid]?.titles[window.id] ?? window.title)?.trimmingCharacters(in: .whitespacesAndNewlines)
             return SwitchCandidate(
                 identity: identity, title: title.flatMap { $0.isEmpty ? nil : $0 } ?? name,
                 applicationName: name, icon: icon, size: window.frame.size, otherDesktop: otherDesktops.contains(identity),
