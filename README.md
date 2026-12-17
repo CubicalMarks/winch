@@ -4,7 +4,7 @@
 
 <h1 align="center">winch</h1>
 
-<p align="center">Focus, move, resize, and snap macOS windows from the command line. Switch between windows across Spaces with a keyboard-driven visual picker.</p>
+<p align="center">Focus, move, resize, and snap macOS windows from the command line. Jump instantly between desktops and pick windows across Spaces with a keyboard-driven visual picker.</p>
 
 ## Build and install
 
@@ -52,6 +52,7 @@ winch focus last
 - Left and right prefer windows that overlap vertically by at least half the shorter window's height. Edge order applies within each group.
 - Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.
 - Windows that overlap by at least 90% of the larger window's area form a stack. Winch enters a stack at its frontmost window and cycles through its peers in a stable order. A smaller window is nested when at least 99% of its own area lies inside a stack member. A nested window whose center is behind the focused window along the requested axis is skipped. A nested window whose center is at least 10% of the focused window’s width or height ahead can take priority over an overlapping peer. For smaller shifts, the nested window gets priority when it sits in front of the next peer. The next press resumes the peer cycle.
+- If Winch cannot focus any of those candidates, it tries overlapping windows on the same display with at least half the shorter span overlapping on the other axis. It first tries windows whose centers are at least 10% of the focused window’s width or height ahead. Then it tries windows whose centers are closer than that in either direction and whose frames extend at least 16 screen points past the focused edge.
 
 ### Clear the current Space with Zen
 
@@ -93,9 +94,9 @@ alt - tab : ~/.local/bin/winch-switch -hold=option
 
 Hold the modifier and tap Tab again to cycle. Release the modifier to focus the highlighted window. The binding must consume each press, including Command–Tab, which macOS also uses for its app switcher.
 
-### Switch desktops
+### Switch desktops instantly
 
-Switch directly between macOS Spaces on the display under the pointer. The destination can be empty.
+Jump to the next, previous, or numbered macOS Space on the display under the pointer. The destination can be empty.
 
 ```sh
 winch desktop left
@@ -105,7 +106,7 @@ winch desktop 1
 
 Left and right stop at the ends. Numbers are one-based positions from left to right on that display, including full-screen Spaces. Numbered shortcuts follow the current Mission Control order. If macOS rearranges Spaces based on recent use, their numbers can change. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
 
-The command uses the same Dock gesture as the window picker’s `-desktop=all` mode and checks that macOS reached the requested desktop. Overlapping commands wait for the in-progress switch before choosing their destination, so two quick presses in the same direction can move two desktops.
+Winch sends a completed swipe directly to the Dock for a near-instant transition, then checks that macOS reached the requested desktop. The window picker’s `-desktop=all` mode uses the same gesture. Overlapping commands wait for the in-progress switch before choosing their destination, so two quick presses in the same direction can move two desktops.
 
 ### Move the focused window
 

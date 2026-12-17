@@ -70,7 +70,7 @@ enum FocusCommand: Equatable {
         for candidate in candidates {
             guard let window = desktop.findWindow(candidate) else { continue }
             if let focused, window.matches(focused) { continue }
-            guard desktop.focus(window, for: candidate.pid) else { return nil }
+            guard desktop.focus(window, for: candidate.pid) else { continue }
 
             history.focusStackTraversal = nextStackTraversal(
                 toward: direction, from: focusedID, to: candidate, in: windows, continuing: traversal

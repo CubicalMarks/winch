@@ -4,7 +4,8 @@ import Winch
 private let minimumStackOverlap: CGFloat = 0.90
 private let minimumNestedOverlap: CGFloat = 0.99
 private let minimumSharedRowOverlap: CGFloat = 0.5
-private let nestedWindowAdvanceFraction: CGFloat = 0.10
+private let minimumCenterAdvanceFraction: CGFloat = 0.10
+private let minimumExposedEdgeDepth: CGFloat = 16
 
 private func overlapArea(_ first: CGRect, _ second: CGRect) -> CGFloat {
     let intersection = first.intersection(second)
@@ -209,7 +210,8 @@ func rankedCandidates(
             // A nested window can have a forward edge even when its center is behind us.
             return !isNestedInStack(target) || direction.centerPosition(of: target.frame) >= focusedCenter
         }
-        if direction == .left || direction == .right {
+        let isHorizontal = direction == .left || direction == .right
+        if isHorizontal {
             let bySharedRow = Dictionary(grouping: directional) { window in
                 let frame = window.frame
                 let overlap = min(focusedFrame.maxY, frame.maxY) - max(focusedFrame.minY, frame.minY)
@@ -230,9 +232,9 @@ func rankedCandidates(
         let enclosingStart = directional.count
         var afterStack = localTargets[stackInsertion..<enclosingStart]
         var stackTargets: [Window] = []
+        let axisLength = focusedFarEdge - direction.edgePosition(of: focusedFrame)
+        let materialAdvance = axisLength * minimumCenterAdvanceFraction
         if !remainingStack.isEmpty {
-            let axisLength = direction.farEdgePosition(of: focusedFrame) - direction.edgePosition(of: focusedFrame)
-            let materialAdvance = axisLength * nestedWindowAdvanceFraction
             let nestedTargets = afterStack.prefix(while: isNestedInStack)
             stackTargets = nestedTargets.filter {
                 direction.centerPosition(of: $0.frame) - focusedCenter >= materialAdvance
@@ -265,7 +267,29 @@ func rankedCandidates(
             }
             ranked.insert(resume.next, at: destination)
         }
-        return ranked
+        // Keep the lower tiers available if every higher-ranked window fails to focus.
+        let rankedIDs = Set(ranked.map(\.id))
+        let overlapping = behind.filter { target in
+            guard !rankedIDs.contains(target.id), traversal?.visitedNestedIDs?.contains(target.id) != true else { return false }
+            let overlap = focusedFrame.intersection(target.frame)
+            guard !overlap.isEmpty else { return false }
+            let sharedLength = isHorizontal ? overlap.height : overlap.width
+            let shorterLength = isHorizontal ? min(focusedFrame.height, target.frame.height) : min(focusedFrame.width, target.frame.width)
+            return sharedLength >= shorterLength * minimumSharedRowOverlap
+        }
+        let centerTargets = overlapping.filter {
+            direction.centerPosition(of: $0.frame) - focusedCenter >= materialAdvance
+        }.sorted {
+            direction.centerPosition(of: $0.frame) < direction.centerPosition(of: $1.frame)
+        }
+        // Aligned centers can still leave a substantial strip beyond the focused edge.
+        let exposedTargets = overlapping.filter {
+            abs(direction.centerPosition(of: $0.frame) - focusedCenter) < materialAdvance
+                && direction.farEdgePosition(of: $0.frame) - focusedFarEdge >= minimumExposedEdgeDepth
+        }.sorted {
+            direction.farEdgePosition(of: $0.frame) > direction.farEdgePosition(of: $1.frame)
+        }
+        return ranked + frontmostStacks(in: centerTargets, zOrder: zOrder) + frontmostStacks(in: exposedTargets, zOrder: zOrder)
     }
 
     return []
