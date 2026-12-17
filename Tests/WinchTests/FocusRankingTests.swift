@@ -80,6 +80,71 @@ import Testing
     #expect(ranked.map(\.id) == [2])
 }
 
+@Test(arguments: [Direction.left, .right, .up, .down], [false, true])
+func reachesAnOverlappingWindowThatExtendsPastBothSides(_ direction: Direction, _ largerOverhang: Bool) {
+    func orient(_ frame: CGRect) -> CGRect {
+        switch direction {
+        case .left: frame
+        case .right: CGRect(x: -frame.maxX, y: frame.minY, width: frame.width, height: frame.height)
+        case .up: CGRect(x: frame.minY, y: frame.minX, width: frame.height, height: frame.width)
+        case .down: CGRect(x: frame.minY, y: -frame.maxX, width: frame.height, height: frame.width)
+        }
+    }
+
+    let reverse: Direction =
+        switch direction {
+        case .left: .right
+        case .right: .left
+        case .up: .down
+        case .down: .up
+        }
+    // Approximate the two screenshot layouts in screen points.
+    let outer = largerOverhang ? CGRect(x: 0, y: 62, width: 1304, height: 662) : CGRect(x: 0, y: 29, width: 1695, height: 722)
+    let inner = largerOverhang ? CGRect(x: 448, y: 0, width: 688, height: 542) : CGRect(x: 603, y: 0, width: 1024, height: 812)
+    let wide = Window(pid: 1, frame: orient(outer), id: 1)
+    let narrow = Window(pid: 1, frame: orient(inner), id: 2)
+
+    let outward = rankedCandidates(in: [narrow, wide], from: narrow.frame, toward: direction, focusedWindowID: narrow.id)
+    let inward = rankedCandidates(in: [wide, narrow], from: wide.frame, toward: reverse, focusedWindowID: wide.id)
+
+    #expect(outward.map(\.id) == [wide.id])
+    #expect(inward.map(\.id) == [narrow.id])
+}
+
+@Test(arguments: [Direction.up, .down, .left, .right])
+func reachesACenteredWindowThatExtendsPastTheFocusedEdge(_ direction: Direction) {
+    func orient(_ frame: CGRect) -> CGRect {
+        switch direction {
+        case .up, .down: frame
+        case .left, .right: CGRect(x: frame.minY, y: frame.minX, width: frame.height, height: frame.width)
+        }
+    }
+
+    let wideFrame = orient(CGRect(x: 0, y: 29, width: 1695, height: 722))
+    let tallFrame = orient(CGRect(x: 603, y: 0, width: 1024, height: 812))
+    let wide = Window(pid: 1, frame: wideFrame, id: 1)
+    let tall = Window(pid: 1, frame: tallFrame, id: 2)
+    let peer = Window(pid: 2, frame: wideFrame, id: 3)
+
+    let targets = rankedCandidates(in: [wide, tall], from: wide.frame, toward: direction, focusedWindowID: wide.id)
+    let stackTargets = rankedCandidates(in: [wide, tall, peer], from: wide.frame, toward: direction, focusedWindowID: wide.id)
+
+    #expect(targets.map(\.id) == [tall.id])
+    #expect(stackTargets.map(\.id) == [peer.id])
+}
+
+@Test func overlapFallbackRequiresAnExposedEdgeOrDirectionalCenterShiftAndAlignment() {
+    let focused = Window(pid: 1, frame: CGRect(x: 0, y: 0, width: 100, height: 100), id: 1)
+    let centered = Window(pid: 1, frame: CGRect(x: -11, y: 10, width: 120, height: 90), id: 2)
+    let diagonal = Window(pid: 1, frame: CGRect(x: -60, y: 90, width: 170, height: 100), id: 3)
+    let oppositeSide = Window(pid: 1, frame: CGRect(x: -30, y: 10, width: 210, height: 90), id: 4)
+
+    let ranked = rankedCandidates(
+        in: [focused, centered, diagonal, oppositeSide], from: focused.frame, toward: .left, focusedWindowID: focused.id)
+
+    #expect(ranked.isEmpty)
+}
+
 @Test(arguments: [
     (Direction.right, false), (.down, false), (.left, true), (.up, true),
 ])

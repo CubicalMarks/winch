@@ -52,6 +52,7 @@ winch focus last
 - Left and right prefer windows that overlap vertically by at least half the shorter window's height. Edge order applies within each group.
 - Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.
 - Windows that overlap by at least 90% of the larger window's area form a stack. Winch enters a stack at its frontmost window and cycles through its peers in a stable order. A smaller window is nested when at least 99% of its own area lies inside a stack member. A nested window whose center is behind the focused window along the requested axis is skipped. A nested window whose center is at least 10% of the focused window’s width or height ahead can take priority over an overlapping peer. For smaller shifts, the nested window gets priority when it sits in front of the next peer. The next press resumes the peer cycle.
+- If those rules find no target, Winch can focus an overlapping window on the same display when at least half the shorter span overlaps on the other axis. It first looks for a center at least 10% of the focused window’s width or height ahead. If the centers are closer than that in either direction, it looks for a window that extends at least 16 screen points past the focused edge.
 
 ### Clear the current Space with Zen
 
