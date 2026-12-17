@@ -47,7 +47,6 @@ package struct WindowHistory: Codable, Equatable {
     package var focusStackTraversal: FocusStackTraversal?
     package var lastSnapCycle: SnapCycleProgress?
     package var requestedPreviewAccess: Bool?
-    var zenChanges: [ZenChange]?
 
     package var recentWindows: [WindowIdentity] { recentFocus ?? [] }
 

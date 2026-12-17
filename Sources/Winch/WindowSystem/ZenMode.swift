@@ -1,25 +1,24 @@
 import AppKit
 import CoreGraphics
 
-enum ZenChange: Codable, Equatable {
-    case hideApplication(pid: pid_t, launchedAt: Date)
-    case minimizeWindow(WindowIdentity)
-}
-
-enum ZenChangeResult {
-    case changed
-    case unavailable
-    case failed
-}
-
 private let zenApplicationVisibilityTimeout: Duration = .milliseconds(300)
 private let zenWindowRestoreTimeout: Duration = .milliseconds(250)
 private let zenFocusRestoreTimeout: Duration = .milliseconds(350)
 
 func setZenApplicationHidden(
-    _ hidden: Bool, isHidden: () -> Bool, isTerminated: () -> Bool, request: () -> Bool
+    _ hidden: Bool, pendingHideThrough: Date? = nil,
+    isHidden: () -> Bool, isTerminated: () -> Bool, request: () -> Bool
 ) -> ZenChangeResult {
-    guard !isTerminated(), isHidden() != hidden else { return .unavailable }
+    guard !isTerminated() else { return .unavailable }
+    if isHidden() == hidden {
+        guard !hidden,
+            ZenRestoreRecord.waitForPendingChange(
+                through: pendingHideThrough,
+                observed: {
+                    isTerminated() || isHidden()
+                }), !isTerminated()
+        else { return .unavailable }
+    }
     // AppKit can report failure before the requested visibility change arrives.
     _ = request()
     let observed = confirmAccessibilityChange(timeout: zenApplicationVisibilityTimeout, processEvents: true) {
@@ -29,47 +28,31 @@ func setZenApplicationHidden(
     return observed ? .changed : .failed
 }
 
-extension WindowHistory {
-    mutating func enterZen(
-        _ changes: [ZenChange], apply: (ZenChange) -> ZenChangeResult,
-        checkpoint: (WindowHistory) throws(WinchError) -> Void
-    ) throws(WinchError) {
-        var failures = 0
-        for change in changes {
-            // Save the restoration record before asking macOS to change visibility.
-            zenChanges = (zenChanges ?? []) + [change]
-            try checkpoint(self)
-            switch apply(change) {
-            case .changed:
-                continue
-            case .unavailable:
-                break
-            case .failed:
-                failures += 1
-            }
-            forgetZenChange(change)
-            try checkpoint(self)
-        }
-        if failures > 0 { throw WinchError("Zen could not hide or minimize \(failures) item(s).") }
+func restoreZenWindow<T>(
+    _ id: CGWindowID, in windows: [CGWindowID: T]?, pendingThrough: Date? = nil,
+    isMinimized: (T) -> Bool?, restore: (T) -> Void
+) -> ZenChangeResult {
+    guard let windows else { return .failed }
+    guard let window = windows[id] else { return .unavailable }
+    guard let minimized = isMinimized(window) else { return .failed }
+    if !minimized && !ZenRestoreRecord.waitForPendingChange(through: pendingThrough, observed: { isMinimized(window) == true }) {
+        return isMinimized(window) == false ? .unavailable : .failed
     }
 
-    mutating func leaveZen(
-        restore: (ZenChange) -> ZenChangeResult, checkpoint: (WindowHistory) throws(WinchError) -> Void
-    ) throws(WinchError) {
-        for change in (zenChanges ?? []).reversed() {
-            if case .failed = restore(change) { continue }
-            forgetZenChange(change)
-            try checkpoint(self)
-        }
-        if let zenChanges {
-            throw WinchError("Zen could not restore \(zenChanges.count) item(s). Run winch zen to retry.")
-        }
+    restore(window)
+    let restored = confirmAccessibilityChange(timeout: zenWindowRestoreTimeout, processEvents: true) {
+        isMinimized(window) == false
     }
+    return restored ? .changed : .failed
+}
 
-    private mutating func forgetZenChange(_ change: ZenChange) {
-        zenChanges?.removeAll { $0 == change }
-        if zenChanges?.isEmpty == true { zenChanges = nil }
-    }
+func completeZenRestore(
+    _ restore: () throws(WinchError) -> Void, preserveFocus: () -> Bool?
+) throws(WinchError) {
+    var errors: [String] = []
+    do { try restore() } catch { errors.append(error.message) }
+    if preserveFocus() == false { errors.append("Zen could not return focus to the previous window.") }
+    if !errors.isEmpty { throw WinchError(errors.joined(separator: "\n")) }
 }
 
 func zenTargets(
@@ -95,37 +78,26 @@ func zenTargets(
 
 extension Desktop {
     package func toggleZen() throws(WinchError) {
-        try withWindowHistory { (history, checkpoint) throws(WinchError) in
-            if history.zenChanges != nil {
-                let focusBeforeRestore = focusedWindowIdentity
-                defer {
-                    if let identity = focusBeforeRestore, let window = focusedWindow, window.id == identity.id,
-                        zenApplication(identity.pid, launchedAt: identity.launchedAt) != nil
-                    {
-                        _ = focus(window, for: identity.pid, timeout: zenFocusRestoreTimeout, visibleTarget: identity)
-                    }
+        try withWindowLock { () throws(WinchError) in
+            let storage: SharedSessionRecord
+            var record: ZenRestoreRecord
+            do {
+                storage = try SharedSessionRecord(name: LoginSharedMemory.name(prefix: "winchzen1"))
+                record = try ZenRestoreRecord.load(from: storage) {
+                    try SharedSessionRecord(name: SharedWindowHistory.regionName())
                 }
-                // A Zen session minimizes windows in only one application.
-                var windows: [CGWindowID: AccessibleWindow]?
-                try history.leaveZen(
-                    restore: { change in
-                        switch change {
-                        case .hideApplication(let pid, let launchedAt):
-                            guard let app = zenApplication(pid, launchedAt: launchedAt) else { return .unavailable }
-                            return setZenApplicationHidden(false, isHidden: { app.isHidden }, isTerminated: { app.isTerminated }) {
-                                app.unhide()
-                            }
-                        case .minimizeWindow(let identity):
-                            guard zenApplication(identity.pid, launchedAt: identity.launchedAt) != nil else { return .unavailable }
-                            if windows == nil { windows = zenWindows(for: identity.pid) }
-                            guard let window = windows?[identity.id], window.minimizedState == true else { return .unavailable }
-                            _ = window.restore()
-                            let restored = confirmAccessibilityChange(timeout: zenWindowRestoreTimeout, processEvents: true) {
-                                window.minimizedState != true
-                            }
-                            return restored ? .changed : .failed
-                        }
-                    }, checkpoint: checkpoint)
+            } catch {
+                throw WinchError("Could not read the Zen restore record: \(error.localizedDescription)")
+            }
+
+            func checkpoint(_ record: ZenRestoreRecord) throws(WinchError) {
+                do { try storage.save(record) } catch {
+                    throw WinchError("Could not save the Zen restore record: \(error.localizedDescription)")
+                }
+            }
+
+            if !record.entries.isEmpty {
+                try restoreZen(&record, checkpoint: checkpoint)
                 return
             }
 
@@ -136,7 +108,15 @@ extension Desktop {
                 )
             else { throw WinchError("No focused window on the current Space for Zen.") }
 
-            let windows = targets.siblingWindows.isEmpty ? [:] : zenWindows(for: focused.pid)
+            let windows: [CGWindowID: AccessibleWindow]
+            if targets.siblingWindows.isEmpty {
+                windows = [:]
+            } else {
+                guard let readable = readZenWindows(for: focused.pid) else {
+                    throw WinchError("Zen could not read the focused app’s windows.")
+                }
+                windows = readable
+            }
             let applications = targets.applications.compactMap { pid -> ZenChange? in
                 guard let app = NSRunningApplication(processIdentifier: pid), !app.isHidden,
                     app.activationPolicy != .prohibited, let launchedAt = app.windowIdentityLaunchDate
@@ -147,7 +127,7 @@ extension Desktop {
                 guard windows[id]?.minimizedState == false else { return nil }
                 return .minimizeWindow(WindowIdentity(pid: focused.pid, id: id, launchedAt: focused.launchedAt))
             }
-            try history.enterZen(
+            try record.enter(
                 applications + siblings,
                 apply: { change in
                     switch change {
@@ -164,9 +144,60 @@ extension Desktop {
         }
     }
 
-    private func zenWindows(for pid: pid_t) -> [CGWindowID: AccessibleWindow] {
-        Dictionary(
-            accessibleWindows(for: pid).compactMap { window in
+    private func restoreZen(
+        _ record: inout ZenRestoreRecord, checkpoint: (ZenRestoreRecord) throws(WinchError) -> Void
+    ) throws(WinchError) {
+        let focusBeforeRestore = focusedWindowIdentity
+        // A Zen session minimizes windows in only one application.
+        let minimizedApp = record.entries.lazy.compactMap { entry -> WindowIdentity? in
+            if case .minimizeWindow(let identity) = entry.change { return identity }
+            return nil
+        }.first
+        let windows = minimizedApp.flatMap { identity in
+            zenApplication(identity.pid, launchedAt: identity.launchedAt) == nil ? nil : readZenWindows(for: identity.pid)
+        }
+
+        try completeZenRestore(
+            { () throws(WinchError) in
+                try record.leave(
+                    restore: { entry in
+                        switch entry.change {
+                        case .hideApplication(let pid, let launchedAt):
+                            guard let app = zenApplication(pid, launchedAt: launchedAt) else { return .unavailable }
+                            return setZenApplicationHidden(
+                                false, pendingHideThrough: entry.pendingThrough,
+                                isHidden: { app.isHidden }, isTerminated: { app.isTerminated }
+                            ) {
+                                app.unhide()
+                            }
+                        case .minimizeWindow(let identity):
+                            guard zenApplication(identity.pid, launchedAt: identity.launchedAt) != nil else { return .unavailable }
+                            return restoreZenWindow(
+                                identity.id, in: windows, pendingThrough: entry.pendingThrough,
+                                isMinimized: { $0.minimizedState }, restore: { _ = $0.restore() })
+                        }
+                    }, checkpoint: checkpoint)
+            },
+            preserveFocus: {
+                guard let identity = focusBeforeRestore, let original = focusedWindow,
+                    zenApplication(identity.pid, launchedAt: identity.launchedAt) != nil
+                else { return nil }
+                let window: AccessibleWindow
+                if original.id == identity.id {
+                    window = original
+                } else {
+                    guard let available = readZenWindows(for: identity.pid) else { return false }
+                    guard let match = available[identity.id] else { return nil }
+                    window = match
+                }
+                return focus(window, for: identity.pid, timeout: zenFocusRestoreTimeout, visibleTarget: identity)
+            })
+    }
+
+    private func readZenWindows(for pid: pid_t) -> [CGWindowID: AccessibleWindow]? {
+        guard let windows = readAccessibleWindows(for: pid) else { return nil }
+        return Dictionary(
+            windows.compactMap { window in
                 window.id.map { ($0, window) }
             }, uniquingKeysWith: { first, _ in first })
     }

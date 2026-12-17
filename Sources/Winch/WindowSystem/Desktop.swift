@@ -70,9 +70,22 @@ package struct Desktop {
     }
 
     package func accessibleWindows(for pid: pid_t, budget: AccessibilityReadBudget? = nil) -> [AccessibleWindow] {
+        readAccessibleWindows(for: pid, budget: budget) ?? []
+    }
+
+    func readAccessibleWindows(for pid: pid_t, budget: AccessibilityReadBudget? = nil) -> [AccessibleWindow]? {
         let app = AXUIElementCreateApplication(pid)
-        let windows: [AXUIElement] = accessibilityAttribute(app, kAXWindowsAttribute, budget: budget) ?? []
-        return windows.map { AccessibleWindow($0, budget: budget) }
+        guard budget?.prepare(app) != false else { return nil }
+
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) {
+        case .success:
+            return (value as? [AXUIElement])?.map { AccessibleWindow($0, budget: budget) }
+        case .noValue, .attributeUnsupported:
+            return []
+        default:
+            return nil
+        }
     }
 
     package func identity(for window: Window) -> WindowIdentity? {

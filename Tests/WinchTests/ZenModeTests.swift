@@ -30,66 +30,151 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
     #expect(zenTargets(onScreen: Array(windows.dropFirst()), focused: focused, separateSpaces: separateSpaces, displays: displays) == nil)
 }
 
-@Test func zenRestoresOnlyRecordedChangesAndSkipsMissingTargets() throws {
-    let region = "/winch-zen-\(UUID().uuidString.prefix(16))"
-    defer { _ = shm_unlink(region) }
-    let storage = try SharedWindowHistory(name: region)
+@Test func zenRecordSurvivesOlderWindowHistoryWrites() throws {
+    let zenName = "/winch-zen-\(UUID().uuidString.prefix(16))"
+    let historyName = "/winch-test-\(UUID().uuidString.prefix(16))"
+    defer {
+        _ = shm_unlink(zenName)
+        _ = shm_unlink(historyName)
+    }
+    let storage = try SharedSessionRecord(name: zenName)
+    let legacy = try SharedSessionRecord(name: historyName)
     let launch = Date(timeIntervalSince1970: 12345)
     let hidden = ZenChange.hideApplication(pid: 200, launchedAt: launch)
     let minimized = ZenChange.minimizeWindow(WindowIdentity(pid: 100, id: 2, launchedAt: launch))
     let alreadyHidden = ZenChange.hideApplication(pid: 300, launchedAt: launch)
-    let alreadyMinimized = ZenChange.minimizeWindow(WindowIdentity(pid: 100, id: 3, launchedAt: launch))
-    var history = try storage.load()
 
-    try history.enterZen(
-        [hidden, alreadyHidden, minimized, alreadyMinimized],
+    // The prototype wrote its Zen record into the same payload as normal window history.
+    struct LegacyZenPayload: Encodable {
+        let frameChanges: [String] = []
+        let zenChanges: [ZenChange]
+    }
+    try legacy.save(LegacyZenPayload(zenChanges: [hidden]))
+    var record = try ZenRestoreRecord.load(from: storage) { legacy }
+    try record.enter(
+        [minimized, alreadyHidden],
         apply: { change in
-            #expect((try? storage.load().zenChanges?.last) == change)
-            return change == hidden || change == minimized ? .changed : .unavailable
+            let saved = try? storage.load(ZenRestoreRecord.self)
+            #expect(saved?.entries.last?.change == change)
+            #expect(saved?.entries.last?.pendingThrough != nil)
+            return change == minimized ? .changed : .unavailable
         },
         checkpoint: { saved throws(WinchError) in
             do { try storage.save(saved) } catch { throw WinchError(error.localizedDescription) }
-        }
-    )
+        })
 
-    let reopened = try SharedWindowHistory(name: region)
-    var resumed = try reopened.load()
-    #expect(resumed.zenChanges == [hidden, minimized])
+    // Like a pre-Zen picker, decode and rewrite only the known history fields.
+    let pickerHistory = try SharedWindowHistory(name: historyName)
+    var history = try pickerHistory.load()
+    history.requestedPreviewAccess = true
+    try pickerHistory.save(history)
+
+    let reopened = try SharedSessionRecord(name: zenName)
+    var resumed = try ZenRestoreRecord.load(from: reopened) { legacy }
+    #expect(resumed.entries.map(\.change) == [hidden, minimized])
+    #expect(resumed.entries.allSatisfy { $0.pendingThrough == nil })
     var restoreAttempts: [ZenChange] = []
-    try resumed.leaveZen(
-        restore: { change in
-            restoreAttempts.append(change)
-            return change == minimized ? .unavailable : .changed
+    try resumed.leave(
+        restore: { entry in
+            restoreAttempts.append(entry.change)
+            return entry.change == minimized ? .unavailable : .changed
         },
         checkpoint: { saved throws(WinchError) in
             do { try reopened.save(saved) } catch { throw WinchError(error.localizedDescription) }
-        }
-    )
-
+        })
     #expect(restoreAttempts == [minimized, hidden])
-    #expect(try storage.load().zenChanges == nil)
+
+    // An empty dedicated record must never import the prototype's payload again.
+    try legacy.save(LegacyZenPayload(zenChanges: [hidden]))
+    #expect(try ZenRestoreRecord.load(from: storage) { legacy }.entries.isEmpty)
 }
 
 @Test func zenRetainsOnlyFailedRestorationsForRetry() throws {
     let launch = Date(timeIntervalSince1970: 12345)
     let refused = ZenChange.hideApplication(pid: 200, launchedAt: launch)
     let unavailable = ZenChange.hideApplication(pid: 300, launchedAt: launch)
-    var history = WindowHistory()
-    history.zenChanges = [unavailable, refused]
+    var record = ZenRestoreRecord(entries: [.init(change: unavailable), .init(change: refused)])
 
     var attempts: [ZenChange] = []
     #expect(throws: WinchError.self) {
-        try history.leaveZen(
-            restore: { change in
-                attempts.append(change)
-                return change == refused ? .failed : .unavailable
+        try record.leave(
+            restore: { entry in
+                attempts.append(entry.change)
+                return entry.change == refused ? .failed : .unavailable
             }, checkpoint: { _ in })
     }
     #expect(attempts == [refused, unavailable])
-    #expect(history.zenChanges == [refused])
+    #expect(record.entries.map(\.change) == [refused])
 
-    try history.leaveZen(restore: { _ in .changed }, checkpoint: { _ in })
-    #expect(history.zenChanges == nil)
+    try record.leave(restore: { _ in .changed }, checkpoint: { _ in })
+    #expect(record.entries.isEmpty)
+}
+
+@Test func zenRestoresAnAppThatHidesAfterTheInitialConfirmationFails() throws {
+    let change = ZenChange.hideApplication(pid: 200, launchedAt: Date(timeIntervalSince1970: 12345))
+    var record = ZenRestoreRecord()
+    #expect(throws: WinchError.self) {
+        try record.enter([change], apply: { _ in .failed }, checkpoint: { _ in })
+    }
+    let entry = try #require(record.entries.first)
+    #expect(entry.change == change)
+    #expect(entry.pendingThrough != nil)
+
+    var readsBeforeUnhide = 0
+    var unhideRequested = false
+    try record.leave(
+        restore: { pending in
+            setZenApplicationHidden(
+                false, pendingHideThrough: pending.pendingThrough,
+                isHidden: {
+                    if unhideRequested { return false }
+                    readsBeforeUnhide += 1
+                    return readsBeforeUnhide >= 3
+                }, isTerminated: { false },
+                request: {
+                    unhideRequested = true
+                    return false
+                })
+        }, checkpoint: { _ in })
+
+    #expect(unhideRequested)
+    #expect(record.entries.isEmpty)
+}
+
+@Test func zenKeepsAWindowWhenAccessibilityCannotReadItsListOrMinimizedState() {
+    let id: CGWindowID = 5
+    let unreadable: [CGWindowID: Bool]? = nil
+    #expect(restoreZenWindow(id, in: unreadable, isMinimized: { $0 }, restore: { _ in }) == .failed)
+    #expect(restoreZenWindow(id, in: [:], isMinimized: { (_: Bool) in true }, restore: { _ in }) == .unavailable)
+    #expect(restoreZenWindow(id, in: [id: true], isMinimized: { _ in nil }, restore: { _ in }) == .failed)
+
+    var requested = false
+    var readsAfterRequest = 0
+    let result = restoreZenWindow(
+        id, in: [id: true],
+        isMinimized: { _ in
+            if !requested { return true }
+            readsAfterRequest += 1
+            return readsAfterRequest == 1 ? nil : false
+        }, restore: { _ in requested = true })
+    #expect(result == .changed)
+    #expect(readsAfterRequest >= 2)
+}
+
+@Test func zenReportsFailedFocusHandoffAfterRestoringVisibility() throws {
+    var visibilityRestored = false
+    let error = try #require(throws: WinchError.self) {
+        try completeZenRestore(
+            {
+                visibilityRestored = true
+            },
+            preserveFocus: {
+                #expect(visibilityRestored)
+                return false
+            })
+    }
+    #expect(error.message.contains("could not return focus"))
+    try completeZenRestore({}, preserveFocus: { nil })
 }
 
 @Test(arguments: [true, false])

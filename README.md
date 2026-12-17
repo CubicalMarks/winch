@@ -57,7 +57,7 @@ winch focus last
 
 Run `winch zen` to keep the focused window visible, hide the other apps with windows on its current Space, and minimize the focused app’s other windows on that Space. When displays have separate Spaces, Zen starts from the focused window’s display. Hiding an app also hides its windows on other Spaces.
 
-Run `winch zen` again, even from a different Space, to restore what Winch changed and keep focus on the window you were using when you ran restore. Zen uses a single session for the login and skips apps and windows that are gone or already restored. The record lives in login-session shared memory, so each invocation can exit immediately after its work completes.
+Run `winch zen` again, even from a different Space, to restore what Winch changed and keep focus on the window you were using when you ran restore. Zen uses a single session for the login and skips apps and windows that are gone or already restored. Zen keeps its restore record in a dedicated login-session shared-memory region, so each invocation can exit immediately after its work completes.
 
 ### Pick a window visually
 
