@@ -10,6 +10,10 @@ enum SwitchHold: UInt8 {
     var symbol: String { self == .command ? "command" : "option" }
 }
 
+enum SwitchStyle: String {
+    case thumbnails, icons, titles
+}
+
 struct SwitchCommand: Equatable {
     static let defaultThumbnailWidth = 280
     static let thumbnailWidths = 128...640
@@ -20,17 +24,20 @@ struct SwitchCommand: Equatable {
     var desktopScope: SwitchDesktopScope = .current
     var hold: SwitchHold?
     var showPreviews = true
+    var style: SwitchStyle = .thumbnails
     var requestPreviewAccess = false
     var thumbnailWidth = Self.defaultThumbnailWidth
     var fadeMilliseconds = 0
 
     static let usage = """
-        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
+        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-style=thumbnails|icons|titles] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
                winch-switch -request-preview-access
 
         Tab or arrows to select, Return to switch, Escape to cancel.
+        Type to filter by application or window title when opened without -hold.
         Selecting a minimized window restores it.
         With -hold, run the shortcut again to cycle and release the modifier to switch.
+        Press S while holding the modifier to keep the picker open for search. Release, type, and press Return.
         Thumbnail width defaults to \(defaultThumbnailWidth) screen points.
         -fade animates the panel in and out in \(defaultFadeMilliseconds) ms per direction.
         Pass \(fadeMillisecondsRange.lowerBound)–\(fadeMillisecondsRange.upperBound) ms to set the duration. 0 or Reduce Motion disables the panel fade.
@@ -48,6 +55,9 @@ struct SwitchCommand: Equatable {
             case "-desktop=all": desktopScope = .all
             case "-desktop=current", "-display=all": desktopScope = .current
             case "-desktop=screen", "-display=current": desktopScope = .screen
+            case _ where argument.hasPrefix("-style="):
+                guard let style = SwitchStyle(rawValue: String(argument.dropFirst("-style=".count))) else { return nil }
+                self.style = style
             case "-hold=cmd", "-hold=command":
                 guard hold != .option else { return nil }
                 hold = .command
@@ -92,14 +102,16 @@ struct SwitchCommand: Equatable {
         }
         let screen = displays[activeDisplay].screen
         let source = desktop.focusedWindowIdentity
-        let previewsAvailable = showPreviews && CGPreflightScreenCaptureAccess()
+        let wantsPreviews = showPreviews && style == .thumbnails
+        let previewsAvailable = wantsPreviews && CGPreflightScreenCaptureAccess()
+        let panelStyle: SwitchStyle = wantsPreviews && !previewsAvailable ? .icons : style
 
         var recent: [WindowIdentity] = []
         var requestPermission = false
         let savedHistory =
             (try? desktop.withWindowHistory(skipIfBusy: true) { history in
                 recent = history.recentWindows
-                if showPreviews && !previewsAvailable && history.requestedPreviewAccess != true {
+                if wantsPreviews && !previewsAvailable && history.requestedPreviewAccess != true {
                     history.requestedPreviewAccess = true
                     requestPermission = true
                 }
@@ -127,7 +139,7 @@ struct SwitchCommand: Equatable {
         let controller = SwitchPanel(
             candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
             hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor,
-            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles
+            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles, style: panelStyle
         )
         let selection = try controller.pick { (selection) throws(WinchError) in
             try focus(selection, from: source, in: desktop, using: desktops)

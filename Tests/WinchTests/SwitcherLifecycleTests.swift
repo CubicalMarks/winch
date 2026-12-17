@@ -16,14 +16,29 @@ private let showPanelKey = "WINCH_SWITCHER_TEST_VISIBLE"
 
 enum SwitcherDismissal: String, CaseIterable {
     case escape
+    case search
+    case commandSearch
+    case optionSearch
     case releaseEvent
     case releasePoll
     case releaseEventDuringHandoff
 
-    var hold: SwitchHold? { self == .escape ? nil : .command }
+    var hold: SwitchHold? {
+        switch self {
+        case .escape, .search: nil
+        case .optionSearch: .option
+        default: .command
+        }
+    }
+
+    var searches: Bool { self == .search || self == .commandSearch || self == .optionSearch }
 }
 
-@Test(.enabled(if: ProcessInfo.processInfo.environment["WINCH_TEST_SWITCHER"] == "1"), .serialized, arguments: SwitcherDismissal.allCases)
+private let lifecycleCases = SwitcherDismissal.allCases.filter {
+    !$0.searches || ProcessInfo.processInfo.environment[showPanelKey] == "1"
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["WINCH_TEST_SWITCHER"] == "1"), .serialized, arguments: lifecycleCases)
 func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
     let files = FileManager.default
     let id = UUID().uuidString
@@ -83,10 +98,11 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
             pids.append(try fixture.pid())
         }
         try waitFor("Only the picker must remain before dismissal.") { pids.filter(isRunning) == [winnerPID] }
-        let expected = dismissal.hold == nil ? 0 : 2 + fixtureCount - 1 + livePressCount
+        let heldSelection = 2 + fixtureCount - 1 + livePressCount
+        let expected = dismissal.searches ? 7 : dismissal.hold == nil ? 0 : heldSelection
         if dismissal.hold != nil {
             try waitFor("The socket must advance the selection before Command is released.") {
-                (try? winner.read("selection")) == String(expected)
+                (try? winner.read("selection")) == String(heldSelection)
             }
         }
         try winner.write("dismiss")
@@ -207,14 +223,32 @@ private struct PickerFixture: Sendable {
             hold: dismissal.hold, showPreviews: false, fadeDuration: fadeDuration, cycles: socket
         )
         let panel = try #require(app.windows.first { $0 is NSPanel })
-        let expectedFrame = SwitchPanelLayout(area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil).frame
+        let expectedFrame = SwitchPanelLayout(
+            area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil
+        ).frame
         var observedSelection: Int?
+        var typedSearch = false
+        var sentSearchTrigger = false
+        var releasedSearchModifier = false
+        func post(_ key: Int, characters: String, type: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []) {
+            guard
+                let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                    characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(key)
+                )
+            else { return }
+            app.postEvent(event, atStart: false)
+        }
         let timer = Timer(timeInterval: 0.02, repeats: true) { timer in
             let sentDismissal = MainActor.assumeIsolated {
                 let visible = app.windows.filter(\.isVisible)
                 guard app.isRunning, !showPanel || panel.isKeyWindow else { return false }
                 if !exists("opened") {
                     let presentationMatches = showPanel ? visible.count == 1 && visible.first === panel : visible.isEmpty
+                    if showPanel {
+                        let search = panel.contentView?.subviews.first { $0 is NSSearchField }
+                        XCTAssertGreaterThanOrEqual(search?.frame.minY ?? 0, 12, "The search field needs room above the panel edge.")
+                    }
                     let ready = presentationMatches && framesMatch(panel.frame, expectedFrame) && panel.animationBehavior == .none
                     let state = ready ? "ready" : "\(panel.frame) vs \(expectedFrame), visible windows \(visible.count)"
                     do { try write("opened", contents: state) } catch { XCTFail("Could not record the open picker. \(error)") }
@@ -226,17 +260,31 @@ private struct PickerFixture: Sendable {
                     }
                 }
                 guard dismissal != .releasePoll, exists("dismiss") else { return false }
-                let releasing = dismissal.hold != nil
-                let characters = releasing ? "" : "\u{1B}"
-                guard
-                    let event = NSEvent.keyEvent(
-                        with: releasing ? .flagsChanged : .keyDown, location: .zero, modifierFlags: releasing ? [.option] : [],
-                        timestamp: 0, windowNumber: panel.windowNumber, context: nil,
-                        characters: characters, charactersIgnoringModifiers: characters,
-                        isARepeat: false, keyCode: UInt16(releasing ? kVK_Command : kVK_Escape)
-                    )
-                else { return false }
-                app.postEvent(event, atStart: false)
+                if dismissal.searches {
+                    if let hold = dismissal.hold, !releasedSearchModifier {
+                        if !sentSearchTrigger {
+                            post(kVK_ANSI_S, characters: "s", flags: hold.modifier)
+                            post(kVK_ANSI_S, characters: "s", type: .keyUp, flags: hold.modifier)
+                            sentSearchTrigger = true
+                        } else if panel.contentView?.subviews.contains(where: { ($0 as? NSSearchField)?.isEditable == true }) == true {
+                            post(hold == .command ? kVK_Command : kVK_Option, characters: "", type: .flagsChanged)
+                            releasedSearchModifier = true
+                        }
+                        return false
+                    }
+                    // Send the filter and Return as separate events to the panel's text field.
+                    if !typedSearch {
+                        post(kVK_ANSI_7, characters: "7")
+                        typedSearch = true
+                        return false
+                    }
+                    guard picker.selectedIndex == 6 else { return false }
+                    post(kVK_Return, characters: "\r")
+                } else if dismissal.hold != nil {
+                    post(kVK_Command, characters: "", type: .flagsChanged, flags: [.option])
+                } else {
+                    post(kVK_Escape, characters: "\u{1B}")
+                }
                 return true
             }
             if sentDismissal { timer.invalidate() }
@@ -246,7 +294,10 @@ private struct PickerFixture: Sendable {
         let faded = showPanel && fadeDuration > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         var handoffs: [CGWindowID] = []
         let result = try picker.pick(
-            modifierFlags: { dismissal == .releasePoll && exists("dismiss") ? [.option] : [.command, .option] },
+            modifierFlags: {
+                if releasedSearchModifier { return [] }
+                return dismissal == .releasePoll && exists("dismiss") ? [.option] : [.command, .option]
+            },
             showPanel: showPanel,
             onSelection: { (selection) throws(WinchError) in
                 handoffs.append(selection.identity.id)
