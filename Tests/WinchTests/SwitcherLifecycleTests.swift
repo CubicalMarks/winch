@@ -254,7 +254,11 @@ private struct PickerFixture: Sendable {
                     let presentationMatches = showPanel ? visible.count == 1 && visible.first === panel : visible.isEmpty
                     if showPanel {
                         let search = panel.contentView?.subviews.first { $0 is NSSearchField }
-                        XCTAssertGreaterThanOrEqual(search?.frame.minY ?? 0, 12, "The search field needs room above the panel edge.")
+                        if dismissal.hold == nil {
+                            XCTAssertGreaterThanOrEqual(search?.frame.minY ?? 0, 12, "The search field needs room above the panel edge.")
+                        } else {
+                            XCTAssertNil(search, "Hold mode should create the search field only when search starts.")
+                        }
                     }
                     let ready = presentationMatches && framesMatch(panel.frame, expectedFrame) && panel.animationBehavior == .none
                     let state = ready ? "ready" : "\(panel.frame) vs \(expectedFrame), visible windows \(visible.count)"
@@ -273,7 +277,10 @@ private struct PickerFixture: Sendable {
                             post(kVK_ANSI_S, characters: "s", flags: hold.modifier)
                             post(kVK_ANSI_S, characters: "s", type: .keyUp, flags: hold.modifier)
                             sentSearchTrigger = true
-                        } else if panel.contentView?.subviews.contains(where: { ($0 as? NSSearchField)?.isEditable == true }) == true {
+                        } else if let search = panel.contentView?.subviews.first(where: { $0 is NSSearchField }) as? NSSearchField,
+                            search.isEditable
+                        {
+                            XCTAssertGreaterThanOrEqual(search.frame.minY, 12)
                             post(hold == .command ? kVK_Command : kVK_Option, characters: "", type: .flagsChanged)
                             releasedSearchModifier = true
                         }

@@ -79,6 +79,11 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         host.frame = container.bounds
         host.autoresizingMask = [.width, .height]
         container.addSubview(host)
+        if model.isSearching { searchField = installSearchField(in: container) }
+        panel.contentView = container
+    }
+
+    private func installSearchField(in container: NSView) -> NSSearchField {
         let searchWidth = max(1, min(320, container.bounds.width - 2 * layout.padding))
         let searchHeight: CGFloat = 24
         let search = NSSearchField(
@@ -89,12 +94,9 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         search.placeholderString = "Search windows"
         search.setAccessibilityLabel("Search windows")
         search.alphaValue = 0
-        search.isEditable = model.isSearching
-        search.isSelectable = model.isSearching
         search.delegate = self
         container.addSubview(search)
-        searchField = search
-        panel.contentView = container
+        return search
     }
 
     private var shouldFade: Bool {
@@ -263,13 +265,13 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     }
 
     private func beginHeldSearch(key: Int) {
-        guard let searchField else { return }
+        guard let container = panel.contentView else { return }
         searchTriggerKey = key
         model.isSearching = true
-        revealSearchField(searchField)
-        searchField.isEditable = true
-        searchField.isSelectable = true
-        panel.makeFirstResponder(searchField)
+        let search = installSearchField(in: container)
+        searchField = search
+        revealSearchField(search)
+        panel.makeFirstResponder(search)
     }
 
     private func revealSearchField(_ field: NSSearchField) {
