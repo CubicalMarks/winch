@@ -40,7 +40,7 @@ final class HotkeyListener {
 
     private var presses: HotkeyPresses
     private var tap: CFMachPort?
-    private let commandQueue = DispatchQueue(label: "winch-hotkey.commands")
+    private let commandQueue = DispatchQueue(label: "winch-hotkey.commands", qos: .userInteractive)
 
     init(bindings: [Hotkey: String]) {
         presses = HotkeyPresses(bindings: bindings)
