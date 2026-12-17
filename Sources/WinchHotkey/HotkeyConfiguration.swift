@@ -1,0 +1,159 @@
+import Carbon
+import CoreGraphics
+import Foundation
+
+struct Hotkey: Hashable {
+    let keyCode: CGKeyCode
+    let modifiers: CGEventFlags
+
+    static let modifierMask: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(keyCode)
+        hasher.combine(modifiers.rawValue)
+    }
+
+    fileprivate init?(description: String) {
+        let parts = description.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let key = parts.last?.trimmingCharacters(in: .whitespaces).lowercased(),
+            let keyCode = Self.keyCodes[key].map(CGKeyCode.init) ?? Self.hexKeyCode(key)
+        else { return nil }
+
+        var modifiers: CGEventFlags = []
+        if parts.count == 2 {
+            for name in parts[0].split(separator: "+", omittingEmptySubsequences: false) {
+                guard let modifier = Self.modifiers[name.trimmingCharacters(in: .whitespaces).lowercased()],
+                    !modifiers.contains(modifier)
+                else { return nil }
+                modifiers.insert(modifier)
+            }
+        }
+        self.init(keyCode: keyCode, modifiers: modifiers)
+    }
+
+    init(keyCode: CGKeyCode, modifiers: CGEventFlags) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers.intersection(Self.modifierMask)
+    }
+
+    private static func hexKeyCode(_ key: String) -> CGKeyCode? {
+        guard key.hasPrefix("0x") else { return nil }
+        return CGKeyCode(key.dropFirst(2), radix: 16)
+    }
+
+    private static let modifiers: [String: CGEventFlags] = [
+        "cmd": .maskCommand, "command": .maskCommand,
+        "alt": .maskAlternate, "option": .maskAlternate,
+        "ctrl": .maskControl, "control": .maskControl,
+        "shift": .maskShift,
+    ]
+
+    private static let keyCodes: [String: Int] = [
+        "a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E,
+        "f": kVK_ANSI_F, "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J,
+        "k": kVK_ANSI_K, "l": kVK_ANSI_L, "m": kVK_ANSI_M, "n": kVK_ANSI_N, "o": kVK_ANSI_O,
+        "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R, "s": kVK_ANSI_S, "t": kVK_ANSI_T,
+        "u": kVK_ANSI_U, "v": kVK_ANSI_V, "w": kVK_ANSI_W, "x": kVK_ANSI_X, "y": kVK_ANSI_Y, "z": kVK_ANSI_Z,
+        "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4,
+        "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9,
+        "f1": kVK_F1, "f2": kVK_F2, "f3": kVK_F3, "f4": kVK_F4, "f5": kVK_F5,
+        "f6": kVK_F6, "f7": kVK_F7, "f8": kVK_F8, "f9": kVK_F9, "f10": kVK_F10,
+        "f11": kVK_F11, "f12": kVK_F12, "f13": kVK_F13, "f14": kVK_F14, "f15": kVK_F15,
+        "f16": kVK_F16, "f17": kVK_F17, "f18": kVK_F18, "f19": kVK_F19, "f20": kVK_F20,
+        "left": kVK_LeftArrow, "right": kVK_RightArrow, "up": kVK_UpArrow, "down": kVK_DownArrow,
+        "return": kVK_Return, "tab": kVK_Tab, "space": kVK_Space, "escape": kVK_Escape,
+        "backspace": kVK_Delete, "delete": kVK_ForwardDelete, "home": kVK_Home, "end": kVK_End,
+        "pageup": kVK_PageUp, "pagedown": kVK_PageDown, "insert": kVK_Help,
+        "minus": kVK_ANSI_Minus, "equal": kVK_ANSI_Equal, "comma": kVK_ANSI_Comma, "period": kVK_ANSI_Period,
+        "semicolon": kVK_ANSI_Semicolon, "quote": kVK_ANSI_Quote, "slash": kVK_ANSI_Slash,
+        "backslash": kVK_ANSI_Backslash, "grave": kVK_ANSI_Grave,
+        "leftbracket": kVK_ANSI_LeftBracket, "rightbracket": kVK_ANSI_RightBracket,
+    ]
+}
+
+struct HotkeyError: LocalizedError {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+
+    var errorDescription: String? { message }
+}
+
+struct HotkeyConfiguration {
+    let file: URL
+    let bindings: [Hotkey: String]
+
+    static func candidates(environment: [String: String], home: String) -> [URL] {
+        let configHome = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + "/.config"
+        let configDirs = environment["XDG_CONFIG_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/etc/xdg"
+        let directories = [configHome] + configDirs.split(separator: ":").filter { $0.hasPrefix("/") }.map(String.init)
+        return directories.map {
+            URL(fileURLWithPath: $0, isDirectory: true).appending(path: "winch/hotkeys.conf", directoryHint: .notDirectory)
+        }
+    }
+
+    static func load(explicitPath: String?) throws -> Self {
+        if let explicitPath {
+            let file = URL(fileURLWithPath: explicitPath)
+            return try Self(file: file, source: read(file))
+        }
+
+        let environment = ProcessInfo.processInfo.environment
+        let home =
+            environment["HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil }
+            ?? FileManager.default.homeDirectoryForCurrentUser.path
+        let files = candidates(environment: environment, home: home)
+        for file in files {
+            let source: String
+            do {
+                source = try String(contentsOf: file, encoding: .utf8)
+            } catch let error as CocoaError
+                where [.fileNoSuchFile, .fileReadNoSuchFile, .fileReadNoPermission].contains(error.code)
+            {
+                continue
+            } catch {
+                throw HotkeyError("\(file.path): \(error.localizedDescription)")
+            }
+            return try Self(file: file, source: source)
+        }
+        throw HotkeyError("No config file found. Create \(files[0].path) or specify one with -config.")
+    }
+
+    init(file: URL, source: String) throws {
+        self.file = file
+        var bindings: [Hotkey: String] = [:]
+        var lineNumbers: [Hotkey: Int] = [:]
+        for (index, line) in source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.isEmpty || text.hasPrefix("#") { continue }
+
+            let location = "\(file.path):\(index + 1)"
+            let parts = text.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { throw HotkeyError("\(location): Expected a key binding followed by ':' and a command.") }
+            guard let hotkey = Hotkey(description: String(parts[0])) else {
+                throw HotkeyError("\(location): Invalid key binding '\(parts[0].trimmingCharacters(in: .whitespaces))'.")
+            }
+
+            let command = parts[1].trimmingCharacters(in: .whitespaces)
+            guard !command.isEmpty, !command.utf8.contains(0) else {
+                throw HotkeyError("\(location): Expected a nonempty shell command without NUL bytes.")
+            }
+            if let original = lineNumbers[hotkey] {
+                throw HotkeyError("\(location): Duplicate key binding (first declared on line \(original)).")
+            }
+            bindings[hotkey] = command
+            lineNumbers[hotkey] = index + 1
+        }
+        self.bindings = bindings
+    }
+
+    private static func read(_ file: URL) throws -> String {
+        do {
+            return try String(contentsOf: file, encoding: .utf8)
+        } catch {
+            throw HotkeyError("\(file.path): \(error.localizedDescription)")
+        }
+    }
+}

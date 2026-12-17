@@ -8,6 +8,7 @@ let package = Package(
     products: [
         .executable(name: "winch", targets: ["WinchCLI"]),
         .executable(name: "winch-switch", targets: ["WinchSwitch"]),
+        .executable(name: "winch-hotkey", targets: ["WinchHotkey"]),
     ],
     targets: [
         .target(name: "CWinch"),
@@ -15,6 +16,7 @@ let package = Package(
         .target(name: "WinchSwitcher", dependencies: ["Winch"]),
         .executableTarget(name: "WinchCLI", dependencies: ["Winch"]),
         .executableTarget(name: "WinchSwitch", dependencies: ["WinchSwitcher"]),
-        .testTarget(name: "WinchTests", dependencies: ["Winch", "WinchCLI", "WinchSwitcher"]),
+        .executableTarget(name: "WinchHotkey"),
+        .testTarget(name: "WinchTests", dependencies: ["Winch", "WinchCLI", "WinchSwitcher", "WinchHotkey"]),
     ]
 )
