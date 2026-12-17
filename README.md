@@ -10,7 +10,7 @@
 
 Winch requires macOS 26 or later. To build it, use Swift 6.2 or later and the macOS 26 SDK, available with Xcode 26 or its Command Line Tools.
 
-Run `make install` from the project directory to build and install `winch` and `winch-switch` in `~/.local/bin`.
+Run `make install` from the project directory to build and install `winch`, `winch-switch`, and `winch-hotkey` in `~/.local/bin`.
 
 ```sh
 make install
@@ -84,9 +84,9 @@ winch-switch -no-previews
 - Previews are on by default. Cached previews are visible when the picker opens. If you increase the thumbnail size, a higher-resolution capture can replace a smaller cached preview. Fresh previews that are ready by 150 ms fade in together, and late previews stay as placeholders until selected. Winch continues capturing visible windows while the picker is open and prioritizes cards without a preview. The login-session shared-memory cache holds up to 64 compressed previews for 30 minutes.
 - If Screen Recording permission is missing, the picker shows icons and titles and asks macOS for access after it closes, once per login. Run `winch-switch -request-preview-access` to request it again, or use `-no-previews` for the icons-and-titles picker.
 
-For skhd, use one of these bindings. The Command–Tab example includes windows on every desktop.
+In a [winch-hotkey config](docs/winch-hotkey.md#configuration), use one of these bindings. The Command–Tab example includes windows on every desktop.
 
-```skhd
+```text
 cmd - 0x30 : ~/.local/bin/winch-switch -desktop=all -hold=cmd
 alt - tab : ~/.local/bin/winch-switch -hold=option
 ```
@@ -164,24 +164,11 @@ winch undo
 
 Winch keeps the last 50 frame changes across windows and the previous focus target in shared memory for the current macOS login session. Each command can access that history without a background helper. A new login starts with empty history, and macOS releases the memory at reboot. Winch matches windows by macOS window ID, process ID, and app launch time.
 
-## Keyboard shortcuts with skhd
+## Global hotkeys
 
-Add these bindings to your skhd config, usually `~/.config/skhd/skhdrc`. Give `skhd` Accessibility access in **System Settings → Privacy & Security → Accessibility**. If you installed Winch elsewhere, replace `~/.local/bin/winch` with the full path to your binary. [skhd setup and configuration](https://github.com/asmvik/skhd#readme)
+Inspired by skhd’s simple approach to global shortcuts, `winch-hotkey` binds keys to shell commands and uses a skhd-compatible config format for ordinary bindings. [Setup guide](docs/winch-hotkey.md) · [Example config](docs/examples/hotkeys.conf)
 
-```text
-shift + cmd - left    : ~/.local/bin/winch focus left
-shift + cmd - right   : ~/.local/bin/winch focus right
-shift + cmd - up      : ~/.local/bin/winch focus up
-shift + cmd - down    : ~/.local/bin/winch focus down
-
-ctrl + alt - left     : ~/.local/bin/winch snap left -cycle -gap 8
-ctrl + alt - space    : ~/.local/bin/winch snap center -cycle -gap 8
-ctrl + alt - right    : ~/.local/bin/winch snap right -cycle -gap 8
-ctrl + alt - return   : ~/.local/bin/winch snap fill
-ctrl + alt - backspace : ~/.local/bin/winch undo
-```
-
-Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run `skhd --reload`.
+Already using skhd? Both `winch` and `winch-switch` work with skhd and other hotkey runners that launch shell commands. [skhd compatibility and example bindings](docs/winch-hotkey.md#skhd-compatibility)
 
 ## Development checks
 
