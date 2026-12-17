@@ -47,15 +47,19 @@ To stop and unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cub
 
 ## Sign local builds
 
-SwiftPM’s ad-hoc signatures identify a particular build. Replacing an executable with a different build can invalidate its Accessibility or Screen Recording approval. Use the same code-signing identity on each install so macOS can recognize updated Winch executables. [Apple’s guide to code-signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
+The Command Line Tools are enough to build and install Winch when they meet the project’s Swift and macOS SDK requirements. SwiftPM supplies an ad-hoc signature by default. That signature identifies a particular build, so replacing an executable can invalidate its Accessibility or Screen Recording approval. A consistent signing identity lets macOS recognize the updated executable. [Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) · [Code-signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
 
-In Xcode, use **Settings → Accounts → Manage Certificates** to create an Apple Development certificate. Use `security find-identity -v -p codesigning` to find its name or hash, then pass it to the installer. [Apple’s signing identity setup](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates)
+The installer uses macOS’s `codesign` with an identity in your keychain. You can create an Apple Development identity in Xcode, or create a certificate signing request in Keychain Access and issue the certificate through your Apple Developer account. Import the resulting certificate into the keychain that holds its private key. Apple documents which intermediate certificates to install for command-line signing if the certificate chain is incomplete. [Manual certificate signing request](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/) · [Code-signing certificates](https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates/)
+
+Find the identity’s name or hash with `security find-identity -v -p codesigning`, then pass it to the installer.
 
 ```sh
 make install-agent CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
 ```
 
 Use the same `CODESIGN_IDENTITY` with `make install` when installing without the agent. Grant permissions again when you first switch from an ad-hoc build to the new signing identity.
+
+For a local-only identity, Keychain Access can create a self-signed **Code Signing** certificate. macOS permission continuity for Winch with that type of certificate still needs verification. [Keychain Access certificate setup](https://support.apple.com/guide/keychain-access/kyca8916/mac)
 
 ## skhd compatibility
 
