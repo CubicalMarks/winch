@@ -4,9 +4,14 @@ function stopAnchorScroll() {
   cancelAnimationFrame(scrollFrame)
 }
 
-for (const event of ['wheel', 'touchstart', 'keydown', 'popstate']) {
+for (const event of ['wheel', 'touchstart', 'popstate']) {
   window.addEventListener(event, stopAnchorScroll, { passive: true })
 }
+
+const navigationKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'])
+window.addEventListener('keydown', event => {
+  if (!event.defaultPrevented && navigationKeys.has(event.key)) stopAnchorScroll()
+})
 
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="#"]')

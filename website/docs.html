@@ -73,7 +73,8 @@ winch focus right
 winch focus up
 winch focus down
 winch focus last</code></pre></div>
-<p><code>focus last</code> toggles back to the window you left with a Winch focus command while it remains visible. If no visible window has focus, Winch picks the frontmost window on the pointer’s display. If that display is empty, it picks the frontmost window elsewhere.</p>
+<p><code>focus last</code> returns to the window you left with a Winch focus command. That window must still be visible. Repeat to switch back.</p>
+<p>If no visible window has focus, any direction picks the frontmost window on the pointer’s display. If that display is empty, Winch picks the frontmost window elsewhere.</p>
 <p><strong>Directional order</strong></p>
 <ul>
 <li>Winch tries windows ahead on this display, then a display in that direction, then an enclosing window extending farther or another window in the current stack.</li>
