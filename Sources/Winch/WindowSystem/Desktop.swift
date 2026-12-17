@@ -164,14 +164,18 @@ package struct Desktop {
     }
 
     package func visibleWindows() -> [Window] {
-        windowList(options: [.optionOnScreenOnly, .excludeDesktopElements])
+        onScreenWindows(includeSmallWindows: false)
+    }
+
+    func onScreenWindows(includeSmallWindows: Bool) -> [Window] {
+        windowList(options: [.optionOnScreenOnly, .excludeDesktopElements], includeSmallWindows: includeSmallWindows)
     }
 
     package func allWindows() -> [Window] {
         windowList(options: [.optionAll, .excludeDesktopElements])
     }
 
-    private func windowList(options: CGWindowListOption) -> [Window] {
+    private func windowList(options: CGWindowListOption, includeSmallWindows: Bool = false) -> [Window] {
         guard
             let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
         else { return [] }
@@ -186,7 +190,7 @@ package struct Desktop {
                 let rect = CGRect(dictionaryRepresentation: bounds)
             else { return nil }
 
-            guard rect.width > 50, rect.height > 50 else {
+            guard includeSmallWindows ? !rect.isEmpty : (rect.width > 50 && rect.height > 50) else {
                 return nil
             }
 

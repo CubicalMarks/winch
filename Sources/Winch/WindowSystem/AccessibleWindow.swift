@@ -80,7 +80,13 @@ package struct AccessibleWindow {
     }
 
     package var title: String? { accessibilityAttribute(element, kAXTitleAttribute, budget: budget) }
-    package var isMinimized: Bool { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) ?? false }
+    package var isMinimized: Bool { minimizedState ?? false }
+
+    var minimizedState: Bool? { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) }
+
+    func minimize() -> Bool {
+        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
+    }
 
     package func restore() -> Bool {
         AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success

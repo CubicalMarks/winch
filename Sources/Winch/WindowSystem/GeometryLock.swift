@@ -22,6 +22,15 @@ extension Desktop {
         skipIfBusy: Bool = false,
         _ update: (inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
+        try withWindowHistory(skipIfBusy: skipIfBusy) { history, _ throws(WinchError) in
+            try update(&history)
+        }
+    }
+
+    func withWindowHistory(
+        skipIfBusy: Bool = false,
+        _ update: (inout WindowHistory, (WindowHistory) throws(WinchError) -> Void) throws(WinchError) -> Void
+    ) throws(WinchError) {
         guard let lockPath = lockPath(named: "window-focus-resize.lock") else {
             throw WinchError("Could not locate the window geometry lock.")
         }
@@ -45,15 +54,20 @@ extension Desktop {
             throw WinchError("Could not read Winch history: \(error.localizedDescription)")
         }
 
-        var history = original
-        try update(&history)
-        if history != original {
+        var saved = original
+        func checkpoint(_ history: WindowHistory) throws(WinchError) {
+            guard history != saved else { return }
             do {
                 try storage.save(history)
+                saved = history
             } catch {
                 throw WinchError("Could not save Winch history: \(error.localizedDescription)")
             }
         }
+
+        var history = original
+        try update(&history, checkpoint)
+        try checkpoint(history)
     }
 
     package func updateFocusedWindow(

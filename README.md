@@ -53,6 +53,12 @@ winch focus last
 - Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.
 - Windows that overlap by at least 90% of the larger window's area form a stack. Winch enters a stack at its frontmost window and cycles through its peers in a stable order. A smaller window is nested when at least 99% of its own area lies inside a stack member. A nested window whose center is behind the focused window along the requested axis is skipped. A nested window whose center is at least 10% of the focused window’s width or height ahead can take priority over an overlapping peer. For smaller shifts, the nested window gets priority when it sits in front of the next peer. The next press resumes the peer cycle.
 
+### Clear the current Space with Zen
+
+Run `winch zen` to keep the focused window visible, hide the other apps with windows on its current Space, and minimize the focused app’s other windows on that Space. When displays have separate Spaces, Zen starts from the focused window’s display. Hiding an app also hides its windows on other Spaces.
+
+Run `winch zen` again, even from a different Space, to restore what Winch changed and keep focus on the window you were using when you ran restore. Zen uses a single session for the login and skips apps and windows that are gone or already restored. The record lives in login-session shared memory, so each invocation can exit immediately after its work completes.
+
 ### Pick a window visually
 
 `winch-switch` centers the keyboard-driven picker on the focused window’s display. If there’s no focused window on a display, the picker uses the display under the pointer. The process exits when you select a window or cancel.
