@@ -27,7 +27,87 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
     let targets = try #require(zenTargets(onScreen: windows, focused: focused, separateSpaces: separateSpaces, displays: displays))
     #expect(targets.applications == (separateSpaces ? [200] : [200, 300]))
     #expect(targets.siblingWindows == (separateSpaces ? [2] : [2, 3]))
+    #expect(targets.frontToBack.map(\.id) == (separateSpaces ? [1, 2, 4, 5] : [1, 2, 3, 4, 5, 6]))
     #expect(zenTargets(onScreen: Array(windows.dropFirst()), focused: focused, separateSpaces: separateSpaces, displays: displays) == nil)
+}
+
+@Test func zenOrderRaisesOnlyTheWindowsNeededToRestoreTheRecordedStack() {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let front = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
+    let middle = WindowIdentity(pid: 200, id: 2, launchedAt: launch)
+    let back = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
+    let order = ZenWindowOrder(frontToBack: [front, middle, back])
+    let restored = [middle, back, front]
+
+    #expect(order.windowsToRaise(current: restored, keepingFocusOn: front) == [front])
+    #expect(order.windowsToRaise(current: [back, front, middle], keepingFocusOn: front) == [middle, front])
+    #expect(order.windowsToRaise(current: order.frontToBack, keepingFocusOn: front).isEmpty)
+}
+
+@Test func zenOrderSkipsMissingAndRelaunchedWindowsAndKeepsCurrentFocusFirst() {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let front = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
+    let missing = WindowIdentity(pid: 200, id: 2, launchedAt: launch)
+    let focused = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
+    let replacement = WindowIdentity(pid: missing.pid, id: missing.id, launchedAt: launch.addingTimeInterval(60))
+    let order = ZenWindowOrder(frontToBack: [front, missing, focused])
+
+    #expect(order.windowsToRaise(current: [front, replacement, focused], keepingFocusOn: focused) == [focused])
+    #expect(order.windowsToRaise(current: [focused, front], keepingFocusOn: focused).isEmpty)
+    #expect(order.windowsToRaise(current: [replacement], keepingFocusOn: nil).isEmpty)
+}
+
+@Test func zenOrderRepairsLateStackChangesAcrossRepeatedToggles() {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let front = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
+    let middle = WindowIdentity(pid: 200, id: 2, launchedAt: launch)
+    let back = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
+    let desired = [front, middle, back]
+    var beforeZen = desired
+
+    for _ in 0..<3 {
+        let order = ZenWindowOrder(frontToBack: beforeZen)
+        var current = [middle, back, front]
+        var raised: [WindowIdentity] = []
+        var observations = 0
+
+        order.restore(
+            from: current, keepingFocusOn: front, withinBudget: { true },
+            raise: { window in
+                raised.append(window)
+                current.removeAll { $0 == window }
+                current.insert(window, at: 0)
+            },
+            observe: { _ in
+                observations += 1
+                // A window arrives at the wrong level after the first correction.
+                if observations == 1 { current = [front, back, middle] }
+                return current
+            })
+
+        #expect(raised == [front, middle, front])
+        #expect(current == desired)
+        beforeZen = current
+    }
+}
+
+@Test func zenOrderStopsRetryingWhenAccessibilityMakesNoProgress() {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let front = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
+    let back = WindowIdentity(pid: 200, id: 2, launchedAt: launch)
+    let order = ZenWindowOrder(frontToBack: [front, back])
+    let actual = [back, front]
+    var raised: [WindowIdentity] = []
+
+    order.restore(
+        from: actual, keepingFocusOn: front, withinBudget: { true },
+        raise: { raised.append($0) },
+        observe: { prior in
+            #expect(prior == actual)
+            return actual
+        })
+
+    #expect(raised == [front])
 }
 
 @Test func zenRecordSurvivesOlderWindowHistoryWrites() throws {
@@ -51,12 +131,14 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
     }
     try legacy.save(LegacyZenPayload(zenChanges: [hidden]))
     var record = try ZenRestoreRecord.load(from: storage) { legacy }
+    let order = ZenWindowOrder(frontToBack: [WindowIdentity(pid: 100, id: 2, launchedAt: launch)])
     try record.enter(
-        [minimized, alreadyHidden],
+        [minimized, alreadyHidden], windowOrder: order,
         apply: { change in
             let saved = try? storage.load(ZenRestoreRecord.self)
             #expect(saved?.entries.last?.change == change)
             #expect(saved?.entries.last?.pendingThrough != nil)
+            #expect(saved?.windowOrder == order)
             return change == minimized ? .changed : .unavailable
         },
         checkpoint: { saved throws(WinchError) in
@@ -72,6 +154,7 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
     let reopened = try SharedSessionRecord(name: zenName)
     var resumed = try ZenRestoreRecord.load(from: reopened) { legacy }
     #expect(resumed.entries.map(\.change) == [hidden, minimized])
+    #expect(resumed.windowOrder == order)
     #expect(resumed.entries.allSatisfy { $0.pendingThrough == nil })
     var restoreAttempts: [ZenChange] = []
     try resumed.leave(
@@ -86,7 +169,9 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
 
     // An empty dedicated record must never import the prototype's payload again.
     try legacy.save(LegacyZenPayload(zenChanges: [hidden]))
-    #expect(try ZenRestoreRecord.load(from: storage) { legacy }.entries.isEmpty)
+    let cleared = try ZenRestoreRecord.load(from: storage) { legacy }
+    #expect(cleared.entries.isEmpty)
+    #expect(cleared.windowOrder == nil)
 }
 
 @Test func zenRetainsOnlyFailedRestorationsForRetry() throws {

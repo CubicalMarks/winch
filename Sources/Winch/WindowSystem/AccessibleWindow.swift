@@ -132,6 +132,7 @@ package struct AccessibleWindow {
     }
 
     func raise() {
+        guard budget?.prepare(element) != false else { return }
         AXUIElementPerformAction(element, kAXRaiseAction as CFString)
     }
 

@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-enum ZenChange: Codable, Equatable {
+enum ZenChange: Codable, Hashable {
     case hideApplication(pid: pid_t, launchedAt: Date)
     case minimizeWindow(WindowIdentity)
 }
@@ -12,6 +12,52 @@ enum ZenChangeResult {
     case failed
 }
 
+struct ZenWindowOrder: Codable, Equatable {
+    private static let maximumRestorePasses = 3
+
+    let frontToBack: [WindowIdentity]
+
+    func windowsToRaise(current: [WindowIdentity], keepingFocusOn focused: WindowIdentity?) -> [WindowIdentity] {
+        let visible = Set(current)
+        var desired = frontToBack.filter { visible.contains($0) }
+        if let focused, let index = desired.firstIndex(of: focused) {
+            desired.remove(at: index)
+            desired.insert(focused, at: 0)
+        }
+
+        // Raises move to the front. Keep the longest back portion already in order.
+        var suffix = desired.endIndex
+        for window in current.reversed() where suffix > desired.startIndex {
+            if window == desired[suffix - 1] { suffix -= 1 }
+        }
+        return Array(desired[..<suffix].reversed())
+    }
+
+    @discardableResult
+    func restore(
+        from initial: [WindowIdentity], keepingFocusOn focused: WindowIdentity?,
+        withinBudget: () -> Bool, raise: (WindowIdentity) -> Void, observe: ([WindowIdentity]) -> [WindowIdentity]
+    ) -> Bool {
+        var current = initial
+        var attemptedOrders: Set<[WindowIdentity]> = []
+        var raised = false
+        for _ in 0..<Self.maximumRestorePasses {
+            guard withinBudget(), attemptedOrders.insert(current).inserted else { break }
+            let corrections = windowsToRaise(current: current, keepingFocusOn: focused)
+            guard !corrections.isEmpty else { break }
+            for window in corrections {
+                guard withinBudget() else { return raised }
+                raise(window)
+                raised = true
+            }
+            if !withinBudget() { break }
+            current = observe(current)
+        }
+        return raised
+    }
+
+}
+
 struct ZenRestoreRecord: Codable, Equatable {
     struct Entry: Codable, Equatable {
         let change: ZenChange
@@ -20,14 +66,16 @@ struct ZenRestoreRecord: Codable, Equatable {
 
     private static let visibilitySettlingInterval: TimeInterval = 2
     private(set) var entries: [Entry] = []
+    private(set) var windowOrder: ZenWindowOrder?
 
     mutating func enter(
-        _ changes: [ZenChange], apply: (ZenChange) -> ZenChangeResult,
+        _ changes: [ZenChange], windowOrder: ZenWindowOrder? = nil, apply: (ZenChange) -> ZenChangeResult,
         checkpoint: (ZenRestoreRecord) throws(WinchError) -> Void
     ) throws(WinchError) {
         var failures = 0
         for change in changes {
             // Journal the request before changing visibility so an interrupted command can restore it.
+            self.windowOrder = windowOrder
             entries.append(Entry(change: change, pendingThrough: Date().addingTimeInterval(Self.visibilitySettlingInterval)))
             try checkpoint(self)
             switch apply(change) {
@@ -35,6 +83,7 @@ struct ZenRestoreRecord: Codable, Equatable {
                 entries[entries.count - 1].pendingThrough = nil
             case .unavailable:
                 entries.removeLast()
+                if entries.isEmpty { self.windowOrder = nil }
             case .failed:
                 failures += 1
                 continue
@@ -50,6 +99,7 @@ struct ZenRestoreRecord: Codable, Equatable {
         for index in entries.indices.reversed() {
             if case .failed = restore(entries[index]) { continue }
             entries.remove(at: index)
+            if entries.isEmpty { windowOrder = nil }
             try checkpoint(self)
         }
         if !entries.isEmpty {
