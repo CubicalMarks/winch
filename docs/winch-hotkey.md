@@ -6,7 +6,7 @@
 
 Create `$XDG_CONFIG_HOME/winch/hotkeys.conf`, using `~/.config/winch/hotkeys.conf` when `XDG_CONFIG_HOME` is unset or empty. The listener uses the first readable file, starting with the user config and then searching `XDG_CONFIG_DIRS` in order. The system default is `/etc/xdg`. Relative XDG paths are ignored. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
 
-The [example config](examples/hotkeys.conf) groups arrow shortcuts by modifier pair. Shift–Command focuses windows, Shift–Option moves them, Shift–Control resizes them, and Control–Option snaps them. It also includes Option–Tab switching, Zen, and app shortcuts. Copy it into your user config directory and edit the bindings to suit your keyboard.
+The [example config](examples/hotkeys.conf) groups arrow shortcuts by modifier pair. Shift–Command focuses windows, Shift–Option moves them, Shift–Control resizes them, and Control–Option snaps them. It replaces the macOS Command–Tab app switcher with window switching across Spaces and includes an optional Option–Tab binding for active Spaces, plus Zen and app shortcuts. Copy it into your user config directory and edit the bindings to suit your keyboard.
 
 ```sh
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/winch"
