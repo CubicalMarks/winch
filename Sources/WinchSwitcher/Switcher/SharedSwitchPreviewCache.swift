@@ -1,0 +1,178 @@
+import CoreGraphics
+import Darwin
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+import Winch
+
+let switchPreviewMatte = CGColor(gray: 0.10, alpha: 1)
+
+// The switcher lock serializes access across processes. Images have their own
+// bounded region so they cannot evict Winch's focus and geometry history.
+final class SharedSwitchPreviewCache {
+    private struct Header {
+        var captured: TimeInterval = 0
+        var appLaunch: TimeInterval = 0
+        var pid: pid_t = 0
+        var window: CGWindowID = 0
+
+        func matches(_ identity: WindowIdentity) -> Bool {
+            pid == identity.pid && window == identity.id && appLaunch == identity.launchedAt.timeIntervalSinceReferenceDate
+        }
+
+        var identity: WindowIdentity {
+            WindowIdentity(pid: pid, id: window, launchedAt: Date(timeIntervalSinceReferenceDate: appLaunch))
+        }
+    }
+
+    static let capacity = 64
+    static let imageLimit = 256 * 1024
+    static let lifetime: TimeInterval = 30 * 60
+    private static let legacyCapacity = 24
+    // The aligned length is a separate commit field.
+    private static let encodingOffset = MemoryLayout<UInt32>.size
+    private static let encodingVersion: UInt32 = 1
+    private static let headerOffset = MemoryLayout<Header>.alignment
+    private static let bytesOffset = headerOffset + MemoryLayout<Header>.stride
+    private static let slotSize = bytesOffset + imageLimit
+    private let mapping: LoginSharedMemory
+
+    static func openForLoginSession() throws -> SharedSwitchPreviewCache {
+        try SharedSwitchPreviewCache(
+            name: LoginSharedMemory.name(prefix: "winchp2"), legacyName: LoginSharedMemory.name(prefix: "winchp1")
+        )
+    }
+
+    init(name: String, legacyName: String? = nil) throws {
+        mapping = try LoginSharedMemory(name: name, size: Self.slotSize * Self.capacity)
+        let now = Date()
+        removeExpired(now: now)
+        if let legacyName {
+            migrate(from: legacyName, now: now)
+        }
+    }
+
+    func data(for identity: WindowIdentity, now: Date = Date()) -> Data? {
+        data(for: [identity], now: now)[identity]
+    }
+
+    func data(for identities: Set<WindowIdentity>, now: Date = Date()) -> [WindowIdentity: Data] {
+        var remaining = identities
+        var images: [WindowIdentity: Data] = [:]
+        guard !remaining.isEmpty else { return images }
+        for index in 0..<Self.capacity {
+            let slot = pointer(to: index)
+            let length = compatibleLength(in: slot)
+            guard length > 0 else { continue }
+            let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
+            let identity = header.identity
+            guard isCurrent(header, length: length, now: now), remaining.remove(identity) != nil else { continue }
+            images[identity] = Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
+            if remaining.isEmpty { break }
+        }
+        return images
+    }
+
+    func save(_ data: Data, for identity: WindowIdentity, now: Date = Date()) {
+        store(data, for: identity, captured: now, now: now)
+    }
+
+    private func store(_ data: Data, for identity: WindowIdentity, captured: Date, now: Date) {
+        guard (1...Self.imageLimit).contains(data.count) else { return }
+        var replacement = 0
+        var oldest: TimeInterval = .infinity
+        for index in 0..<Self.capacity {
+            let slot = pointer(to: index)
+            let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
+            let length = compatibleLength(in: slot)
+            if length > 0 && header.matches(identity) {
+                if header.captured > captured.timeIntervalSinceReferenceDate { return }
+                replacement = index
+                break
+            }
+            let ageOrder = isCurrent(header, length: length, now: now) ? header.captured : -.infinity
+            if ageOrder < oldest {
+                replacement = index
+                oldest = ageOrder
+            }
+        }
+        let slot = pointer(to: replacement)
+        clear(slot)
+        data.copyBytes(to: slot.advanced(by: Self.bytesOffset).assumingMemoryBound(to: UInt8.self), count: data.count)
+        slot.storeBytes(
+            of: Header(
+                captured: captured.timeIntervalSinceReferenceDate, appLaunch: identity.launchedAt.timeIntervalSinceReferenceDate,
+                pid: identity.pid, window: identity.id
+            ), toByteOffset: Self.headerOffset, as: Header.self
+        )
+        slot.storeBytes(of: Self.encodingVersion, toByteOffset: Self.encodingOffset, as: UInt32.self)
+        // A process killed before publishing the byte count leaves an empty slot.
+        slot.storeBytes(of: UInt32(data.count), as: UInt32.self)
+    }
+
+    private func migrate(from name: String, now: Date) {
+        // Darwin allocates an existing shared-memory region only once.
+        guard let legacy = try? LoginSharedMemory(name: name, size: Self.slotSize * Self.legacyCapacity, create: false) else { return }
+        for index in 0..<Self.legacyCapacity {
+            let slot = legacy.bytes.advanced(by: Self.slotSize * index)
+            let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
+            let length = compatibleLength(in: slot)
+            guard isCurrent(header, length: length, now: now) else { continue }
+            let data = Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
+            store(data, for: header.identity, captured: Date(timeIntervalSinceReferenceDate: header.captured), now: now)
+        }
+        shm_unlink(name)
+    }
+
+    private func compatibleLength(in slot: UnsafeRawPointer) -> UInt32 {
+        guard slot.load(fromByteOffset: Self.encodingOffset, as: UInt32.self) == Self.encodingVersion else { return 0 }
+        return slot.load(as: UInt32.self)
+    }
+
+    private func isCurrent(_ header: Header, length: UInt32, now: Date) -> Bool {
+        let age = now.timeIntervalSinceReferenceDate - header.captured
+        return (1...UInt32(Self.imageLimit)).contains(length) && age >= 0 && age < Self.lifetime
+    }
+
+    private func removeExpired(now: Date) {
+        for index in 0..<Self.capacity {
+            let slot = pointer(to: index)
+            let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
+            let length = slot.load(as: UInt32.self)
+            guard length > 0, !isCurrent(header, length: compatibleLength(in: slot), now: now) else { continue }
+            clear(slot)
+        }
+    }
+
+    private func clear(_ slot: UnsafeMutableRawPointer) {
+        let length = min(Int(slot.load(as: UInt32.self)), Self.imageLimit)
+        slot.storeBytes(of: UInt32(0), as: UInt32.self)
+        memset(slot.advanced(by: Self.bytesOffset), 0, length)
+    }
+
+    private func pointer(to index: Int) -> UnsafeMutableRawPointer {
+        mapping.bytes.advanced(by: Self.slotSize * index)
+    }
+}
+
+func encodeSwitchPreview(_ image: CGImage) -> Data? {
+    let data = NSMutableData()
+    guard let output = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+    let options: [CFString: Any] = [
+        kCGImageDestinationLossyCompressionQuality: 0.8,
+        kCGImageDestinationBackgroundColor: switchPreviewMatte,
+    ]
+    CGImageDestinationAddImage(output, image, options as CFDictionary)
+    guard CGImageDestinationFinalize(output) else { return nil }
+    return data as Data
+}
+
+func decodeSwitchPreview(_ data: Data, fitting size: CGSize) -> CGImage? {
+    let options = [kCGImageSourceShouldCache: false] as CFDictionary
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+        let image = CGImageSourceCreateImageAtIndex(source, 0, options)
+    else { return nil }
+    let sourceRatio = CGFloat(image.width) / CGFloat(image.height)
+    let requestedRatio = size.width / size.height
+    return abs(sourceRatio / requestedRatio - 1) < 0.05 ? image : nil
+}

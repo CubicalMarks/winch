@@ -4,19 +4,19 @@
 
 <h1 align="center">winch</h1>
 
-<p align="center">A small macOS command-line tool for switching focus between visible windows and moving or resizing the focused window.</p>
+<p align="center">Focus, move, resize, and snap macOS windows from the command line. Switch between windows across Spaces with a keyboard-driven visual picker.</p>
 
 ## Build and install
 
-The executable requires macOS 26 or later. To build it, use Swift 6.2 or later and the macOS 26 SDK, available with Xcode 26 or its Command Line Tools.
+Winch requires macOS 26 or later. To build it, use Swift 6.2 or later and the macOS 26 SDK, available with Xcode 26 or its Command Line Tools.
 
-Run `make install` from the project directory to build the release executable and install it at `~/.local/bin/winch`.
+Run `make install` from the project directory to build and install `winch` and `winch-switch` in `~/.local/bin`.
 
 ```sh
 make install
 ```
 
-Use `make build` to build without installing. To install somewhere else, pass `PREFIX=/path/to/prefix` to `make install`. The executable goes in the prefix's `bin` directory.
+Use `make build` to build without installing and `make clean` to remove SwiftPM build artifacts. To install somewhere else, pass `PREFIX=/path/to/prefix` to `make install`. The executables go in the prefix's `bin` directory.
 
 If `~/.local/bin` is missing from your `PATH`, add this line to `~/.zshrc` and open a new terminal.
 
@@ -25,6 +25,8 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Run `make install` again after updating the source.
+
+Run `make test-switcher` from a logged-in macOS desktop to test concurrent background launches, cycling, and dismissal without showing a window. The test uses sample window cards and its own lock, and doesn’t need Accessibility or Screen Recording access. Use `WINCH_SWITCHER_TEST_VISIBLE=1 make test-switcher` to also exercise the visible panel and real keyboard focus.
 
 ## Use
 
@@ -50,6 +52,40 @@ winch focus last
 - Left and right prefer windows that overlap vertically by at least half the shorter window's height. Edge order applies within each group.
 - Winch tries forward windows on the current display first. At the end of that order, it can cross to a display in the requested direction, then fall back to an enclosing window that extends farther in that direction or cycle within the current stack.
 - Windows that overlap by at least 90% of the larger window's area form a stack. Winch enters a stack at its frontmost window and cycles through its peers in a stable order. A smaller window is nested when at least 99% of its own area lies inside a stack member. A nested window whose center is behind the focused window along the requested axis is skipped. A nested window whose center is at least 10% of the focused window’s width or height ahead can take priority over an overlapping peer. For smaller shifts, the nested window gets priority when it sits in front of the next peer. The next press resumes the peer cycle.
+
+### Pick a window visually
+
+`winch-switch` centers the keyboard-driven picker on the focused window’s display. If there’s no focused window on a display, the picker uses the display under the pointer. The process exits when you select a window or cancel.
+
+```sh
+winch-switch
+winch-switch -app
+winch-switch -desktop=all
+winch-switch -thumbnail-size 360
+winch-switch -fade 180
+winch-switch -no-previews
+```
+
+- Tab and Shift-Tab cycle, the arrow keys move through the grid, Return focuses the selection, and Escape dismisses the picker. You can also click a card.
+- Without `-hold`, repeated launches are ignored. Use Tab or the arrow keys to navigate.
+- `-app` shows one window per app. `-desktop=current` is the default and shows windows from the active Spaces on all displays. `-desktop=screen` limits the list to the active Space on the display where the picker opens. Both include windows from hidden apps on the selected Spaces. Selecting a hidden window unhides its app.
+- `-desktop=all` adds windows on inactive macOS Spaces and switches to the destination Space when you select one. This mode uses private macOS Spaces APIs. An inactive window may show only its app name until macOS provides a window title or preview.
+- The picker includes minimized windows. Selecting one restores it from the Dock and focuses it.
+- `-thumbnail-size` sets the maximum thumbnail width in screen points, from 128 to 640. The default is 280. Previews keep their window’s proportions. The picker balances centered rows and uses a shorter arrangement when that avoids scrolling.
+- `-fade` fades the panel in and out over 250 ms each way. Use `-fade 180` for a custom duration in milliseconds, from 0 to 500. Winch starts focusing the selected window as soon as you confirm, while the panel fades out. The panel appears and disappears instantly by default, with `-fade 0`, or when macOS Reduce Motion is on.
+- Visible windows on active Spaces come first, followed by visible windows on other Spaces and then minimized windows and windows from hidden apps. Within each group, Winch puts the focused window first, then recently focused windows, then the remaining windows in macOS front-to-back order. In `-app` mode, Winch keeps the highest-ranked window per app. Winch stores up to 32 recent window identities in login-session shared memory.
+- If Accessibility access is missing, the switcher asks macOS to prompt for it. Run the switcher again after granting access.
+- Previews are on by default. Cached previews are visible when the picker opens. If you increase the thumbnail size, a higher-resolution capture can replace a smaller cached preview. Fresh previews that are ready by 150 ms fade in together, and late previews stay as placeholders until selected. Winch continues capturing visible windows while the picker is open and prioritizes cards without a preview. The login-session shared-memory cache holds up to 64 compressed previews for 30 minutes.
+- If Screen Recording permission is missing, the picker shows icons and titles and asks macOS for access after it closes, once per login. Run `winch-switch -request-preview-access` to request it again, or use `-no-previews` for the icons-and-titles picker.
+
+For skhd, use one of these bindings. The Command–Tab example includes windows on every desktop.
+
+```skhd
+cmd - 0x30 : ~/.local/bin/winch-switch -desktop=all -hold=cmd
+alt - tab : ~/.local/bin/winch-switch -hold=option
+```
+
+Hold the modifier and tap Tab again to cycle. Release the modifier to focus the highlighted window. The binding must consume each press, including Command–Tab, which macOS also uses for its app switcher.
 
 ### Move the focused window
 
@@ -107,8 +143,8 @@ winch snap right -cycle -gap 12
 winch snap topLeft -gap 12
 ```
 
-- Left, center, and right use the full height and start at half width. Corners use a quarter of the display. Fill uses the entire usable area.
-- On `left`, `center`, and `right`, repeat a command with `-cycle` to step through widths `½ → ⅔ → ¾ → ¼ → ⅓`. Use `-cycle thirds` for `½ → ⅔ → ⅓` or `-cycle fourths` for `½ → ¾ → ¼`. Winch remembers the last requested step if the app limits the width. When starting a cycle, Winch uses the current frame to find a matching step or starts at half width.
+- Left, center, and right use the full height and snap to half width without `-cycle`. Corners use a quarter of the display. Fill uses the entire usable area.
+- On `left`, `center`, and `right`, repeat a command with `-cycle` to step through widths `⅓ → ½ → ⅔ → ¾ → ¼`. Use `-cycle thirds` for `½ → ⅔ → ⅓` or `-cycle fourths` for `½ → ¾ → ¼`. Winch remembers the last requested step if the app limits the width. When starting a cycle, Winch uses the current frame to find a matching step or starts at the preset’s first width.
 - `-gap` sets the spacing in whole screen points. A gap of 12 leaves 12 points between adjacent tiles that use the same gap and along the usable left, right, and bottom edges. Windows snap flush to the usable top edge. The default is 0.
 - An app may constrain the size or position it accepts.
 

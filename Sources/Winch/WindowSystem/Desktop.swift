@@ -1,69 +1,130 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import Darwin
 
-struct Window {
-    let pid: pid_t
-    let frame: CGRect
-    let id: CGWindowID
+package struct Window {
+    package let pid: pid_t
+    package let frame: CGRect
+    package let id: CGWindowID
+    package let title: String?
+
+    package init(pid: pid_t, frame: CGRect, id: CGWindowID, title: String? = nil) {
+        self.pid = pid
+        self.frame = frame
+        self.id = id
+        self.title = title
+    }
+}
+
+extension NSRunningApplication {
+    package var windowIdentityLaunchDate: Date? {
+        launchDate ?? processLaunchDate(for: processIdentifier)
+    }
+}
+
+package func processLaunchDate(for pid: pid_t) -> Date? {
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+    guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_start_tvsec > 0 else { return nil }
+    return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000)
 }
 
 @MainActor
-struct Desktop {
+package struct Desktop {
     private let activeApplication: NSRunningApplication
     private let accessibleApplication: AXUIElement
-    let focusedWindow: AccessibleWindow?
+    package let focusedWindow: AccessibleWindow?
 
-    init?() {
+    package init?(budget: AccessibilityReadBudget? = nil) {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         activeApplication = app
         accessibleApplication = AXUIElementCreateApplication(app.processIdentifier)
 
-        let focused: AXUIElement? = accessibilityAttribute(accessibleApplication, kAXFocusedWindowAttribute)
-        focusedWindow = focused.map(AccessibleWindow.init)
+        let focused: AXUIElement? = accessibilityAttribute(accessibleApplication, kAXFocusedWindowAttribute, budget: budget)
+        focusedWindow = focused.map { AccessibleWindow($0, budget: budget) }
     }
 
-    var focusedWindowIdentity: WindowIdentity? {
-        guard let id = focusedWindow?.id, let launchedAt = activeApplication.launchDate else { return nil }
+    package var focusedWindowIdentity: WindowIdentity? {
+        guard let id = focusedWindow?.id, let launchedAt = activeApplication.windowIdentityLaunchDate else { return nil }
         return WindowIdentity(pid: activeApplication.processIdentifier, id: id, launchedAt: launchedAt)
     }
 
-    func visibleWindow(matching identity: WindowIdentity) -> Window? {
-        guard NSRunningApplication(processIdentifier: identity.pid)?.launchDate == identity.launchedAt else {
+    package func visibleWindow(matching identity: WindowIdentity) -> Window? {
+        guard NSRunningApplication(processIdentifier: identity.pid)?.windowIdentityLaunchDate == identity.launchedAt else {
             return nil
         }
         return visibleWindows().first { $0.pid == identity.pid && $0.id == identity.id }
     }
 
-    var pointerLocation: CGPoint? {
+    package var pointerLocation: CGPoint? {
         CGEvent(source: nil)?.location
     }
 
-    func findWindow(_ target: Window) -> AccessibleWindow? {
-        let app = AXUIElementCreateApplication(target.pid)
-        guard let windows: [AXUIElement] = accessibilityAttribute(app, kAXWindowsAttribute) else {
-            return nil
-        }
-
-        return windows.lazy.map(AccessibleWindow.init).first { $0.id == target.id }
+    package func findWindow(_ target: Window) -> AccessibleWindow? {
+        findWindow(id: target.id, pid: target.pid)
     }
 
-    func focus(_ window: AccessibleWindow, for candidate: Window) -> Bool {
-        if candidate.pid != activeApplication.processIdentifier {
-            NSRunningApplication(processIdentifier: candidate.pid)?.activate(options: [])
-        }
-        window.raiseAndFocus()
+    package func findWindow(id: CGWindowID, pid: pid_t) -> AccessibleWindow? {
+        accessibleWindows(for: pid).first { $0.id == id }
+    }
+
+    package func accessibleWindows(for pid: pid_t, budget: AccessibilityReadBudget? = nil) -> [AccessibleWindow] {
+        let app = AXUIElementCreateApplication(pid)
+        let windows: [AXUIElement] = accessibilityAttribute(app, kAXWindowsAttribute, budget: budget) ?? []
+        return windows.map { AccessibleWindow($0, budget: budget) }
+    }
+
+    package func identity(for window: Window) -> WindowIdentity? {
+        guard let launchedAt = NSRunningApplication(processIdentifier: window.pid)?.windowIdentityLaunchDate else { return nil }
+        return WindowIdentity(pid: window.pid, id: window.id, launchedAt: launchedAt)
+    }
+
+    package func focus(
+        _ window: AccessibleWindow, for pid: pid_t, timeout: Duration = .milliseconds(20), visibleTarget: WindowIdentity? = nil
+    ) -> Bool {
         let system = AXUIElementCreateSystemWide()
-        return confirmAccessibilityChange {
-            guard let app: AXUIElement = accessibilityAttribute(system, kAXFocusedApplicationAttribute),
-                let focused: AXUIElement = accessibilityAttribute(app, kAXFocusedWindowAttribute)
-            else { return false }
+        let id = visibleTarget?.id ?? window.id
 
-            return window.matches(AccessibleWindow(focused))
+        func matchesFocusedWindow(in app: AXUIElement) -> Bool? {
+            guard let element: AXUIElement = accessibilityAttribute(app, kAXFocusedWindowAttribute) else { return nil }
+            let focused = AccessibleWindow(element)
+            if window.matches(focused) { return true }
+            guard let id, let focusedID = focused.id else { return nil }
+            return focusedID == id
         }
+
+        func isFocused() -> Bool {
+            if let app: AXUIElement = accessibilityAttribute(system, kAXFocusedApplicationAttribute) {
+                var focusedPID: pid_t = 0
+                guard AXUIElementGetPid(app, &focusedPID) == .success, focusedPID == pid else { return false }
+                if let matches = matchesFocusedWindow(in: app) { return matches }
+            } else {
+                // Some apps come forward without publishing a system-wide AX focus.
+                guard visibleTarget != nil, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
+                if let matches = matchesFocusedWindow(in: AXUIElementCreateApplication(pid)) { return matches }
+            }
+            guard let target = visibleTarget else { return false }
+            return visibleWindows().first { $0.pid == target.pid }?.id == target.id
+        }
+
+        if pid != NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+        }
+        if isFocused() { return true }
+
+        window.raise()
+        if isFocused() { return true }
+
+        window.makeMain()
+        if isFocused() { return true }
+
+        window.requestFocus()
+        // AppKit can complete the activation handoff on the main run loop.
+        return confirmAccessibilityChange(timeout: timeout, processEvents: true, isFocused)
     }
 
-    func activeDisplayBounds() -> [CGRect] {
+    package func activeDisplayBounds() -> [CGRect] {
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
             return []
@@ -77,12 +138,16 @@ struct Desktop {
         return displays.prefix(Int(count)).map(CGDisplayBounds)
     }
 
-    func visibleDisplayBounds(for frame: CGRect) -> CGRect? {
-        let screens = NSScreen.screens.compactMap { screen -> (bounds: CGRect, screen: NSScreen)? in
+    package func screenDisplays() -> [(bounds: CGRect, screen: NSScreen)] {
+        NSScreen.screens.compactMap { screen in
             let key = NSDeviceDescriptionKey("NSScreenNumber")
             guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
             return (CGDisplayBounds(number.uint32Value), screen)
         }
+    }
+
+    func visibleDisplayBounds(for frame: CGRect) -> CGRect? {
+        let screens = screenDisplays()
         guard let index = displayIndex(for: frame, in: screens.map({ $0.bounds })) else {
             return nil
         }
@@ -98,12 +163,17 @@ struct Desktop {
         )
     }
 
-    func visibleWindows() -> [Window] {
+    package func visibleWindows() -> [Window] {
+        windowList(options: [.optionOnScreenOnly, .excludeDesktopElements])
+    }
+
+    package func allWindows() -> [Window] {
+        windowList(options: [.optionAll, .excludeDesktopElements])
+    }
+
+    private func windowList(options: CGWindowListOption) -> [Window] {
         guard
-            let list = CGWindowListCopyWindowInfo(
-                [.optionOnScreenOnly, .excludeDesktopElements],
-                kCGNullWindowID
-            ) as? [[String: Any]]
+            let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
         else { return [] }
 
         return list.compactMap { info in
@@ -120,11 +190,11 @@ struct Desktop {
                 return nil
             }
 
-            return Window(pid: pid, frame: rect, id: id)
+            return Window(pid: pid, frame: rect, id: id, title: info[kCGWindowName as String] as? String)
         }
     }
 
-    func applyFrame(_ target: CGRect, from original: CGRect, to window: AccessibleWindow) -> Bool {
+    package func applyFrame(_ target: CGRect, from original: CGRect, to window: AccessibleWindow) -> Bool {
         guard target != original else { return true }
         if window.setFrame(target, from: original) { return true }
 
@@ -151,7 +221,7 @@ struct Desktop {
         }
     }
 
-    func withoutEnhancedUI(_ update: (Bool) -> Bool) -> Bool {
+    package func withoutEnhancedUI(_ update: (Bool) -> Bool) -> Bool {
         // Enhanced UI can animate each write and interrupt the previous one.
         let enhancedUI = "AXEnhancedUserInterface"
         let wasEnhanced: Bool = accessibilityAttribute(accessibleApplication, enhancedUI) ?? false

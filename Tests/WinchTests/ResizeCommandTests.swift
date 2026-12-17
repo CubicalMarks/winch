@@ -2,6 +2,7 @@ import CoreGraphics
 import Testing
 
 @testable import Winch
+@testable import WinchCLI
 
 @Test func parsesResizeCommands() throws {
     let increase = try #require(ResizeCommand(arguments: ["increase", "horizontal"]))

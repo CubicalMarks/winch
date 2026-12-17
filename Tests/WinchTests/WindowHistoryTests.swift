@@ -4,6 +4,19 @@ import Foundation
 import Testing
 
 @testable import Winch
+@testable import WinchCLI
+
+@Test func pickerFocusUpdatesRecencyWithoutReplacingTheFocusLastTarget() {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let previous = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
+    let source = WindowIdentity(pid: 100, id: 2, launchedAt: launch)
+    let destination = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
+    var history = WindowHistory()
+    history.recordFocus(from: previous, to: source)
+    history.recordSwitcherFocus(from: source, to: destination)
+    #expect(history.previousFocus == previous)
+    #expect(history.recentWindows == [destination, source, previous])
+}
 
 @Test func historySurvivesReopeningSharedMemoryAndRestoresEachWindowInOrder() throws {
     let region = "/winch-test-\(UUID().uuidString.prefix(16))"
@@ -21,10 +34,10 @@ import Testing
     history.recordFrame(original, for: first)
     history.recordFrame(intermediate, for: second)
     history.recordFrame(intermediate, for: first)
-    history.previousFocus = second
+    history.recordFocus(from: second, to: first)
     let command = try #require(SnapCommand(arguments: ["left", "-cycle"]))
-    let progress = SnapCommand.CycleProgress(
-        window: first, command: command, bounds: CGRect(x: 0, y: 0, width: 1800, height: 1000),
+    let progress = SnapCycleProgress(
+        window: first, command: command.settings, bounds: CGRect(x: 0, y: 0, width: 1800, height: 1000),
         requested: original, applied: intermediate
     )
     history.lastSnapCycle = progress
@@ -33,6 +46,7 @@ import Testing
     let reopened = try SharedWindowHistory(name: region)
     var resumed = try reopened.load()
     #expect(resumed.previousFocus == second)
+    #expect(resumed.recentWindows == [first, second])
     #expect(resumed.lastSnapCycle == progress)
     #expect(resumed.previousFrame(for: relaunched) == nil)
     #expect(resumed.previousFrame(for: first) == intermediate)

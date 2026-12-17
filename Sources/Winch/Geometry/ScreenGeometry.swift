@@ -1,9 +1,9 @@
 import CoreGraphics
 
-enum Direction: String, Codable {
+package enum Direction: String, Codable {
     case left, right, up, down
 
-    func edgePosition(of frame: CGRect) -> CGFloat {
+    package func edgePosition(of frame: CGRect) -> CGFloat {
         switch self {
         case .left:
             -frame.maxX
@@ -16,11 +16,11 @@ enum Direction: String, Codable {
         }
     }
 
-    func centerPosition(of frame: CGRect) -> CGFloat {
+    package func centerPosition(of frame: CGRect) -> CGFloat {
         (edgePosition(of: frame) + farEdgePosition(of: frame)) / 2
     }
 
-    func farEdgePosition(of frame: CGRect) -> CGFloat {
+    package func farEdgePosition(of frame: CGRect) -> CGFloat {
         switch self {
         case .left:
             -frame.minX
@@ -34,7 +34,7 @@ enum Direction: String, Codable {
     }
 }
 
-func displayIndex(for frame: CGRect, in displays: [CGRect]) -> Int? {
+package func displayIndex(for frame: CGRect, in displays: [CGRect]) -> Int? {
     if frame.isEmpty {
         return displays.firstIndex { $0.contains(frame.origin) }
     }
@@ -52,8 +52,10 @@ func displayIndex(for frame: CGRect, in displays: [CGRect]) -> Int? {
     return bestIndex
 }
 
-func framesMatch(_ first: CGRect, _ second: CGRect) -> Bool {
-    // Accessibility may round a requested frame to whole screen points.
-    abs(first.minX - second.minX) <= 1 && abs(first.maxX - second.maxX) <= 1
-        && abs(first.minY - second.minY) <= 1 && abs(first.maxY - second.maxY) <= 1
+// Accessibility may round a requested frame to whole screen points.
+private let frameRoundingTolerance: CGFloat = 1
+
+package func framesMatch(_ first: CGRect, _ second: CGRect) -> Bool {
+    abs(first.minX - second.minX) <= frameRoundingTolerance && abs(first.maxX - second.maxX) <= frameRoundingTolerance
+        && abs(first.minY - second.minY) <= frameRoundingTolerance && abs(first.maxY - second.maxY) <= frameRoundingTolerance
 }

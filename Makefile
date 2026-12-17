@@ -2,13 +2,19 @@ SWIFT ?= swift
 PREFIX ?= $(HOME)/.local
 SWIFT_FORMAT_PATHS := Package.swift Sources Tests
 
-.PHONY: build test lint format install
+.PHONY: build clean test test-switcher lint format install
 
 build:
 	$(SWIFT) build -c release
 
+clean:
+	$(SWIFT) package clean
+
 test:
 	$(SWIFT) test
+
+test-switcher:
+	WINCH_TEST_SWITCHER=1 $(SWIFT) test --filter switcherBackgroundLifecycle
 
 lint:
 	$(SWIFT) format lint --strict --recursive --configuration .swift-format $(SWIFT_FORMAT_PATHS)
@@ -19,4 +25,4 @@ format:
 install: build
 	install -d "$(PREFIX)/bin"
 	bin_dir="$$($(SWIFT) build -c release --show-bin-path)" && \
-	    install -m 755 "$$bin_dir/winch" "$(PREFIX)/bin/winch"
+	    install -m 755 "$$bin_dir/winch" "$$bin_dir/winch-switch" "$(PREFIX)/bin"

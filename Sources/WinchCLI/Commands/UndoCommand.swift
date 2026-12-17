@@ -1,3 +1,5 @@
+import Winch
+
 struct UndoCommand: Equatable {
     static let usage = "winch undo"
 
@@ -20,7 +22,7 @@ struct UndoCommand: Equatable {
             }
             guard desktop.applyFrame(target, from: original, to: window),
                 confirmAccessibilityChange(
-                    timeout: .milliseconds(250),
+                    timeout: WindowFrameConfirmation.animatedTimeout,
                     {
                         guard let applied = window.frame else { return false }
                         return framesMatch(applied, target)

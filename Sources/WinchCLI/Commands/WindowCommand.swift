@@ -1,3 +1,5 @@
+import Winch
+
 enum WindowCommand: Equatable {
     case focus(FocusCommand)
     case move(MoveCommand)
@@ -12,6 +14,8 @@ enum WindowCommand: Equatable {
                \(ResizeCommand.usage)
                \(SnapCommand.usage)
                \(UndoCommand.usage)
+
+        Default snap cycle: 1/3 → 1/2 → 2/3 → 3/4 → 1/4.
         """
 
     init?(arguments: [String]) {
