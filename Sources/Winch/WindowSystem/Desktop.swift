@@ -74,6 +74,10 @@ package struct Desktop {
     }
 
     func readAccessibleWindows(for pid: pid_t, budget: AccessibilityReadBudget? = nil) -> [AccessibleWindow]? {
+        Self.readAccessibleWindows(for: pid, budget: budget)
+    }
+
+    package nonisolated static func readAccessibleWindows(for pid: pid_t, budget: AccessibilityReadBudget?) -> [AccessibleWindow]? {
         let app = AXUIElementCreateApplication(pid)
         guard budget?.prepare(app) != false else { return nil }
 

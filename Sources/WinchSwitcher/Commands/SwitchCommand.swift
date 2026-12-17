@@ -91,9 +91,11 @@ struct SwitchCommand: Equatable {
 
     @MainActor
     func run(cycles: SwitchCycleSocket?) throws(WinchError) {
+        let timing = ProcessInfo.processInfo.environment["WINCH_SWITCH_DISCOVERY_TIMING"] == "1" ? SwitchDiscoveryTiming() : nil
         let startingApplication = NSWorkspace.shared.frontmostApplication
         let discoveryBudget = AccessibilityReadBudget(duration: .milliseconds(180))
         guard let desktop = Desktop(budget: discoveryBudget) else { throw WinchError("Could not read the active desktop.") }
+        timing?.mark("focused_window")
         let displays = desktop.screenDisplays()
         let bounds = displays.map(\.bounds)
         let index = switchDisplayIndex(focusedFrame: desktop.focusedWindow?.frame, pointer: desktop.pointerLocation, displays: bounds)
@@ -105,6 +107,7 @@ struct SwitchCommand: Equatable {
         let wantsPreviews = showPreviews && style == .thumbnails
         let previewsAvailable = wantsPreviews && CGPreflightScreenCaptureAccess()
         let panelStyle: SwitchStyle = wantsPreviews && !previewsAvailable ? .icons : style
+        timing?.mark("display_and_permissions")
 
         var recent: [WindowIdentity] = []
         var requestPermission = false
@@ -116,6 +119,7 @@ struct SwitchCommand: Equatable {
                     requestPermission = true
                 }
             }) != nil
+        timing?.mark("history")
         defer {
             if savedHistory && requestPermission { _ = CGRequestScreenCaptureAccess() }
         }
@@ -124,12 +128,14 @@ struct SwitchCommand: Equatable {
             throw WinchError("All-desktops switching is unavailable on this macOS version.")
         }
         let visible = desktop.visibleWindows()
+        timing?.mark("window_server")
         let candidates = desktop.switchCandidates(
             windows: visible, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
-            byApplication: byApplication, budget: discoveryBudget
+            byApplication: byApplication, budget: discoveryBudget, timing: timing
         ) { frame in
             desktopScope != .screen || displayIndex(for: frame, in: bounds) == activeDisplay
         }
+        timing?.report(windows: candidates.count)
         guard !candidates.isEmpty else { throw WinchError("No switchable windows found.") }
         let startsOnCurrent = candidates.first?.identity == source
         let initialIndex = hold != nil && startsOnCurrent && candidates.count > 1 ? 1 : 0

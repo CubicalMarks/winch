@@ -2,7 +2,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-package struct AccessibilityReadBudget {
+package struct AccessibilityReadBudget: Sendable {
     private let deadline: ContinuousClock.Instant
 
     package init(duration: Duration) {
