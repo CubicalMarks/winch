@@ -1,0 +1,73 @@
+# winch-hotkey
+
+`winch-hotkey` is a macOS global shortcut listener. Each binding runs a shell command, so you can use it to start apps, run scripts, or call [Winch’s window commands](../README.md#use). Run `make install` from the repository root to install the executable in `~/.local/bin`.
+
+## Configuration
+
+Create `$XDG_CONFIG_HOME/winch/hotkeys.conf`, using `~/.config/winch/hotkeys.conf` when `XDG_CONFIG_HOME` is unset or empty. The listener uses the first readable file, starting with the user config and then searching `XDG_CONFIG_DIRS` in order. The system default is `/etc/xdg`. Relative XDG paths are ignored. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
+
+To start with the [example bindings](examples/hotkeys.conf), copy them into your user config directory and edit them to suit your keyboard.
+
+```sh
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/winch"
+mkdir -p "$config_dir"
+cp -n docs/examples/hotkeys.conf "$config_dir/hotkeys.conf"
+```
+
+Check the bindings and shell syntax, then start the listener from your desktop session. If the listener needs Accessibility or Input Monitoring access, it asks macOS to prompt for it. Run the listener again after granting access.
+
+```sh
+winch-hotkey -check
+winch-hotkey
+```
+
+Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the foreground listener with Control–C, and restart it after editing the config.
+
+- Write a binding as `modifier + modifier - key : command` or `key : command` for a key without modifiers. Use `cmd`, `alt`, `ctrl`, or `shift`. Standard key names include letters, digits, arrows, function keys, `tab`, `space`, and `return`. Letters and digits use physical ANSI key positions. You can also use hexadecimal keycodes such as `0x30` for Tab.
+- Each fresh matched press is consumed and starts one command, including when you tap Tab repeatedly with Option held. Holding a key does not repeat the command. Config errors include the file and line number.
+- Commands run asynchronously with `/bin/sh -c`, inherit the listener's environment and working directory, and get empty stdin. Keep `winch` and `winch-switch` on the listener's `PATH` or use absolute executable paths.
+
+## Start at login with launchd
+
+From your logged-in macOS desktop, run the following command after creating your hotkey config.
+
+```sh
+make install-agent
+```
+
+This installs the binaries and loads a per-user LaunchAgent that starts `winch-hotkey` at login. The installer uses the [example plist](examples/io.github.cubicalmarks.winch-hotkey.plist) to set the executable, `PATH`, and XDG paths. It writes errors to `$XDG_STATE_HOME/winch/hotkey.log` (default `~/.local/state/winch/hotkey.log`). Use `PREFIX=/path/to/prefix` for a custom binary location. The installer checks the config with the agent’s arguments and XDG settings before loading it. Rerunning the target preserves the existing plist and reloads the agent after validation. [Apple's LaunchAgent guide](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
+
+If the listener exits, check `StandardErrorPath` for the reason. After granting permissions, restart the loaded agent.
+
+```sh
+launchctl kickstart -k "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"
+```
+
+To stop and unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After changing the config or plist, run `make install-agent` again to validate and reload the agent.
+
+## skhd compatibility
+
+For an existing skhd config, validate the file before copying its bindings.
+
+```sh
+winch-hotkey -config "${XDG_CONFIG_HOME:-$HOME/.config}/skhd/skhdrc" -check
+```
+
+Ordinary skhd chord-to-command bindings use the same syntax. Convert modes, per-app bindings, and directives to plain bindings before migrating.
+
+Winch also works with skhd or any hotkey runner that launches shell commands. For skhd, these example bindings call the Winch executable directly. [skhd setup and configuration](https://github.com/asmvik/skhd#readme)
+
+```text
+shift + cmd - left    : ~/.local/bin/winch focus left
+shift + cmd - right   : ~/.local/bin/winch focus right
+shift + cmd - up      : ~/.local/bin/winch focus up
+shift + cmd - down    : ~/.local/bin/winch focus down
+
+ctrl + alt - left     : ~/.local/bin/winch snap left -cycle -gap 8
+ctrl + alt - space    : ~/.local/bin/winch snap center -cycle -gap 8
+ctrl + alt - right    : ~/.local/bin/winch snap right -cycle -gap 8
+ctrl + alt - return   : ~/.local/bin/winch snap fill
+ctrl + alt - backspace : ~/.local/bin/winch undo
+```
+
+Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run `skhd --reload`.

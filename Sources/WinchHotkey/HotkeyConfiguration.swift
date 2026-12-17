@@ -94,27 +94,23 @@ struct HotkeyConfiguration {
         }
     }
 
-    static func load(explicitPath: String?) throws -> Self {
+    static func load(explicitPath: String?, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Self {
         if let explicitPath {
             let file = URL(fileURLWithPath: explicitPath)
             return try Self(file: file, source: read(file))
         }
 
-        let environment = ProcessInfo.processInfo.environment
         let home =
             environment["HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil }
             ?? FileManager.default.homeDirectoryForCurrentUser.path
         let files = candidates(environment: environment, home: home)
         for file in files {
-            let source: String
-            do {
-                source = try String(contentsOf: file, encoding: .utf8)
-            } catch let error as CocoaError
-                where [.fileNoSuchFile, .fileReadNoSuchFile, .fileReadNoPermission].contains(error.code)
-            {
-                continue
-            } catch {
-                throw HotkeyError("\(file.path): \(error.localizedDescription)")
+            let target = file.resolvingSymlinksInPath()
+            guard (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                let data = try? Data(contentsOf: target)
+            else { continue }
+            guard let source = String(data: data, encoding: .utf8) else {
+                throw HotkeyError("\(file.path): Config must be valid UTF-8.")
             }
             return try Self(file: file, source: source)
         }
@@ -143,10 +139,32 @@ struct HotkeyConfiguration {
             if let original = lineNumbers[hotkey] {
                 throw HotkeyError("\(location): Duplicate key binding (first declared on line \(original)).")
             }
+            try Self.validateShellCommand(command, at: location)
             bindings[hotkey] = command
             lineNumbers[hotkey] = index + 1
         }
         self.bindings = bindings
+    }
+
+    private static func validateShellCommand(_ command: String, at location: String) throws {
+        let shell = Process()
+        let diagnostics = Pipe()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.arguments = ["-n", "-c", command]
+        shell.standardInput = FileHandle.nullDevice
+        shell.standardOutput = FileHandle.nullDevice
+        shell.standardError = diagnostics
+        do {
+            try shell.run()
+        } catch {
+            throw HotkeyError("\(location): Could not validate shell command: \(error.localizedDescription)")
+        }
+        let output = diagnostics.fileHandleForReading.readDataToEndOfFile()
+        shell.waitUntilExit()
+        guard shell.terminationStatus == 0 else {
+            let detail = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw HotkeyError(detail.isEmpty ? "\(location): Invalid shell command." : "\(location): \(detail)")
+        }
     }
 
     private static func read(_ file: URL) throws -> String {

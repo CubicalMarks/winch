@@ -84,9 +84,9 @@ winch-switch -no-previews
 - Previews are on by default. Cached previews are visible when the picker opens. If you increase the thumbnail size, a higher-resolution capture can replace a smaller cached preview. Fresh previews that are ready by 150 ms fade in together, and late previews stay as placeholders until selected. Winch continues capturing visible windows while the picker is open and prioritizes cards without a preview. The login-session shared-memory cache holds up to 64 compressed previews for 30 minutes.
 - If Screen Recording permission is missing, the picker shows icons and titles and asks macOS for access after it closes, once per login. Run `winch-switch -request-preview-access` to request it again, or use `-no-previews` for the icons-and-titles picker.
 
-For `winch-hotkey` or skhd, use one of these bindings. The Command–Tab example includes windows on every desktop.
+In a [winch-hotkey config](docs/winch-hotkey.md#configuration), use one of these bindings. The Command–Tab example includes windows on every desktop.
 
-```skhd
+```text
 cmd - 0x30 : ~/.local/bin/winch-switch -desktop=all -hold=cmd
 alt - tab : ~/.local/bin/winch-switch -hold=option
 ```
@@ -166,71 +166,9 @@ Winch keeps the last 50 frame changes across windows and the previous focus targ
 
 ## Global hotkeys
 
-`winch-hotkey` listens for global shortcuts in the current macOS login session. Each binding runs one shell command. The listener stays resident, and the window commands and picker run on demand.
+[winch-hotkey](docs/winch-hotkey.md) runs shell commands from global keyboard shortcuts. Its guide includes [an example config](docs/examples/hotkeys.conf), permission setup, and startup at login.
 
-Create `$XDG_CONFIG_HOME/winch/hotkeys.conf`, using `~/.config/winch/hotkeys.conf` when `XDG_CONFIG_HOME` is unset or empty. The listener uses the first readable file, starting with the user config and then searching `XDG_CONFIG_DIRS` in order. The system default is `/etc/xdg`. Relative XDG paths are ignored. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
-
-```text
-# Directional focus and a hold-to-cycle switcher
-alt - h : winch focus left
-alt - j : winch focus down
-alt - k : winch focus up
-alt - l : winch focus right
-alt - tab : winch-switch -hold=option
-
-# Any shell command works
-ctrl + alt - t : open -a Terminal
-```
-
-Check the file, then start the listener from your desktop session. If the listener needs Accessibility or Input Monitoring access, it asks macOS to prompt for it. Run the listener again after granting access.
-
-```sh
-winch-hotkey -check
-winch-hotkey
-```
-
-Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the foreground listener with Control–C, and restart it after editing the config.
-
-- Copy ordinary skhd bindings of the form `modifier + modifier - key : command`, including hexadecimal keycodes such as `0x30`. A key by itself binds it without modifiers. Use `cmd`, `alt`, `ctrl`, or `shift`. Standard key names include letters, digits, arrows, function keys, `tab`, `space`, and `return`. Letters and digits use physical ANSI key positions. skhd modes, per-app bindings, and directives are outside this syntax.
-- Each fresh matched press is consumed and starts one command, including when you tap Tab repeatedly with Option held. Holding a key does not repeat the command. Config errors include the file and line number.
-- Commands run asynchronously with `/bin/sh -c`, inherit the listener's environment and working directory, and get empty stdin. Keep `winch` and `winch-switch` on the listener's `PATH` or use absolute executable paths.
-
-### Start at login with launchd
-
-From your logged-in macOS desktop, run the following command after creating your hotkey config.
-
-```sh
-make install-agent
-```
-
-This installs the binaries and loads a per-user LaunchAgent that starts `winch-hotkey` at login. The installer uses the [example plist](docs/examples/io.github.cubicalmarks.winch-hotkey.plist) to set the executable, `PATH`, and XDG paths. It writes errors to `$XDG_STATE_HOME/winch/hotkey.log` (default `~/.local/state/winch/hotkey.log`). Use `PREFIX=/path/to/prefix` for a custom binary location. Rerunning the target preserves the existing plist and restarts the agent when the binary path matches. [Apple's LaunchAgent guide](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
-
-If the listener exits, check `StandardErrorPath` for the reason. After granting permissions or editing the hotkey config, restart the loaded agent.
-
-```sh
-launchctl kickstart -k "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"
-```
-
-To stop and unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. If you edit the plist itself, unload the agent and run `make install-agent` again to load the edited file.
-
-### Using skhd
-
-Add these bindings to your skhd config, usually `~/.config/skhd/skhdrc`. Give `skhd` Accessibility access in **System Settings → Privacy & Security → Accessibility**. If you installed Winch elsewhere, replace `~/.local/bin/winch` with the full path to your binary. [skhd setup and configuration](https://github.com/asmvik/skhd#readme)
-
-```text
-shift + cmd - left    : ~/.local/bin/winch focus left
-shift + cmd - right   : ~/.local/bin/winch focus right
-shift + cmd - up      : ~/.local/bin/winch focus up
-shift + cmd - down    : ~/.local/bin/winch focus down
-
-ctrl + alt - left     : ~/.local/bin/winch snap left -cycle -gap 8
-ctrl + alt - space    : ~/.local/bin/winch snap center -cycle -gap 8
-ctrl + alt - right    : ~/.local/bin/winch snap right -cycle -gap 8
-ctrl + alt - return   : ~/.local/bin/winch snap fill
-ctrl + alt - backspace : ~/.local/bin/winch undo
-```
-
-Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run `skhd --reload`.
+You can also call `winch` and `winch-switch` from skhd or any other hotkey runner. See [skhd compatibility and example bindings](docs/winch-hotkey.md#skhd-compatibility).
 
 ## Development checks
 

@@ -69,3 +69,42 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     #expect(presses.keyDown(extraModifier, isRepeat: false) == .pass)
     #expect(presses.keyUp(CGKeyCode(kVK_Tab)) == .pass)
 }
+
+@Test func hotkeyConfigRejectsInvalidShellSyntaxWithBindingLocation() {
+    #expect(throws: HotkeyError.self) {
+        do {
+            _ = try HotkeyConfiguration(file: configFile, source: "# comment\ncmd - tab : if")
+        } catch {
+            #expect(error.localizedDescription.hasPrefix("/sample/hotkeys.conf:2: "))
+            throw error
+        }
+    }
+}
+
+@Test func hotkeyConfigSkipsAnUnreadableCandidateAndReportsErrorsInReadableFiles() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    let user = directory.appending(component: "user", directoryHint: .isDirectory)
+    let system = directory.appending(component: "system", directoryHint: .isDirectory)
+    let userConfig = user.appending(path: "winch/hotkeys.conf")
+    let systemConfig = system.appending(path: "winch/hotkeys.conf")
+    let environment = ["XDG_CONFIG_HOME": user.path, "XDG_CONFIG_DIRS": system.path]
+
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: userConfig, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: systemConfig.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try "alt - h : true".write(to: systemConfig, atomically: true, encoding: .utf8)
+
+    let config = try HotkeyConfiguration.load(explicitPath: nil, environment: environment)
+    #expect(config.file.path == systemConfig.path)
+
+    try FileManager.default.removeItem(at: userConfig)
+    try "alt - h : if".write(to: userConfig, atomically: true, encoding: .utf8)
+    #expect(throws: HotkeyError.self) {
+        do {
+            _ = try HotkeyConfiguration.load(explicitPath: nil, environment: environment)
+        } catch {
+            #expect(error.localizedDescription.hasPrefix("\(userConfig.path):1: "))
+            throw error
+        }
+    }
+}
