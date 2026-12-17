@@ -211,25 +211,32 @@ private struct PickerFixture: Sendable {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let screen = try #require(NSScreen.main)
-        let candidates = (1...10).map { index in
+        let style: SwitchStyle = dismissal == .search ? .list : .thumbnails
+        let candidates = (1...(dismissal == .search ? 100 : 10)).map { index in
             SwitchCandidate(
                 identity: WindowIdentity(pid: getpid(), id: CGWindowID(index), launchedAt: Date()),
-                title: "Test window \(index)", applicationName: "Winch test", icon: nil, size: CGSize(width: 1280, height: 720)
+                title: dismissal == .search && index >= 7 ? "7 Test window \(index)" : "Test window \(index)",
+                applicationName: "Winch test", icon: nil, size: CGSize(width: 1280, height: 720)
             )
         }
         let fadeDuration: TimeInterval = dismissal == .releaseEventDuringHandoff ? 0.12 : 0
         let picker = SwitchPanel(
             candidates: candidates, initialIndex: dismissal.hold == nil ? 0 : 1, area: screen.visibleFrame,
-            hold: dismissal.hold, showPreviews: false, fadeDuration: fadeDuration, cycles: socket
+            hold: dismissal.hold, showPreviews: false, fadeDuration: fadeDuration, cycles: socket, style: style
         )
         let panel = try #require(app.windows.first { $0 is NSPanel })
         let expectedFrame = SwitchPanelLayout(
-            area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil
+            area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil, style: style
         ).frame
         var observedSelection: Int?
         var typedSearch = false
         var sentSearchTrigger = false
         var releasedSearchModifier = false
+        var initialScrollY: CGFloat?
+        func scrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+        }
         func post(_ key: Int, characters: String, type: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []) {
             guard
                 let event = NSEvent.keyEvent(
@@ -274,11 +281,27 @@ private struct PickerFixture: Sendable {
                     }
                     // Send the filter and Return as separate events to the panel's text field.
                     if !typedSearch {
+                        if dismissal == .search {
+                            guard let content = panel.contentView, let scroll = scrollView(in: content),
+                                let document = scroll.documentView
+                            else { return false }
+                            let origin = scroll.contentView.bounds.origin
+                            initialScrollY = origin.y
+                            let offset: CGFloat = document.isFlipped ? 300 : -300
+                            scroll.contentView.scroll(to: CGPoint(x: origin.x, y: origin.y + offset))
+                            scroll.reflectScrolledClipView(scroll.contentView)
+                            XCTAssertGreaterThan(abs(scroll.contentView.bounds.minY - origin.y), 100)
+                        }
                         post(kVK_ANSI_7, characters: "7")
                         typedSearch = true
                         return false
                     }
                     guard picker.selectedIndex == 6 else { return false }
+                    if let initialScrollY {
+                        guard let content = panel.contentView, let scroll = scrollView(in: content),
+                            abs(scroll.contentView.bounds.minY - initialScrollY) <= 36
+                        else { return false }
+                    }
                     post(kVK_Return, characters: "\r")
                 } else if dismissal.hold != nil {
                     post(kVK_Command, characters: "", type: .flagsChanged, flags: [.option])

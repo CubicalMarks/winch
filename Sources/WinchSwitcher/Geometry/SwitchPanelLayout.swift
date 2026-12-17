@@ -49,7 +49,7 @@ struct SwitchPanelLayout {
             switch style {
             case .thumbnails: thumbnailWidth == nil ? titleOnlyWidth : previewWidth
             case .icons: 690
-            case .titles: 460
+            case .list: 460
             }
         let availableWidth = min(screenWidth, preferredWidth, maximumWidth)
         let rowLimit = max(1, availableWidth - 2 * padding)
@@ -57,7 +57,7 @@ struct SwitchPanelLayout {
         let headerHeight = titleHeight
         if style == .icons {
             cards = windows.map { _ in Card(width: min(106, rowLimit), height: 96, preview: nil) }
-        } else if style == .titles {
+        } else if style == .list {
             cards = windows.map { _ in Card(width: rowLimit, height: Self.titleOnlyCardHeight, preview: nil) }
         } else if let thumbnailWidth {
             let maxWidth = max(1, min(thumbnailWidth, rowLimit - 2 * inset))

@@ -25,7 +25,7 @@ import Testing
 @Test func switchDisplayStylesUseSingleDashOptions() {
     #expect(SwitchCommand(arguments: [])?.style == .thumbnails)
     #expect(SwitchCommand(arguments: ["-style=icons", "-hold=cmd"])?.style == .icons)
-    #expect(SwitchCommand(arguments: ["-style=titles", "-desktop=all"])?.style == .titles)
+    #expect(SwitchCommand(arguments: ["-style=list", "-desktop=all"])?.style == .list)
     #expect(SwitchCommand(arguments: ["-style=unknown"]) == nil)
 }
 
@@ -37,7 +37,7 @@ import Testing
         SwitchCandidate(identity: identity(3), title: "Launch budget", applicationName: "Safari", icon: nil, size: .zero),
     ]
     let makeLayout = { (windows: [CGSize]) in
-        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .titles)
+        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
     }
     let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
     model.query = "SAFARI launch"
@@ -60,7 +60,7 @@ import Testing
         SwitchCandidate(identity: identity(UInt32(index + 1)), title: title, applicationName: "Notes", icon: nil, size: .zero)
     }
     let makeLayout = { (windows: [CGSize]) in
-        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .titles)
+        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
     }
     let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
     model.query = "LAUNCH"
@@ -71,6 +71,21 @@ import Testing
     #expect(model.displayedIndices == [4] && model.selected == 4)
     model.query = ""
     #expect(model.displayedIndices == [0, 1, 2, 3, 4])
+}
+
+@MainActor
+@Test func switchSearchRanksContiguousPhrasesBeforeScatteredWords() {
+    let titles = ["Budget for launch", "Prelaunch budget", "Launch budget 2027", "Launch budget", "Launch: budget draft"]
+    let candidates = titles.enumerated().map { index, title in
+        SwitchCandidate(identity: identity(UInt32(index + 1)), title: title, applicationName: "Notes", icon: nil, size: .zero)
+    }
+    let makeLayout = { (windows: [CGSize]) in
+        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
+    }
+    let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
+    model.query = "LAUNCH budget"
+    #expect(model.displayedIndices == [3, 2, 4, 0, 1])
+    #expect(model.selected == 3 && model.selectedPosition == 0)
 }
 
 @Test func switchOrderPutsVisibleWindowsOnActiveSpacesFirstAndRestorableWindowsLast() {

@@ -11,7 +11,7 @@ enum SwitchHold: UInt8 {
 }
 
 enum SwitchStyle: String {
-    case thumbnails, icons, titles
+    case thumbnails, icons, list
 }
 
 struct SwitchCommand: Equatable {
@@ -30,7 +30,7 @@ struct SwitchCommand: Equatable {
     var fadeMilliseconds = 0
 
     static let usage = """
-        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-style=thumbnails|icons|titles] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
+        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-style=thumbnails|icons|list] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
                winch-switch -request-preview-access
 
         Tab or arrows to select, Return to switch, Escape to cancel.

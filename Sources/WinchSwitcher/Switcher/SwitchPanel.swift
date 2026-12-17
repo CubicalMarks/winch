@@ -371,6 +371,13 @@ private struct WindowSearchField {
         if words.contains(where: { $0.hasPrefix(term) }) { return 1 }
         return text.contains(term) ? 2 : nil
     }
+
+    func containsPhrase(_ terms: [Substring]) -> Bool {
+        guard terms.count > 1, words.count >= terms.count else { return false }
+        return (0...(words.count - terms.count)).contains { index in
+            words[index..<(index + terms.count)].elementsEqual(terms)
+        }
+    }
 }
 
 @MainActor
@@ -426,7 +433,8 @@ final class PickerModel: ObservableObject {
                 guard let cost = costs.min() else { return nil }
                 termCost += cost
             }
-            return (index, 1, termCost)
+            let phraseCost = title.containsPhrase(terms) || app.containsPhrase(terms) ? 1 : 2
+            return (index, phraseCost, termCost)
         }.sorted {
             ($0.phraseCost, $0.termCost, $0.index) < ($1.phraseCost, $1.termCost, $1.index)
         }.map(\.index)
@@ -461,6 +469,11 @@ final class PickerModel: ObservableObject {
 }
 
 private struct PickerGrid: View {
+    private struct ScrollSelection: Equatable {
+        let position: Int?
+        let query: String
+    }
+
     private static let panelCornerRadius: CGFloat = 19
     private static let panelBorderOpacity = 0.15
     private static let cardCornerRadius: CGFloat = 9
@@ -488,8 +501,8 @@ private struct PickerGrid: View {
                             .padding(layout.padding)
                     }
                     .scrollIndicators(.hidden)
-                    .onChange(of: model.selectedPosition, initial: true) { _, selected in
-                        if let selected, let row = layout.rows.first(where: { $0.contains(selected) }) {
+                    .onChange(of: ScrollSelection(position: model.selectedPosition, query: model.query), initial: true) { _, selection in
+                        if let position = selection.position, let row = layout.rows.first(where: { $0.contains(position) }) {
                             reader.scrollTo(row.lowerBound)
                         }
                     }
