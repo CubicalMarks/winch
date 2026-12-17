@@ -24,13 +24,7 @@ enum FocusCommand: Equatable {
             let source = desktop.focusedWindowIdentity
             switch self {
             case .direction(let direction):
-                if let candidate = focus(toward: direction, in: desktop, history: &history) {
-                    if let destination = desktop.identity(for: candidate) {
-                        history.recordFocus(from: source, to: destination)
-                    } else {
-                        history.previousFocus = source
-                    }
-                }
+                focus(toward: direction, from: source, in: desktop, history: &history)
             case .last:
                 guard let previous = history.previousFocus, previous != source,
                     let candidate = desktop.visibleWindow(matching: previous),
@@ -49,7 +43,7 @@ enum FocusCommand: Equatable {
     }
 
     @MainActor
-    private func focus(toward direction: Direction, in desktop: Desktop, history: inout WindowHistory) -> Window? {
+    private func focus(toward direction: Direction, from source: WindowIdentity?, in desktop: Desktop, history: inout WindowHistory) {
         let focused = desktop.focusedWindow
         let focusedID = focused?.id
         let pointerFrame = CGRect(origin: desktop.pointerLocation ?? .zero, size: .zero)
@@ -70,13 +64,18 @@ enum FocusCommand: Equatable {
         for candidate in candidates {
             guard let window = desktop.findWindow(candidate) else { continue }
             if let focused, window.matches(focused) { continue }
-            guard desktop.focus(window, for: candidate.pid) else { continue }
+            let destination = desktop.identity(for: candidate)
+            guard desktop.focus(window, for: candidate.pid, visibleTarget: destination) else { continue }
 
             history.focusStackTraversal = nextStackTraversal(
                 toward: direction, from: focusedID, to: candidate, in: windows, continuing: traversal
             )
-            return candidate
+            if let destination {
+                history.recordFocus(from: source, to: destination)
+            } else {
+                history.previousFocus = source
+            }
+            return
         }
-        return nil
     }
 }
