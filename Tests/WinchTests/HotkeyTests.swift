@@ -15,7 +15,8 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
         alt - h : printf '%s\\n' 'a:b # literal' > /tmp/example
         """
     let config = try HotkeyConfiguration(file: configFile, source: source)
-    #expect(config.bindings[Hotkey(keyCode: CGKeyCode(kVK_LeftArrow), modifiers: [.maskCommand, .maskShift])] == "winch focus left")
+    #expect(
+        config.bindings[Hotkey(keyCode: CGKeyCode(kVK_LeftArrow), modifiers: [.maskCommand, .maskShift])] == "winch focus left")
     #expect(config.bindings[Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: .maskCommand)] == "winch-switch -desktop=all -hold=cmd")
     #expect(
         config.bindings[Hotkey(keyCode: CGKeyCode(kVK_ANSI_H), modifiers: .maskAlternate)]
@@ -107,4 +108,22 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
             throw error
         }
     }
+}
+
+@Test func hotkeyRepeatsOnlyTheOriginalChordWhileHeld() throws {
+    let config = try HotkeyConfiguration(
+        file: configFile,
+        source: "shift + alt - left : winch move left\nalt - left : other-command"
+    )
+    let code = CGKeyCode(kVK_LeftArrow)
+    let move = Hotkey(keyCode: code, modifiers: [.maskAlternate, .maskShift])
+    let other = Hotkey(keyCode: code, modifiers: .maskAlternate)
+
+    var presses = HotkeyPresses(bindings: config.bindings)
+    #expect(presses.keyDown(move, isRepeat: true) == .pass)
+    #expect(presses.keyDown(move, isRepeat: false) == .run("winch move left"))
+    #expect(presses.keyDown(move, isRepeat: true) == .run("winch move left"))
+    #expect(presses.keyDown(other, isRepeat: true) == .consume)
+    #expect(presses.keyUp(code) == .consume)
+    #expect(presses.keyDown(move, isRepeat: true) == .pass)
 }

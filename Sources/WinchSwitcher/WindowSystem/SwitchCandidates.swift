@@ -72,7 +72,7 @@ func includesUnverifiedOtherDesktopWindow(appHidden: Bool, orderedIn: @autoclosu
 extension Desktop {
     func switchCandidates(
         windows: [Window],
-        desktops: SwitchDesktops?,
+        desktops: Spaces?,
         scope: SwitchDesktopScope,
         focused: WindowIdentity?,
         recent: [WindowIdentity],

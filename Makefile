@@ -1,5 +1,6 @@
 SWIFT ?= swift
 PREFIX ?= $(HOME)/.local
+export CODESIGN_IDENTITY
 SWIFT_FORMAT_PATHS := Package.swift Sources Tests
 
 .PHONY: build clean test test-switcher lint format install install-agent
@@ -23,9 +24,8 @@ format:
 	$(SWIFT) format format --in-place --recursive --configuration .swift-format $(SWIFT_FORMAT_PATHS)
 
 install: build
-	install -d "$(PREFIX)/bin"
 	bin_dir="$$($(SWIFT) build -c release --show-bin-path)" && \
-	    install -m 755 "$$bin_dir/winch" "$$bin_dir/winch-switch" "$$bin_dir/winch-hotkey" "$(PREFIX)/bin"
+	    /bin/sh scripts/install-binaries.sh "$$bin_dir" "$(PREFIX)/bin"
 
 install-agent: install
 	/bin/sh scripts/install-agent.sh "$(PREFIX)"

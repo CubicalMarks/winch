@@ -1,12 +1,11 @@
 import ApplicationServices
 import Darwin
 import Foundation
-import Winch
 
-enum SwitchDesktopScope: String {
-    case all
-    case current
-    case screen
+package enum SpaceSelection: Equatable {
+    case left
+    case right
+    case number(Int)
 }
 
 private typealias WindowServerConnection = @convention(c) () -> Int32
@@ -16,7 +15,7 @@ private typealias ReadWindowOrdering = @convention(c) (Int32, CGWindowID, Unsafe
 
 // SkyLight provides the read-only Space topology. Dock handles the actual
 // transition so switching works independently of activation preferences.
-final class SwitchDesktops {
+package final class Spaces {
     struct Destination: Equatable {
         let id: UInt64
         let display: String
@@ -30,7 +29,7 @@ final class SwitchDesktops {
     private let readWindowOrdering: ReadWindowOrdering?
     private let inactive: Set<UInt64>
 
-    init?() {
+    package init?() {
         guard let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_LAZY | RTLD_LOCAL)
         else { return nil }
         guard let connectSymbol = dlsym(skyLight, "SLSMainConnectionID"),
@@ -58,49 +57,101 @@ final class SwitchDesktops {
         dlclose(skyLight)
     }
 
-    func windowsOnOtherDesktops(in windows: [Window], excluding visible: [Window]) -> [Window] {
+    package func windowsOnOtherDesktops(in windows: [Window], excluding visible: [Window]) -> [Window] {
         let visibleIDs = Set(visible.map(\.id))
         return windows.filter { window in
             !visibleIDs.contains(window.id) && isWindowOnInactiveDesktop(window.id)
         }
     }
 
-    func isWindowOnInactiveDesktop(_ id: CGWindowID) -> Bool {
+    package func isWindowOnInactiveDesktop(_ id: CGWindowID) -> Bool {
         guard !inactive.isEmpty else { return false }
         let spaces = desktopIDs(for: id)
         return !spaces.isEmpty && spaces.allSatisfy(inactive.contains)
     }
 
-    func isWindowOrderedIn(_ id: CGWindowID) -> Bool? {
+    package func isWindowOrderedIn(_ id: CGWindowID) -> Bool? {
         var ordered: UInt8 = 0
         guard let readWindowOrdering, readWindowOrdering(connection, id, &ordered) == .success else { return nil }
         return ordered != 0
     }
 
-    func reveal(_ identity: WindowIdentity) -> Bool {
-        guard let destination = Self.destination(for: desktopIDs(for: identity.id), in: displays()) else { return false }
-        if destination.steps == 0 { return true }
-        guard CGPreflightPostEventAccess(),
-            let screen = Self.displayID(named: destination.display),
-            let pointer = CGEvent(source: nil)?.location
-        else { return false }
+    package func reveal(_ identity: WindowIdentity) -> Bool {
+        do {
+            try Self.withTransitionLock { () throws(WinchError) in
+                guard let destination = Self.destination(for: desktopIDs(for: identity.id), in: displays()) else {
+                    throw WinchError("Could not find the selected window’s Space.")
+                }
+                try transition(to: destination)
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    package func switchSpace(_ selection: SpaceSelection) throws(WinchError) {
+        try Self.withTransitionLock { () throws(WinchError) in
+            guard let pointer = CGEvent(source: nil)?.location else {
+                throw WinchError("Could not read the pointer location.")
+            }
+            let displays = displays()
+            let display =
+                displays.first { entry in
+                    guard let name = entry["Display Identifier"] as? String, let screen = Self.displayID(named: name) else { return false }
+                    return CGDisplayBounds(screen).contains(pointer)
+                } ?? (displays.count == 1 ? displays.first : nil)
+            guard let display else { throw WinchError("Could not find Spaces for the display under the pointer.") }
+            guard let destination = Self.destination(for: selection, on: display) else {
+                throw WinchError("No matching Space on this display.")
+            }
+            try transition(to: destination)
+        }
+    }
+
+    private func transition(to destination: Destination) throws(WinchError) {
+        if destination.steps == 0 { return }
+        guard CGPreflightPostEventAccess() else { throw WinchError("Permission to post events is required to switch Spaces.") }
+        guard let screen = Self.displayID(named: destination.display), let pointer = CGEvent(source: nil)?.location else {
+            throw WinchError("Could not locate the target display.")
+        }
 
         let bounds = CGDisplayBounds(screen)
         let movePointer = !bounds.contains(pointer)
         if movePointer {
-            guard CGWarpMouseCursorPosition(CGPoint(x: bounds.midX, y: bounds.midY)) == .success else { return false }
+            guard CGWarpMouseCursorPosition(CGPoint(x: bounds.midX, y: bounds.midY)) == .success else {
+                throw WinchError("Could not direct the switch gesture to the target display.")
+            }
         }
         defer {
             if movePointer { CGWarpMouseCursorPosition(pointer) }
         }
 
-        guard postDesktopSwipes(steps: destination.steps) else { return false }
-        return confirmAccessibilityChange(timeout: .milliseconds(700), interval: 0.02, processEvents: true) {
+        guard postDesktopSwipes(steps: destination.steps) else { throw WinchError("Could not send the Space switch gesture.") }
+        let reachedDestination = confirmAccessibilityChange(timeout: .milliseconds(700), interval: 0.02, processEvents: true) {
             displays().contains {
                 $0["Display Identifier"] as? String == destination.display
                     && Self.currentDesktop(in: $0) == destination.id
             }
         }
+        guard reachedDestination else { throw WinchError("macOS did not confirm the requested Space.") }
+    }
+
+    static func withTransitionLock(
+        at path: String? = lockPath(named: "winch-space-transition.lock"),
+        _ run: () throws(WinchError) -> Void
+    ) throws(WinchError) {
+        guard let path else {
+            throw WinchError("Could not locate the Space transition lock.")
+        }
+        let lock = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+        guard lock >= 0 else { throw WinchError("Could not open the Space transition lock.") }
+        defer { close(lock) }
+        // A second press needs to resolve its destination after the first switch completes.
+        while flock(lock, LOCK_EX) != 0 {
+            guard errno == EINTR else { throw WinchError("Could not acquire the Space transition lock.") }
+        }
+        try run()
     }
 
     private func displays() -> [[String: Any]] {
@@ -130,6 +181,23 @@ final class SwitchDesktops {
             }
         }
         return candidates.min { abs($0.steps) < abs($1.steps) }
+    }
+
+    static func destination(for selection: SpaceSelection, on display: [String: Any]) -> Destination? {
+        guard let name = display["Display Identifier"] as? String, let current = currentDesktop(in: display) else { return nil }
+        let order = desktopOrder(in: display)
+        guard let start = order.firstIndex(of: current) else { return nil }
+
+        let target: Int
+        switch selection {
+        case .left: target = start - 1
+        case .right: target = start + 1
+        case .number(let number):
+            guard number > 0 else { return nil }
+            target = number - 1
+        }
+        guard order.indices.contains(target) else { return nil }
+        return Destination(id: order[target], display: name, steps: target - start)
     }
 
     private static func currentDesktop(in display: [String: Any]) -> UInt64? {

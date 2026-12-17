@@ -107,7 +107,7 @@ struct SwitchCommand: Equatable {
         defer {
             if savedHistory && requestPermission { _ = CGRequestScreenCaptureAccess() }
         }
-        let desktops = SwitchDesktops()
+        let desktops = Spaces()
         if desktopScope == .all && desktops == nil {
             throw WinchError("All-desktops switching is unavailable on this macOS version.")
         }
@@ -140,7 +140,7 @@ struct SwitchCommand: Equatable {
 
     @MainActor
     private func focus(
-        _ selection: SwitchCandidate, from source: WindowIdentity?, in desktop: Desktop, using desktops: SwitchDesktops?
+        _ selection: SwitchCandidate, from source: WindowIdentity?, in desktop: Desktop, using desktops: Spaces?
     ) throws(WinchError) {
         let identity = selection.identity
         guard let application = selection.application, !application.isTerminated,

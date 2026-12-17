@@ -24,7 +24,7 @@ winch-hotkey
 Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the foreground listener with Control–C, and restart it after editing the config.
 
 - Write a binding as `modifier + modifier - key : command` or `key : command` for a key without modifiers. Use `cmd`, `alt`, `ctrl`, or `shift`. Standard key names include letters, digits, arrows, function keys, `tab`, `space`, and `return`. Letters and digits use physical ANSI key positions. You can also use hexadecimal keycodes such as `0x30` for Tab.
-- Each fresh matched press is consumed and starts one command, including when you tap Tab repeatedly with Option held. Holding a key does not repeat the command. Config errors include the file and line number.
+- Each matched press starts a command. Holding the shortcut repeats it at the macOS key-repeat rate. Config errors include the file and line number.
 - Commands run asynchronously with `/bin/sh -c`, inherit the listener's environment and working directory, and get empty stdin. Keep `winch` and `winch-switch` on the listener's `PATH` or use absolute executable paths.
 
 ## Start at login with launchd
@@ -44,6 +44,22 @@ launchctl kickstart -k "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"
 ```
 
 To stop and unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After changing the config or plist, run `make install-agent` again to validate and reload the agent.
+
+## Sign local builds
+
+The Command Line Tools are enough to build and install Winch when they meet the project’s Swift and macOS SDK requirements. SwiftPM supplies an ad-hoc signature by default. That signature identifies a particular build, so replacing an executable can invalidate its Accessibility or Screen Recording approval. A consistent signing identity lets macOS recognize the updated executable. [Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) · [Code-signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
+
+The installer uses macOS’s `codesign` with an identity in your keychain. You can create an Apple Development identity in Xcode, or create a certificate signing request in Keychain Access and issue the certificate through your Apple Developer account. Import the resulting certificate into the keychain that holds its private key. Apple documents which intermediate certificates to install for command-line signing if the certificate chain is incomplete. [Manual certificate signing request](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/) · [Code-signing certificates](https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates/)
+
+Find the identity’s name or hash with `security find-identity -v -p codesigning`, then pass it to the installer.
+
+```sh
+make install-agent CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
+```
+
+Use the same `CODESIGN_IDENTITY` with `make install` when installing without the agent. Grant permissions again when you first switch from an ad-hoc build to the new signing identity.
+
+For a local-only identity, Keychain Access can create a self-signed **Code Signing** certificate. macOS permission continuity for Winch with that type of certificate still needs verification. [Keychain Access certificate setup](https://support.apple.com/guide/keychain-access/kyca8916/mac)
 
 ## skhd compatibility
 
