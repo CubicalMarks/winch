@@ -8,13 +8,27 @@
 
 ## Install
 
-Winch requires **Apple Silicon and macOS 26 or later**. Run this command in Terminal to install or update `winch`, `winch-switch` and `winch-hotkey` in `~/.local/bin`.
+Winch requires **Apple Silicon and macOS 26 or later**.
+
+[Download Winch for Mac](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg), open the disk image and drag **Winch.app** into **Applications**. Open the installed app to start setup in Terminal.
+
+- Choose whether to link `winch`, `winch-switch` and `winch-hotkey` into `~/.local/bin`. Setup can add that directory to your zsh or bash profile. Open a new terminal to use the commands.
+- [Keyboard shortcuts](docs/winch-hotkey.md) work even if you skip the links. Setup offers a starter config if you don’t have one. Its **Command–Tab** replaces the macOS app switcher with a window picker. **Fn–Control–Arrows** resize windows and override macOS tiling.
+- Choose whether to start shortcuts now and at login. Allow Accessibility and, if requested, Input Monitoring. Setup waits about a minute for shortcuts to become active. Press Return to finish early. If needed, reopen Winch and choose **Reload shortcuts**. The switcher asks for Screen Recording for thumbnails on first use.
+
+After first-time setup from Finder, Terminal stays open at a shell prompt. Try `winch snap left` and `winch undo`, or close the window. The commands work in that session even if you skipped the permanent links.
+
+Open Winch again to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall. Uninstall keeps your shortcut config and shell profile and reveals Winch.app in Finder. Move the selected app to the Trash to finish. To update, replace the app in the same folder and open it again.
+
+### Install or update in Terminal
+
+The following command installs the same app in `~/Applications` and runs setup in your terminal. If you already installed Winch in `/Applications`, update it using the disk image.
 
 ```sh
 curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh
 ```
 
-For a manual install, [download the latest ZIP for Apple Silicon](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.zip), unzip it and copy all three executables into `~/.local/bin`.
+Updates preserve your settings and restart the loaded login agent after checking its bindings. To repeat setup, replace `| sh` with `| sh -s -- --setup`. Use `| sh -s -- --no-setup` to install the app and command links without questions. A fresh install without an interactive terminal also skips the questions.
 
 <details>
 <summary>Build from source</summary>
@@ -33,7 +47,7 @@ This installs all three tools in `~/.local/bin`. See the [developer guide](https
 </div>
 </details>
 
-If `~/.local/bin` is missing from `PATH`, add this line to `~/.zshrc` and open a new terminal.
+For manual zsh setup, add this line to `~/.zshrc` (create the file if needed) and open a new terminal.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -41,9 +55,11 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## Use
 
-Winch needs **Accessibility** access. If you see `Accessibility permission required.`, enable your terminal or hotkey runner under **System Settings → Privacy & Security → Accessibility**. [Apple’s guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
+Winch asks macOS to prompt for **Accessibility** access when a window or desktop command needs it. Enable your terminal or hotkey runner under **System Settings → Privacy & Security → Accessibility**, then repeat the command. [Apple’s guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
 
-For shortcuts, use `~/.local/bin/winch` with the arguments below. Move and resize default to `-step 10` in whole screen points. A window belongs to the display containing most of its area.
+Use `winch -help` for the command list. `winch -check-accessibility` checks access silently and exits with status 0 if granted or 1 otherwise.
+
+For shortcuts managed by Winch, use `winch` with the arguments below. Move and resize default to `-step 10` in whole screen points. A window belongs to the display containing most of its area.
 
 ### Focus a window
 
@@ -112,7 +128,7 @@ winch-switch -style=list
 - `-thumbnail-size` sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.
 - `-fade` takes 250 ms each way. Specify 0–500 ms with `-fade 180`, for example. Focus starts on confirmation, during fade-out. The panel appears and disappears instantly by default, with `-fade 0` or under Reduce Motion.
 - **Accessibility** — Grant access when prompted, then reopen the picker.
-- **Screen Recording** — Without access, thumbnails fall back to icons. Winch requests access after the picker closes. If you use `winch-hotkey`, grant it access and restart the listener to retry. From a terminal, use `winch-switch -request-preview-access`.
+- **Screen Recording** — Without access, thumbnails fall back to icons. `winch-switch` requests access on the first thumbnail invocation, before the picker opens. If you release the modifier during the prompt, press the shortcut again. macOS may attribute the request to your terminal or shortcut runner. Grant access to the app macOS shows. For the Winch login agent, run `winch-hotkey -reload` after granting access. From a terminal, use `winch-switch -request-preview-access`.
 
 **Preview cache**
 
@@ -124,14 +140,14 @@ Winch prioritizes visible windows missing previews. Shared memory holds up to 64
 
 **Hold to switch**
 
-Add one binding to your [hotkey config](docs/winch-hotkey.md#configuration). Command–Tab here includes every desktop.
+The [default hotkey config](docs/winch-hotkey.md#configuration) includes both shortcuts. Command–Tab covers all desktops and Option–Tab covers active Spaces.
 
 ```text
-cmd - 0x30 : ~/.local/bin/winch-switch -desktop=all -hold=cmd
-alt - tab : ~/.local/bin/winch-switch -hold=option
+cmd - tab : winch-switch -desktop=all -hold=cmd
+alt - tab : winch-switch -hold=option
 ```
 
-Hold the modifier, tap Tab to cycle and release to focus. The binding must consume every press, including macOS’s Command–Tab app shortcut.
+Hold the modifier, tap Tab to cycle and release to focus. To restore the macOS app switcher, comment out the Command–Tab line and reload the listener.
 
 ### Switch desktops instantly
 
@@ -222,7 +238,9 @@ Shared memory holds the last 50 frame changes across windows and the previous fo
 
 ## Global hotkeys
 
-`winch-hotkey` takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. [Setup guide](docs/winch-hotkey.md) · [Example config](docs/examples/hotkeys.conf)
+Run `winch-hotkey -reload` to validate the login agent’s config and restart it. For a foreground listener, stop it with Control–C and start it again.
+
+`winch-hotkey` takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. [Setup guide](docs/winch-hotkey.md) · [Default shortcuts](docs/examples/hotkeys.conf)
 
 `winch` and `winch-switch` also work with skhd and other runners that launch shell commands. [skhd compatibility and examples](docs/winch-hotkey.md#skhd-compatibility)
 

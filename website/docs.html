@@ -30,6 +30,7 @@
       <button id="topics" aria-expanded="false" aria-controls="contents" hidden>On this page</button>
       <nav id="contents" aria-label="Documentation topics">
         <a href="#install" class="level-2">Install</a>
+<a href="#install-or-update-in-terminal" class="level-3">Install or update in Terminal</a>
 <a href="#use" class="level-2">Window commands</a>
 <a href="#focus-a-window" class="level-3">Focus a window</a>
 <a href="#clear-the-current-space-with-zen" class="level-3">Clear the current Space with Zen</a>
@@ -52,9 +53,19 @@
       <h1>Documentation</h1>
       <p class="intro">Get started with <a href="#use">window commands</a>, search across Spaces with <a href="#pick-a-window-visually">winch-switch</a>, or set up <a href="#configuration">global shortcuts</a>.</p>
       <h2 id="install"><a href="#install">Install</a></h2>
-<p>Winch requires <strong>Apple Silicon and macOS 26 or later</strong>. Run this command in Terminal to install or update <code>winch</code>, <code>winch-switch</code> and <code>winch-hotkey</code> in <code>~/.local/bin</code>.</p>
+<p>Winch requires <strong>Apple Silicon and macOS 26 or later</strong>.</p>
+<p><a href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg">Download Winch for Mac</a>, open the disk image and drag <strong>Winch.app</strong> into <strong>Applications</strong>. Open the installed app to start setup in Terminal.</p>
+<ul>
+<li>Choose whether to link <code>winch</code>, <code>winch-switch</code> and <code>winch-hotkey</code> into <code>~/.local/bin</code>. Setup can add that directory to your zsh or bash profile. Open a new terminal to use the commands.</li>
+<li><a href="#winch-hotkey">Keyboard shortcuts</a> work even if you skip the links. Setup offers a starter config if you don’t have one. Its <strong>Command–Tab</strong> replaces the macOS app switcher with a window picker. <strong>Fn–Control–Arrows</strong> resize windows and override macOS tiling.</li>
+<li>Choose whether to start shortcuts now and at login. Allow Accessibility and, if requested, Input Monitoring. Setup waits about a minute for shortcuts to become active. Press Return to finish early. If needed, reopen Winch and choose <strong>Reload shortcuts</strong>. The switcher asks for Screen Recording for thumbnails on first use.</li>
+</ul>
+<p>After first-time setup from Finder, Terminal stays open at a shell prompt. Try <code>winch snap left</code> and <code>winch undo</code>, or close the window. The commands work in that session even if you skipped the permanent links.</p>
+<p>Open Winch again to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall. Uninstall keeps your shortcut config and shell profile and reveals Winch.app in Finder. Move the selected app to the Trash to finish. To update, replace the app in the same folder and open it again.</p>
+<h3 id="install-or-update-in-terminal"><a href="#install-or-update-in-terminal">Install or update in Terminal</a></h3>
+<p>The following command installs the same app in <code>~/Applications</code> and runs setup in your terminal. If you already installed Winch in <code>/Applications</code>, update it using the disk image.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh</code></pre></div>
-<p>For a manual install, <a href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.zip">download the latest ZIP for Apple Silicon</a>, unzip it and copy all three executables into <code>~/.local/bin</code>.</p>
+<p>Updates preserve your settings and restart the loaded login agent after checking its bindings. To repeat setup, replace <code>| sh</code> with <code>| sh -s -- --setup</code>. Use <code>| sh -s -- --no-setup</code> to install the app and command links without questions. A fresh install without an interactive terminal also skips the questions.</p>
 <details>
 <summary>Build from source</summary>
 <div>
@@ -67,11 +78,12 @@ make install</code></pre></div>
 </div>
 </details>
 
-<p>If <code>~/.local/bin</code> is missing from <code>PATH</code>, add this line to <code>~/.zshrc</code> and open a new terminal.</p>
+<p>For manual zsh setup, add this line to <code>~/.zshrc</code> (create the file if needed) and open a new terminal.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
 <h2 id="use"><a href="#use">Window commands</a></h2>
-<p>Winch needs <strong>Accessibility</strong> access. If you see <code>Accessibility permission required.</code>, enable your terminal or hotkey runner under <strong>System Settings → Privacy &amp; Security → Accessibility</strong>. <a href="https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac">Apple’s guide</a></p>
-<p>For shortcuts, use <code>~/.local/bin/winch</code> with the arguments below. Move and resize default to <code>-step 10</code> in whole screen points. A window belongs to the display containing most of its area.</p>
+<p>Winch asks macOS to prompt for <strong>Accessibility</strong> access when a window or desktop command needs it. Enable your terminal or hotkey runner under <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, then repeat the command. <a href="https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac">Apple’s guide</a></p>
+<p>Use <code>winch -help</code> for the command list. <code>winch -check-accessibility</code> checks access silently and exits with status 0 if granted or 1 otherwise.</p>
+<p>For shortcuts managed by Winch, use <code>winch</code> with the arguments below. Move and resize default to <code>-step 10</code> in whole screen points. A window belongs to the display containing most of its area.</p>
 <h3 id="focus-a-window"><a href="#focus-a-window">Focus a window</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch focus left
 winch focus right
@@ -124,17 +136,17 @@ winch-switch -style=list</code></pre></div>
 <li><code>-thumbnail-size</code> sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.</li>
 <li><code>-fade</code> takes 250 ms each way. Specify 0–500 ms with <code>-fade 180</code>, for example. Focus starts on confirmation, during fade-out. The panel appears and disappears instantly by default, with <code>-fade 0</code> or under Reduce Motion.</li>
 <li><strong>Accessibility</strong> — Grant access when prompted, then reopen the picker.</li>
-<li><strong>Screen Recording</strong> — Without access, thumbnails fall back to icons. Winch requests access after the picker closes. If you use <code>winch-hotkey</code>, grant it access and restart the listener to retry. From a terminal, use <code>winch-switch -request-preview-access</code>.</li>
+<li><strong>Screen Recording</strong> — Without access, thumbnails fall back to icons. <code>winch-switch</code> requests access on the first thumbnail invocation, before the picker opens. If you release the modifier during the prompt, press the shortcut again. macOS may attribute the request to your terminal or shortcut runner. Grant access to the app macOS shows. For the Winch login agent, run <code>winch-hotkey -reload</code> after granting access. From a terminal, use <code>winch-switch -request-preview-access</code>.</li>
 </ul>
 <p><strong>Preview cache</strong></p>
 <p>The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear as soon as they’re ready, even if you haven’t selected the window.</p>
 <p>Each fresh capture immediately replaces the displayed thumbnail and is cached for next time. The new image fades in over the old one unless Reduce Motion is on.</p>
 <p>Winch prioritizes visible windows missing previews. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.</p>
 <p><strong>Hold to switch</strong></p>
-<p>Add one binding to your <a href="#configuration">hotkey config</a>. Command–Tab here includes every desktop.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">cmd - 0x30 : ~/.local/bin/winch-switch -desktop=all -hold=cmd
-alt - tab : ~/.local/bin/winch-switch -hold=option</code></pre></div>
-<p>Hold the modifier, tap Tab to cycle and release to focus. The binding must consume every press, including macOS’s Command–Tab app shortcut.</p>
+<p>The <a href="#configuration">default hotkey config</a> includes both shortcuts. Command–Tab covers all desktops and Option–Tab covers active Spaces.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">cmd - tab : winch-switch -desktop=all -hold=cmd
+alt - tab : winch-switch -hold=option</code></pre></div>
+<p>Hold the modifier, tap Tab to cycle and release to focus. To restore the macOS app switcher, comment out the Command–Tab line and reload the listener.</p>
 <h3 id="switch-desktops-instantly"><a href="#switch-desktops-instantly">Switch desktops instantly</a></h3>
 <p>Jump to an adjacent or numbered Space on the pointer’s display, even if it’s empty.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch desktop left
@@ -192,13 +204,60 @@ winch snap topLeft -gap 12</code></pre></div>
 <p>Restore the focused window’s position and size before its last move, summon, resize or snap. Repeat to step back through that window’s history.</p>
 <p>Shared memory holds the last 50 frame changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.</p>
 <h2 id="global-hotkeys"><a href="#global-hotkeys">Global hotkeys</a></h2>
-<p><code>winch-hotkey</code> takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. <a href="#winch-hotkey">Setup guide</a> · <a download href="examples/hotkeys.conf">Example config</a></p>
+<p>Run <code>winch-hotkey -reload</code> to validate the login agent’s config and restart it. For a foreground listener, stop it with Control–C and start it again.</p>
+<p><code>winch-hotkey</code> takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. <a href="#winch-hotkey">Setup guide</a> · <a download href="examples/hotkeys.conf">Default shortcuts</a></p>
 <p><code>winch</code> and <code>winch-switch</code> also work with skhd and other runners that launch shell commands. <a href="#skhd-compatibility">skhd compatibility and examples</a></p>
 <h2 id="winch-hotkey"><a href="#winch-hotkey">winch-hotkey</a></h2>
 <p><code>winch-hotkey</code> is a macOS global shortcut listener. Each binding runs a shell command, so you can use it to start apps, run scripts, or call <a href="#use">Winch’s window commands</a>. The <a href="#install">Winch installer</a> includes it.</p>
 <h3 id="configuration"><a href="#configuration">Configuration</a></h3>
+<p>The installer offers the <a download href="examples/hotkeys.conf">default shortcuts</a> and keeps existing configurations. Starting the listener now and at login is a separate choice.</p>
+<table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Command–Tab</td>
+<td>Switch windows across Spaces, replacing the macOS app switcher</td>
+</tr>
+<tr>
+<td>Option–Tab</td>
+<td>Switch windows on active Spaces</td>
+</tr>
+<tr>
+<td>Control–Command–Arrows</td>
+<td>Focus in the chosen direction</td>
+</tr>
+<tr>
+<td>Control–Option–Arrows</td>
+<td>Move by 64 points</td>
+</tr>
+<tr>
+<td>Fn–Control–Arrows</td>
+<td>Move the right or bottom edge by 56 points to resize</td>
+</tr>
+<tr>
+<td>Control–Option–1 / 2 / 3</td>
+<td>Snap left, center or right. Repeat to cycle widths</td>
+</tr>
+<tr>
+<td>Control–Option–C</td>
+<td>Center without resizing</td>
+</tr>
+<tr>
+<td>Control–Option–Return</td>
+<td>Fill the display</td>
+</tr>
+<tr>
+<td>Control–Option–Backspace</td>
+<td>Undo the last window change</td>
+</tr>
+</tbody></table>
+<p><strong>Fn–Control–Arrows override <a href="https://support.apple.com/guide/mac-help/mchl9674d0b0/mac">macOS window tiling</a>.</strong> To keep native tiling, or if your keyboard handles Fn internally, replace <code>fn</code> with <code>shift</code> in the four resize bindings. If you use Control–Option for VoiceOver, remap those shortcuts before starting the listener.</p>
 <p>Create <code>$XDG_CONFIG_HOME/winch/hotkeys.conf</code>, using <code>~/.config/winch/hotkeys.conf</code> when <code>XDG_CONFIG_HOME</code> is unset or empty. The listener uses the first readable file, starting with the user config and then searching <code>XDG_CONFIG_DIRS</code> in order. The system default is <code>/etc/xdg</code>. Relative XDG paths are ignored. <a href="https://specifications.freedesktop.org/basedir/latest/">XDG Base Directory Specification</a></p>
-<p>The <a download href="examples/hotkeys.conf">example config</a> groups arrow shortcuts by modifier pair. Shift–Command focuses windows, Shift–Option moves them, Shift–Control resizes them, and Control–Option snaps them. It replaces the macOS Command–Tab app switcher with window switching across Spaces and includes an optional Option–Tab binding for active Spaces, plus Zen and app shortcuts. Download it to <code>~/Downloads</code>, then copy it into your user config directory and edit the bindings to suit your keyboard.</p>
+<p>For manual setup, download the <a download href="examples/hotkeys.conf">default config</a> to <code>~/Downloads</code>, then copy it into your user config directory and edit the bindings to suit your keyboard. The copy command preserves an existing file.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">config_dir=&quot;${XDG_CONFIG_HOME:-$HOME/.config}/winch&quot;
 mkdir -p &quot;$config_dir&quot;
 cp -n &quot;$HOME/Downloads/hotkeys.conf&quot; &quot;$config_dir/hotkeys.conf&quot;</code></pre></div>
@@ -207,31 +266,32 @@ cp -n &quot;$HOME/Downloads/hotkeys.conf&quot; &quot;$config_dir/hotkeys.conf&qu
 winch-hotkey</code></pre></div>
 <p>Use <code>-config PATH</code> to select a file explicitly and <code>-help</code> for usage. Stop the foreground listener with Control–C, and restart it after editing the config.</p>
 <ul>
-<li>Write a binding as <code>modifier + modifier - key : command</code> or <code>key : command</code> for a key without modifiers. Use <code>cmd</code>, <code>alt</code>, <code>ctrl</code>, or <code>shift</code>. Standard key names include letters, digits, arrows, function keys, <code>tab</code>, <code>space</code>, and <code>return</code>. Letters and digits use physical ANSI key positions. You can also use hexadecimal keycodes such as <code>0x30</code> for Tab.</li>
+<li>Write a binding as <code>modifier + modifier - key : command</code> or <code>key : command</code> for a key without modifiers. Use <code>cmd</code>, <code>alt</code>, <code>ctrl</code>, <code>shift</code>, or <code>fn</code>. Fn requires a keyboard that reports Fn presses to macOS. Standard key names include letters, digits, arrows, function keys, <code>tab</code>, <code>space</code>, and <code>return</code>. Letters and digits use physical ANSI key positions. You can also use hexadecimal keycodes such as <code>0x30</code> for Tab.</li>
 <li>Each matched press starts a command. Holding the shortcut repeats it at the macOS key-repeat rate. Config errors include the file and line number.</li>
 <li>Commands run asynchronously with <code>/bin/sh -c</code>, inherit the listener&#39;s environment and working directory, and get empty stdin. Keep <code>winch</code> and <code>winch-switch</code> on the listener&#39;s <code>PATH</code> or use absolute executable paths.</li>
 </ul>
 <h3 id="start-at-login-with-launchd"><a href="#start-at-login-with-launchd">Start at login with launchd</a></h3>
-<p>After checking your bindings, download the <a download href="examples/io.github.cubicalmarks.winch-hotkey.plist">example plist</a>. Replace every <code>/Users/yourname</code> with your home directory and save the file as <code>~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist</code>. If you use a custom config directory, add <code>XDG_CONFIG_HOME</code> to the plist’s <code>EnvironmentVariables</code>.</p>
+<p>If you opted into login startup during installation, skip the manual setup below. The installer checks your bindings before loading the agent. Grant the listener its own permissions if prompted. Setup checks automatically for about a minute. Press Return to finish early without stopping the listener. If shortcuts already work, you can ignore an unconfirmed status. Open Winch.app again to manage startup or reload shortcuts. The login agent is associated with Winch.app and searches its bundled tools first, even if you skipped command links. An older installation may still appear under the publisher’s name in App Background Activity.</p>
+<p>After checking your bindings, download the <a download href="examples/io.github.cubicalmarks.winch-hotkey.plist">example plist</a>. Replace every <code>/Users/yourname</code> with your home directory and save the file as <code>~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist</code>. For a bundled install, set the first <code>ProgramArguments</code> entry to the full path to <code>Winch.app/Contents/MacOS/winch-hotkey</code> in your installation, prepend that executable’s directory to the agent’s <code>PATH</code> and add the string <code>io.github.cubicalmarks.winch-hotkey</code> under <code>AssociatedBundleIdentifiers</code>. If you use a custom config directory, add <code>XDG_CONFIG_HOME</code> to the plist’s <code>EnvironmentVariables</code>.</p>
 <p>Stop any foreground listener with Control–C, then load the agent from your logged-in desktop.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">mkdir -p &quot;$HOME/.local/state/winch&quot;
 launchctl bootstrap &quot;gui/$(id -u)&quot; &quot;$HOME/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist&quot;</code></pre></div>
-<p>After updating Winch, changing bindings or granting permissions, restart the listener.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">launchctl kickstart -k &quot;gui/$(id -u)/io.github.cubicalmarks.winch-hotkey&quot;</code></pre></div>
+<p>The installer restarts a registered agent on updates. After editing bindings or granting permissions, use the same restart command. It checks the config specified by the agent before requesting a restart. Invalid bindings leave the running listener in place.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -reload</code></pre></div>
 <p>Check <code>~/.local/state/winch/hotkey.log</code> if the listener exits. To unload the agent, run <code>launchctl bootout &quot;gui/$(id -u)/io.github.cubicalmarks.winch-hotkey&quot;</code>. After editing the plist, unload it and run the bootstrap command again.</p>
 <h3 id="skhd-compatibility"><a href="#skhd-compatibility">skhd compatibility</a></h3>
 <p><code>winch-hotkey</code> draws on skhd’s simple format for binding keys to shell commands. The config format is skhd-compatible for ordinary chord-to-command bindings. If you already have an skhd config, validate it before copying its bindings. <a href="https://github.com/asmvik/skhd#readme">skhd</a></p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -config &quot;${XDG_CONFIG_HOME:-$HOME/.config}/skhd/skhdrc&quot; -check</code></pre></div>
 <p>Convert modes, per-app bindings, and directives to plain bindings before migrating.</p>
 <p>Winch also works with skhd or any hotkey runner that launches shell commands. These example skhd bindings call the Winch executable directly.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">shift + cmd - left    : ~/.local/bin/winch focus left
-shift + cmd - right   : ~/.local/bin/winch focus right
-shift + cmd - up      : ~/.local/bin/winch focus up
-shift + cmd - down    : ~/.local/bin/winch focus down
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">ctrl + cmd - left    : ~/.local/bin/winch focus left
+ctrl + cmd - right   : ~/.local/bin/winch focus right
+ctrl + cmd - up      : ~/.local/bin/winch focus up
+ctrl + cmd - down    : ~/.local/bin/winch focus down
 
-ctrl + alt - left     : ~/.local/bin/winch snap left -cycle -gap 8
-ctrl + alt - space    : ~/.local/bin/winch snap center -cycle -gap 8
-ctrl + alt - right    : ~/.local/bin/winch snap right -cycle -gap 8
+ctrl + alt - 1        : ~/.local/bin/winch snap left -cycle -gap 8
+ctrl + alt - 2        : ~/.local/bin/winch snap center -cycle -gap 8
+ctrl + alt - 3        : ~/.local/bin/winch snap right -cycle -gap 8
 ctrl + alt - return   : ~/.local/bin/winch snap fill
 ctrl + alt - backspace : ~/.local/bin/winch undo</code></pre></div>
 <p>Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run <code>skhd --reload</code>.</p>
