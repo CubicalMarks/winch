@@ -6,19 +6,15 @@
 
 <p align="center">Focus, move, resize, and snap macOS windows from the command line. Jump instantly between desktops and pick windows across Spaces with a keyboard-driven visual picker.</p>
 
-## Build and install
+## Install
 
-Winch runs on **macOS 26 or later**. Build with Swift 6.2+ and the macOS 26 SDK from Xcode 26 or its Command Line Tools.
-
-From the project directory, install `winch`, `winch-switch` and `winch-hotkey` in `~/.local/bin`.
+Winch requires **Apple Silicon and macOS 26 or later**. Run this command in Terminal to install or update `winch`, `winch-switch` and `winch-hotkey` in `~/.local/bin`.
 
 ```sh
-make install
+curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh
 ```
 
-- **Custom location** — `make install PREFIX=/path/to/prefix` installs in the prefix’s `bin` directory.
-- **Build only** — `make build`. Remove SwiftPM artifacts with `make clean`.
-- **Updates** — rerun `make install`. A [consistent signing identity](docs/winch-hotkey.md#sign-local-builds) helps macOS recognize rebuilt binaries.
+For a manual install, [download the latest ZIP for Apple Silicon](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.zip), unzip it and copy all three executables into `~/.local/bin`.
 
 If `~/.local/bin` is missing from `PATH`, add this line to `~/.zshrc` and open a new terminal.
 
@@ -212,18 +208,6 @@ Shared memory holds the last 50 frame changes across windows and the previous fo
 `winch-hotkey` takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. [Setup guide](docs/winch-hotkey.md) · [Example config](docs/examples/hotkeys.conf)
 
 `winch` and `winch-switch` also work with skhd and other runners that launch shell commands. [skhd compatibility and examples](docs/winch-hotkey.md#skhd-compatibility)
-
-## Development checks
-
-```sh
-make lint
-make test
-make build
-```
-
-- **Formatting** — `make lint` checks Swift sources and tests with the toolchain formatter. `make format` applies the repository style.
-- **Tests** — The suite covers directional edge order, enclosing windows, stack cycling, pointer fallback, move, resize and snap geometry, and shared-memory history without Accessibility access.
-- **Switcher** — From a logged-in macOS desktop, `make test-switcher` tests concurrent background launches, cycling and dismissal using sample cards and a separate lock. It runs invisibly without Accessibility or Screen Recording access. Use `WINCH_SWITCHER_TEST_VISIBLE=1 make test-switcher` to exercise the visible panel and real keyboard focus.
 
 ## License
 

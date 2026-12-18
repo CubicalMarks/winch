@@ -17,13 +17,13 @@ function publish(path, contents) {
 const readme = read('README.md')
 const start = readme.indexOf('\n## ')
 if (start < 0) throw new Error('Missing README sections')
-const development = readme.indexOf('\n## Development checks')
-if (development < start) throw new Error('Missing development section')
+const licenseStart = readme.indexOf('\n## License')
+if (licenseStart < start) throw new Error('Missing license section')
 const hotkeys = read('docs/winch-hotkey.md').replace(/^## /gm, '### ')
 const markdown = [
-  readme.slice(start, development),
+  readme.slice(start, licenseStart),
   hotkeys,
-  readme.slice(development),
+  readme.slice(licenseStart),
 ].join('\n\n')
 const rendered = execFileSync('npx', ['--yes', 'marked@15.0.12'], {
   input: markdown,

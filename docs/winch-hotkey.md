@@ -1,17 +1,17 @@
 # winch-hotkey
 
-`winch-hotkey` is a macOS global shortcut listener. Each binding runs a shell command, so you can use it to start apps, run scripts, or call [Winch’s window commands](../README.md#use). Run `make install` from the repository root to install the executable in `~/.local/bin`.
+`winch-hotkey` is a macOS global shortcut listener. Each binding runs a shell command, so you can use it to start apps, run scripts, or call [Winch’s window commands](../README.md#use). The [Winch installer](../README.md#install) includes it.
 
 ## Configuration
 
 Create `$XDG_CONFIG_HOME/winch/hotkeys.conf`, using `~/.config/winch/hotkeys.conf` when `XDG_CONFIG_HOME` is unset or empty. The listener uses the first readable file, starting with the user config and then searching `XDG_CONFIG_DIRS` in order. The system default is `/etc/xdg`. Relative XDG paths are ignored. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
 
-The [example config](examples/hotkeys.conf) groups arrow shortcuts by modifier pair. Shift–Command focuses windows, Shift–Option moves them, Shift–Control resizes them, and Control–Option snaps them. It replaces the macOS Command–Tab app switcher with window switching across Spaces and includes an optional Option–Tab binding for active Spaces, plus Zen and app shortcuts. Copy it into your user config directory and edit the bindings to suit your keyboard.
+The [example config](examples/hotkeys.conf) groups arrow shortcuts by modifier pair. Shift–Command focuses windows, Shift–Option moves them, Shift–Control resizes them, and Control–Option snaps them. It replaces the macOS Command–Tab app switcher with window switching across Spaces and includes an optional Option–Tab binding for active Spaces, plus Zen and app shortcuts. Download it to `~/Downloads`, then copy it into your user config directory and edit the bindings to suit your keyboard.
 
 ```sh
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/winch"
 mkdir -p "$config_dir"
-cp -n docs/examples/hotkeys.conf "$config_dir/hotkeys.conf"
+cp -n "$HOME/Downloads/hotkeys.conf" "$config_dir/hotkeys.conf"
 ```
 
 Check the bindings and shell syntax, then start the listener from your desktop session. If the listener needs Accessibility or Input Monitoring access, it asks macOS to prompt for it. Run the listener again after granting access.
@@ -29,37 +29,22 @@ Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the f
 
 ## Start at login with launchd
 
-From your logged-in macOS desktop, run the following command after creating your hotkey config.
+After checking your bindings, download the [example plist](examples/io.github.cubicalmarks.winch-hotkey.plist). Replace every `/Users/yourname` with your home directory and save the file as `~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist`. If you use a custom config directory, add `XDG_CONFIG_HOME` to the plist’s `EnvironmentVariables`.
+
+Stop any foreground listener with Control–C, then load the agent from your logged-in desktop.
 
 ```sh
-make install-agent
+mkdir -p "$HOME/.local/state/winch"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist"
 ```
 
-This installs the binaries and loads a per-user LaunchAgent that starts `winch-hotkey` at login. The installer uses the [example plist](examples/io.github.cubicalmarks.winch-hotkey.plist) to set the executable, `PATH`, and XDG paths. It writes errors to `$XDG_STATE_HOME/winch/hotkey.log` (default `~/.local/state/winch/hotkey.log`). Use `PREFIX=/path/to/prefix` for a custom binary location. The installer checks the config with the agent’s arguments and XDG settings before loading it. Rerunning the target preserves the existing plist and reloads the agent after validation. [Apple's LaunchAgent guide](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
-
-If the listener exits, check `StandardErrorPath` for the reason. After granting permissions, restart the loaded agent.
+After updating Winch, changing bindings or granting permissions, restart the listener.
 
 ```sh
 launchctl kickstart -k "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"
 ```
 
-To stop and unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After changing the config or plist, run `make install-agent` again to validate and reload the agent.
-
-## Sign local builds
-
-The Command Line Tools are enough to build and install Winch when they meet the project’s Swift and macOS SDK requirements. SwiftPM supplies an ad-hoc signature by default. That signature identifies a particular build, so replacing an executable can invalidate its Accessibility or Screen Recording approval. A consistent signing identity lets macOS recognize the updated executable. [Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) · [Code-signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
-
-The installer uses macOS’s `codesign` with an identity in your keychain. You can create an Apple Development identity in Xcode, or create a certificate signing request in Keychain Access and issue the certificate through your Apple Developer account. Import the resulting certificate into the keychain that holds its private key. Apple documents which intermediate certificates to install for command-line signing if the certificate chain is incomplete. [Manual certificate signing request](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/) · [Code-signing certificates](https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates/)
-
-Find the identity’s name or hash with `security find-identity -v -p codesigning`, then pass it to the installer.
-
-```sh
-make install-agent CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)"
-```
-
-Use the same `CODESIGN_IDENTITY` with `make install` when installing without the agent. Grant permissions again when you first switch from an ad-hoc build to the new signing identity.
-
-For a local-only identity, Keychain Access can create a self-signed **Code Signing** certificate. macOS permission continuity for Winch with that type of certificate still needs verification. [Keychain Access certificate setup](https://support.apple.com/guide/keychain-access/kyca8916/mac)
+Check `~/.local/state/winch/hotkey.log` if the listener exits. To unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After editing the plist, unload it and run the bootstrap command again.
 
 ## skhd compatibility
 

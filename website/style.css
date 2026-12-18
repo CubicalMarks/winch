@@ -294,6 +294,8 @@ dd code { font-size: .9em }
 }
 .prompt::before { content: "$ "; color: var(--lime); font-family: var(--mono) }
 #install { align-items: start }
+#install .button { width: fit-content }
+#install .snippet:has(button:not([hidden])) pre { padding-bottom: 54px }
 .steps p { font-size: 16px; margin: 10px 0 0 }
 h3 { margin: 26px 0 0; letter-spacing: -.03em }
 h3:first-child { margin: 0 }

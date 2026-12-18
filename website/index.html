@@ -238,18 +238,16 @@
       <div>
         <p class="label">Get started</p>
         <h2>Install Winch.</h2>
-        <p>Build from source on macOS 26 or later. You’ll need Swift 6.2+ and the macOS 26 SDK, included with Xcode 26 or its Command Line Tools.</p>
-        <a href="docs.html#build-and-install">Installation guide</a>
+        <p>For Apple Silicon Macs running macOS 26 or later.</p>
+        <a class="button secondary" href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.zip"><span aria-hidden="true">↓</span> Download ZIP</a>
       </div>
       <div class="steps">
-        <h3>Build and install</h3>
+        <h3>Install or update in Terminal</h3>
         <div class="snippet">
           <button hidden aria-live="polite">Copy</button>
-          <pre><code>git clone https://github.com/CubicalMarks/winch.git
-cd winch
-make install</code></pre>
+          <pre><code>curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh</code></pre>
         </div>
-        <p>Make sure <code>~/.local/bin</code> is on your <code>PATH</code>.</p>
+        <p>The installer puts all three tools in <code>~/.local/bin</code>. Make sure it’s on your <a href="docs.html#install"><code>PATH</code></a>.</p>
         <h3>Allow Accessibility access</h3>
         <p>Enable your terminal in System Settings → Privacy &amp; Security → Accessibility. Run <code>winch snap left</code> to snap it to the left half of your display.</p>
         <h3>Set up shortcuts</h3>

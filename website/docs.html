@@ -29,7 +29,7 @@
     <aside>
       <button id="topics" aria-expanded="false" aria-controls="contents" hidden>On this page</button>
       <nav id="contents" aria-label="Documentation topics">
-        <a href="#build-and-install" class="level-2">Build and install</a>
+        <a href="#install" class="level-2">Install</a>
 <a href="#use" class="level-2">Window commands</a>
 <a href="#focus-a-window" class="level-3">Focus a window</a>
 <a href="#clear-the-current-space-with-zen" class="level-3">Clear the current Space with Zen</a>
@@ -43,9 +43,7 @@
 <a href="#winch-hotkey" class="level-2">winch-hotkey</a>
 <a href="#configuration" class="level-3">Configuration</a>
 <a href="#start-at-login-with-launchd" class="level-3">Start at login with launchd</a>
-<a href="#sign-local-builds" class="level-3">Sign local builds</a>
 <a href="#skhd-compatibility" class="level-3">skhd compatibility</a>
-<a href="#development-checks" class="level-2">Development checks</a>
 <a href="#license" class="level-2">License</a>
       </nav>
     </aside>
@@ -53,15 +51,10 @@
       <p class="label">Winch for macOS</p>
       <h1>Documentation</h1>
       <p class="intro">Get started with <a href="#use">window commands</a>, search across Spaces with <a href="#pick-a-window-visually">winch-switch</a>, or set up <a href="#configuration">global shortcuts</a>.</p>
-      <h2 id="build-and-install"><a href="#build-and-install">Build and install</a></h2>
-<p>Winch runs on <strong>macOS 26 or later</strong>. Build with Swift 6.2+ and the macOS 26 SDK from Xcode 26 or its Command Line Tools.</p>
-<p>From the project directory, install <code>winch</code>, <code>winch-switch</code> and <code>winch-hotkey</code> in <code>~/.local/bin</code>.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">make install</code></pre></div>
-<ul>
-<li><strong>Custom location</strong> — <code>make install PREFIX=/path/to/prefix</code> installs in the prefix’s <code>bin</code> directory.</li>
-<li><strong>Build only</strong> — <code>make build</code>. Remove SwiftPM artifacts with <code>make clean</code>.</li>
-<li><strong>Updates</strong> — rerun <code>make install</code>. A <a href="#sign-local-builds">consistent signing identity</a> helps macOS recognize rebuilt binaries.</li>
-</ul>
+      <h2 id="install"><a href="#install">Install</a></h2>
+<p>Winch requires <strong>Apple Silicon and macOS 26 or later</strong>. Run this command in Terminal to install or update <code>winch</code>, <code>winch-switch</code> and <code>winch-hotkey</code> in <code>~/.local/bin</code>.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh</code></pre></div>
+<p>For a manual install, <a href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.zip">download the latest ZIP for Apple Silicon</a>, unzip it and copy all three executables into <code>~/.local/bin</code>.</p>
 <p>If <code>~/.local/bin</code> is missing from <code>PATH</code>, add this line to <code>~/.zshrc</code> and open a new terminal.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
 <h2 id="use"><a href="#use">Window commands</a></h2>
@@ -190,13 +183,13 @@ winch snap topLeft -gap 12</code></pre></div>
 <p><code>winch-hotkey</code> takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. <a href="#winch-hotkey">Setup guide</a> · <a download href="examples/hotkeys.conf">Example config</a></p>
 <p><code>winch</code> and <code>winch-switch</code> also work with skhd and other runners that launch shell commands. <a href="#skhd-compatibility">skhd compatibility and examples</a></p>
 <h2 id="winch-hotkey"><a href="#winch-hotkey">winch-hotkey</a></h2>
-<p><code>winch-hotkey</code> is a macOS global shortcut listener. Each binding runs a shell command, so you can use it to start apps, run scripts, or call <a href="#use">Winch’s window commands</a>. Run <code>make install</code> from the repository root to install the executable in <code>~/.local/bin</code>.</p>
+<p><code>winch-hotkey</code> is a macOS global shortcut listener. Each binding runs a shell command, so you can use it to start apps, run scripts, or call <a href="#use">Winch’s window commands</a>. The <a href="#install">Winch installer</a> includes it.</p>
 <h3 id="configuration"><a href="#configuration">Configuration</a></h3>
 <p>Create <code>$XDG_CONFIG_HOME/winch/hotkeys.conf</code>, using <code>~/.config/winch/hotkeys.conf</code> when <code>XDG_CONFIG_HOME</code> is unset or empty. The listener uses the first readable file, starting with the user config and then searching <code>XDG_CONFIG_DIRS</code> in order. The system default is <code>/etc/xdg</code>. Relative XDG paths are ignored. <a href="https://specifications.freedesktop.org/basedir/latest/">XDG Base Directory Specification</a></p>
-<p>The <a download href="examples/hotkeys.conf">example config</a> groups arrow shortcuts by modifier pair. Shift–Command focuses windows, Shift–Option moves them, Shift–Control resizes them, and Control–Option snaps them. It replaces the macOS Command–Tab app switcher with window switching across Spaces and includes an optional Option–Tab binding for active Spaces, plus Zen and app shortcuts. Copy it into your user config directory and edit the bindings to suit your keyboard.</p>
+<p>The <a download href="examples/hotkeys.conf">example config</a> groups arrow shortcuts by modifier pair. Shift–Command focuses windows, Shift–Option moves them, Shift–Control resizes them, and Control–Option snaps them. It replaces the macOS Command–Tab app switcher with window switching across Spaces and includes an optional Option–Tab binding for active Spaces, plus Zen and app shortcuts. Download it to <code>~/Downloads</code>, then copy it into your user config directory and edit the bindings to suit your keyboard.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">config_dir=&quot;${XDG_CONFIG_HOME:-$HOME/.config}/winch&quot;
 mkdir -p &quot;$config_dir&quot;
-cp -n docs/examples/hotkeys.conf &quot;$config_dir/hotkeys.conf&quot;</code></pre></div>
+cp -n &quot;$HOME/Downloads/hotkeys.conf&quot; &quot;$config_dir/hotkeys.conf&quot;</code></pre></div>
 <p>Check the bindings and shell syntax, then start the listener from your desktop session. If the listener needs Accessibility or Input Monitoring access, it asks macOS to prompt for it. Run the listener again after granting access.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -check
 winch-hotkey</code></pre></div>
@@ -207,19 +200,13 @@ winch-hotkey</code></pre></div>
 <li>Commands run asynchronously with <code>/bin/sh -c</code>, inherit the listener&#39;s environment and working directory, and get empty stdin. Keep <code>winch</code> and <code>winch-switch</code> on the listener&#39;s <code>PATH</code> or use absolute executable paths.</li>
 </ul>
 <h3 id="start-at-login-with-launchd"><a href="#start-at-login-with-launchd">Start at login with launchd</a></h3>
-<p>From your logged-in macOS desktop, run the following command after creating your hotkey config.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">make install-agent</code></pre></div>
-<p>This installs the binaries and loads a per-user LaunchAgent that starts <code>winch-hotkey</code> at login. The installer uses the <a download href="examples/io.github.cubicalmarks.winch-hotkey.plist">example plist</a> to set the executable, <code>PATH</code>, and XDG paths. It writes errors to <code>$XDG_STATE_HOME/winch/hotkey.log</code> (default <code>~/.local/state/winch/hotkey.log</code>). Use <code>PREFIX=/path/to/prefix</code> for a custom binary location. The installer checks the config with the agent’s arguments and XDG settings before loading it. Rerunning the target preserves the existing plist and reloads the agent after validation. <a href="https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html">Apple&#39;s LaunchAgent guide</a></p>
-<p>If the listener exits, check <code>StandardErrorPath</code> for the reason. After granting permissions, restart the loaded agent.</p>
+<p>After checking your bindings, download the <a download href="examples/io.github.cubicalmarks.winch-hotkey.plist">example plist</a>. Replace every <code>/Users/yourname</code> with your home directory and save the file as <code>~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist</code>. If you use a custom config directory, add <code>XDG_CONFIG_HOME</code> to the plist’s <code>EnvironmentVariables</code>.</p>
+<p>Stop any foreground listener with Control–C, then load the agent from your logged-in desktop.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">mkdir -p &quot;$HOME/.local/state/winch&quot;
+launchctl bootstrap &quot;gui/$(id -u)&quot; &quot;$HOME/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist&quot;</code></pre></div>
+<p>After updating Winch, changing bindings or granting permissions, restart the listener.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">launchctl kickstart -k &quot;gui/$(id -u)/io.github.cubicalmarks.winch-hotkey&quot;</code></pre></div>
-<p>To stop and unload the agent, run <code>launchctl bootout &quot;gui/$(id -u)/io.github.cubicalmarks.winch-hotkey&quot;</code>. After changing the config or plist, run <code>make install-agent</code> again to validate and reload the agent.</p>
-<h3 id="sign-local-builds"><a href="#sign-local-builds">Sign local builds</a></h3>
-<p>The Command Line Tools are enough to build and install Winch when they meet the project’s Swift and macOS SDK requirements. SwiftPM supplies an ad-hoc signature by default. That signature identifies a particular build, so replacing an executable can invalidate its Accessibility or Screen Recording approval. A consistent signing identity lets macOS recognize the updated executable. <a href="https://developer.apple.com/documentation/xcode/installing-the-command-line-tools">Command Line Tools</a> · <a href="https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/">Code-signing requirements</a></p>
-<p>The installer uses macOS’s <code>codesign</code> with an identity in your keychain. You can create an Apple Development identity in Xcode, or create a certificate signing request in Keychain Access and issue the certificate through your Apple Developer account. Import the resulting certificate into the keychain that holds its private key. Apple documents which intermediate certificates to install for command-line signing if the certificate chain is incomplete. <a href="https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/">Manual certificate signing request</a> · <a href="https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates/">Code-signing certificates</a></p>
-<p>Find the identity’s name or hash with <code>security find-identity -v -p codesigning</code>, then pass it to the installer.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">make install-agent CODESIGN_IDENTITY=&quot;Apple Development: Your Name (TEAMID)&quot;</code></pre></div>
-<p>Use the same <code>CODESIGN_IDENTITY</code> with <code>make install</code> when installing without the agent. Grant permissions again when you first switch from an ad-hoc build to the new signing identity.</p>
-<p>For a local-only identity, Keychain Access can create a self-signed <strong>Code Signing</strong> certificate. macOS permission continuity for Winch with that type of certificate still needs verification. <a href="https://support.apple.com/guide/keychain-access/kyca8916/mac">Keychain Access certificate setup</a></p>
+<p>Check <code>~/.local/state/winch/hotkey.log</code> if the listener exits. To unload the agent, run <code>launchctl bootout &quot;gui/$(id -u)/io.github.cubicalmarks.winch-hotkey&quot;</code>. After editing the plist, unload it and run the bootstrap command again.</p>
 <h3 id="skhd-compatibility"><a href="#skhd-compatibility">skhd compatibility</a></h3>
 <p><code>winch-hotkey</code> draws on skhd’s simple format for binding keys to shell commands. The config format is skhd-compatible for ordinary chord-to-command bindings. If you already have an skhd config, validate it before copying its bindings. <a href="https://github.com/asmvik/skhd#readme">skhd</a></p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -config &quot;${XDG_CONFIG_HOME:-$HOME/.config}/skhd/skhdrc&quot; -check</code></pre></div>
@@ -236,15 +223,6 @@ ctrl + alt - right    : ~/.local/bin/winch snap right -cycle -gap 8
 ctrl + alt - return   : ~/.local/bin/winch snap fill
 ctrl + alt - backspace : ~/.local/bin/winch undo</code></pre></div>
 <p>Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run <code>skhd --reload</code>.</p>
-<h2 id="development-checks"><a href="#development-checks">Development checks</a></h2>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">make lint
-make test
-make build</code></pre></div>
-<ul>
-<li><strong>Formatting</strong> — <code>make lint</code> checks Swift sources and tests with the toolchain formatter. <code>make format</code> applies the repository style.</li>
-<li><strong>Tests</strong> — The suite covers directional edge order, enclosing windows, stack cycling, pointer fallback, move, resize and snap geometry, and shared-memory history without Accessibility access.</li>
-<li><strong>Switcher</strong> — From a logged-in macOS desktop, <code>make test-switcher</code> tests concurrent background launches, cycling and dismissal using sample cards and a separate lock. It runs invisibly without Accessibility or Screen Recording access. Use <code>WINCH_SWITCHER_TEST_VISIBLE=1 make test-switcher</code> to exercise the visible panel and real keyboard focus.</li>
-</ul>
 <h2 id="license"><a href="#license">License</a></h2>
 <h3>MIT License</h3>
 <p>Copyright (c) 2026 Marcus Libäck</p>
