@@ -4,6 +4,7 @@ set -eu
 cd build/release
 shasum -a 256 -c SHA256SUMS
 stage=$(mktemp -d)
+stage=$(cd "$stage" && pwd -P)
 trap 'rm -rf "$stage"' EXIT
 export HOME="$stage/test home"
 export PATH="$stage:$PATH"
@@ -21,7 +22,13 @@ set -eu
 [ "$5" = -o ]
 cp "$fixture" "$6"
 EOF
-chmod +x "$stage/curl"
+cat > "$stage/lsregister" <<'EOF'
+#!/bin/sh
+set -eu
+[ "$1" = -f ] && [ "$2" = "$HOME/Applications/Winch.app" ]
+touch "$HOME/registered"
+EOF
+chmod +x "$stage/curl" "$stage/lsregister"
 
 # Simulate Intel and Rosetta without changing the host shell.
 mkdir "$stage/x86"
@@ -55,13 +62,36 @@ grep -q 'code failed to satisfy' "$stage/log"
 test ! -e "$dest"
 
 check_install() {
-    cat install.sh | /bin/sh
+    cat install.sh | /bin/sh -s -- --no-setup
     for product in winch winch-switch winch-hotkey; do
         test -x "$dest/$product"
-        cmp "$stage/expected/$product" "$dest/$product"
+        test "$(readlink "$dest/$product")" = "$HOME/Applications/Winch.app/Contents/MacOS/$product"
+        cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
     done
+    test -f "$HOME/registered"
+    codesign --verify --deep --strict "$HOME/Applications/Winch.app"
+    "$dest/winch" -help >/dev/null
+    "$dest/winch-switch" -help >/dev/null
     "$dest/winch-hotkey" -help >/dev/null
 }
+
+# Existing apps and links with unrelated targets must survive an install.
+mkdir -p "$HOME/Applications/Winch.app" "$dest"
+touch "$HOME/Applications/Winch.app/unrelated"
+if /bin/sh < install.sh > "$stage/log" 2>&1; then exit 1; fi
+test -f "$HOME/Applications/Winch.app/unrelated"
+mv "$HOME/Applications/Winch.app" "$stage/unrelated"
+ln -s "$stage/unrelated/unrelated" "$dest/winch"
+if /bin/sh < install.sh > "$stage/log" 2>&1; then exit 1; fi
+test -L "$dest/winch"
+test ! -e "$HOME/Applications/Winch.app"
+unlink "$dest/winch"
+
+echo "unrelated" > "$dest/winch"
+if /bin/sh -s -- --no-setup < install.sh > "$stage/log" 2>&1; then exit 1; fi
+grep -qx unrelated "$dest/winch"
+test ! -e "$HOME/Applications/Winch.app"
+unlink "$dest/winch"
 
 check_install
 check_install
@@ -69,7 +99,8 @@ mkdir -p "$HOME/.config/winch"
 config="$HOME/.config/winch/hotkeys.conf"
 echo "user settings" > "$config"
 for product in winch winch-switch winch-hotkey; do
-    echo "old version" > "$dest/$product"
+    unlink "$dest/$product"
+    cp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
 done
 
 printf 'corrupt' >> "$fixture"
@@ -79,11 +110,13 @@ if cat install.sh | /bin/sh > "$stage/log" 2>&1; then
 fi
 grep -q FAILED "$stage/log"
 for product in winch winch-switch winch-hotkey; do
-    grep -qx "old version" "$dest/$product"
+    test ! -L "$dest/$product"
+    cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
 done
 
 cp "$archive" "$fixture"
 check_install
 grep -qx "user settings" "$config"
 PATH="$stage/x86:$PATH" translated=1 /bin/sh < install.sh
+/usr/bin/python3 -B ../../scripts/test-onboarding.py "$stage"
 echo "Release installation tests passed"

@@ -61,16 +61,28 @@ class SigningTests(unittest.TestCase):
             self.assertIn(release.REPO + "/.github/workflows/release.yml", args)
             if not self.trusted:
                 raise subprocess.CalledProcessError(1, args)
-        elif args[0] == "codesign":
+        elif args[:2] == ("build/dmg-env/bin/python", "scripts/build-dmg.py"):
+            self.assertEqual(args[-2], self.stage / "signed" / release.ARCHIVE)
+            self.assertTrue(args[-2].is_file())
+            self.assertEqual(args[-1], self.stage / "signed" / release.DMG)
+            args[-1].write_bytes(b"test disk image")
+        elif args[:2] == ("xcrun", "stapler"):
+            self.assertTrue(self.accepted)
+            if args[2] == "staple":
+                args[-1].write_bytes(self.submitted + b" ticket")
+        elif args[0] == "codesign" and args[-1].name == release.DMG:
+            self.assertTrue(args[-1].is_file())
+        elif args[0] in ("codesign", "ditto"):
             subprocess.run(args, check=True)
         elif args[0] == "/bin/sh":
             self.assertEqual(args[-2:], (self.identity, "TESTTEAM01"))
             # Rehearse packaging with ad-hoc signing only.
             subprocess.run(args[:4], check=True)
         elif args[:3] == ("gh", "release", "upload"):
-            archive, checksums, installer = args[-3:]
-            self.assertEqual(archive.read_bytes(), self.submitted)
-            digest = hashlib.sha256(self.submitted).hexdigest()
+            image, archive, checksums, installer = args[-4:]
+            self.assertEqual(image.read_bytes(), self.submitted + b" ticket")
+            self.assertIn(hashlib.sha256(image.read_bytes()).hexdigest(), checksums.read_text())
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             self.assertIn(digest, installer.read_text())
             self.assertIn(self.tag, installer.read_text())
             self.assertIn(digest, checksums.read_text())

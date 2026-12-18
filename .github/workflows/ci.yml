@@ -23,3 +23,5 @@ jobs:
         run: make test
       - name: Build release
         run: make build
+      - name: Test packaging and onboarding with ad-hoc signing
+        run: make test-release

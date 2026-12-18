@@ -3,9 +3,9 @@ PREFIX ?= $(HOME)/.local
 RELEASE_TAG ?= v0.0.0-local
 export RELEASE_TAG
 export CODESIGN_IDENTITY
-SWIFT_FORMAT_PATHS := Package.swift Sources Tests
+SWIFT_FORMAT_PATHS := Package.swift Sources Tests scripts/DiskImage.swift
 
-.PHONY: build clean test test-switcher lint format install install-agent release test-release sign-release site-docs check-site-docs
+.PHONY: build clean test test-switcher lint format install install-agent release test-release dmg-tools dmg-preview sign-release site-docs check-site-docs
 
 build:
 	$(SWIFT) build -c release
@@ -18,6 +18,13 @@ release:
 test-release: release
 	/bin/sh scripts/test-release.sh
 	/usr/bin/python3 -B scripts/test-sign-release.py
+
+dmg-tools:
+	/usr/bin/python3 -m venv build/dmg-env
+	build/dmg-env/bin/python -m pip install --only-binary=:all: dmgbuild==1.6.5 ds-store==1.3.1 mac-alias==2.2.2
+
+dmg-preview: release
+	build/dmg-env/bin/python scripts/build-dmg.py build/release/winch-macos-arm64.zip build/Winch-preview.dmg
 
 sign-release:
 	/usr/bin/python3 -B scripts/sign_release.py

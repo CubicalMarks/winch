@@ -1,5 +1,6 @@
 """Sign a verified Winch Actions build locally and fill its empty draft."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,8 @@ import zipfile
 
 REPO = "CubicalMarks/winch"
 ARCHIVE = "winch-macos-arm64.zip"
-PRODUCTS = ("winch", "winch-switch", "winch-hotkey")
+DMG = "winch-macos-arm64.dmg"
+PRODUCTS = ("winch", "winch-switch", "winch-hotkey", "WinchLauncher")
 PROFILE = "winch-notary"
 
 
@@ -52,17 +54,42 @@ def download(tag, sha, stage):
         "--source-ref", "refs/tags/" + tag, "--source-digest", sha,
         "--deny-self-hosted-runners")
 
-    # Read only fixed filenames. Never run programs or scripts from the artifact.
-    binaries = stage / "bin"
-    binaries.mkdir()
+    # Extract only the expected files as regular files, never artifact-supplied links.
+    contents = stage / "Winch.app/Contents"
+    files = ["Info.plist", "Resources/Winch.icns", "_CodeSignature/CodeResources"]
+    files.extend("Resources/" + name for name in ("Setup.command", "install-agent.sh", "hotkeys.conf",
+                                                   "io.github.cubicalmarks.winch-hotkey.plist"))
+    files.extend("MacOS/" + name for name in PRODUCTS)
     with zipfile.ZipFile(archive) as source:
-        if sorted(source.namelist()) != sorted(PRODUCTS):
+        expected = ["Winch.app/Contents/" + name for name in files]
+        if sorted(info.filename for info in source.infolist() if not info.is_dir()) != sorted(expected):
             raise ValueError("Unexpected release archive contents.")
-        for name in PRODUCTS:
-            binary = binaries / name
-            binary.write_bytes(source.read(name))
-            run("codesign", "--verify", "--strict", binary)
-    return binaries
+        for path in files:
+            target = contents / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read("Winch.app/Contents/" + path))
+            if path.startswith("MacOS/") or path.endswith(".command"):
+                target.chmod(0o755)
+    run("codesign", "--verify", "--deep", "--strict", contents.parent)
+    return contents / "MacOS"
+
+
+def notarize(signed, identity):
+    # Both downloads carry the same sealed app. Only the disk image is stapled.
+    image = signed / DMG
+    run("build/dmg-env/bin/python", "scripts/build-dmg.py", signed / ARCHIVE, image)
+    run("codesign", "--sign", identity, "--timestamp", image)
+    run("codesign", "--verify", "--strict", image)
+    result = json.loads(output("xcrun", "notarytool", "submit", image,
+                               "--keychain-profile", PROFILE, "--wait", "--output-format", "json"))
+    print(f"Notarization {result['id']}: {result['status']}", flush=True)
+    if result["status"] != "Accepted":
+        raise ValueError("Apple did not accept the disk image. Check the notarytool log.")
+    run("xcrun", "stapler", "staple", image)
+    run("xcrun", "stapler", "validate", image)
+    (signed / "SHA256SUMS").write_text("".join(
+        f"{hashlib.sha256((signed / name).read_bytes()).hexdigest()}  {name}\n"
+        for name in (ARCHIVE, DMG)))
 
 
 def sign_release(tag, stage):
@@ -81,14 +108,10 @@ def sign_release(tag, stage):
     print(f"Signing {tag} ({sha}) with {identity}", flush=True)
     run("/bin/sh", "scripts/package-release.sh", binaries, signed, identity, match[1])
 
-    result = json.loads(output("xcrun", "notarytool", "submit", signed / ARCHIVE,
-                               "--keychain-profile", PROFILE, "--wait", "--output-format", "json"))
-    print(f"Notarization {result['id']}: {result['status']}")
-    if result["status"] != "Accepted":
-        raise ValueError("Apple did not accept the archive. Check the notarytool log.")
+    notarize(signed, identity)
     if check_draft(tag, sha) != draft_id:
         raise ValueError("Draft changed during notarization. Upload cancelled.")
-    run("gh", "release", "upload", tag, "--repo", REPO, signed / ARCHIVE,
+    run("gh", "release", "upload", tag, "--repo", REPO, signed / DMG, signed / ARCHIVE,
         signed / "SHA256SUMS", signed / "install.sh")
     print("Signed assets uploaded. The release is still a draft.")
 

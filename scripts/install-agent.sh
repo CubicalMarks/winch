@@ -1,12 +1,19 @@
 #!/bin/sh
 set -eu
 
-bin_dir=$(cd "$1/bin" && pwd -P)
-binary="$bin_dir/winch-hotkey"
+bin_dir="$1/bin"
+cli="$bin_dir/winch-hotkey"
+binary="$cli"
+if [ -n "${2:-}" ]; then
+    binary="$2/Contents/MacOS/winch-hotkey"
+fi
 label=io.github.cubicalmarks.winch-hotkey
 agent_dir="$HOME/Library/LaunchAgents"
 agent="$agent_dir/$label.plist"
 template="docs/examples/$label.plist"
+if [ -n "${2:-}" ]; then
+    template="$2/Contents/Resources/$label.plist"
+fi
 domain="gui/$(id -u)"
 service="$domain/$label"
 
@@ -40,9 +47,42 @@ fi
 plutil -lint -s "$plist"
 actual_label=$(plutil -extract Label raw "$plist")
 actual_binary=$(plutil -extract Program raw "$plist" 2>/dev/null || plutil -extract ProgramArguments.0 raw "$plist")
-if [ "$actual_label" != "$label" ] || [ "$actual_binary" != "$binary" ]; then
+if [ "$actual_label" != "$label" ] || { [ "$actual_binary" != "$binary" ] && [ "$actual_binary" != "$cli" ] && [ ! "$actual_binary" -ef "$binary" ]; }; then
     printf 'The LaunchAgent at %s uses a different label or binary. Check its Label, Program and ProgramArguments.\n' "$plist" >&2
     exit 1
+fi
+
+# Migrate only the Winch listener, preserving custom arguments, paths and logs.
+migrating=false
+if [ "$binary" != "$cli" ]; then
+    if [ "$plist" = "$agent" ]; then
+        if [ -L "$agent" ]; then echo "Refusing to replace a linked LaunchAgent." >&2; exit 1; fi
+        temporary_agent=$(mktemp "$agent_dir/.$label.XXXXXX")
+        trap 'rm -f "$temporary_agent"' EXIT
+        trap 'exit 1' HUP INT TERM
+        cp "$agent" "$temporary_agent"
+        plist="$temporary_agent"
+        migrating=true
+    fi
+    if plutil -extract Program raw "$plist" >/dev/null 2>&1; then
+        plutil -replace Program -string "$binary" "$plist"
+    elif [ "$actual_binary" != "$binary" ]; then
+        # plutil -replace on an array index can insert a second argument.
+        plutil -remove ProgramArguments.0 "$plist"
+        plutil -insert ProgramArguments.0 -string "$binary" "$plist"
+    fi
+    tools=$(dirname "$binary")
+    search=$(plutil -extract EnvironmentVariables.PATH raw "$plist" 2>/dev/null || echo "/usr/bin:/bin:/usr/sbin:/sbin")
+    if ! plutil -extract EnvironmentVariables xml1 -o - "$plist" >/dev/null 2>&1; then
+        plutil -insert EnvironmentVariables -dictionary "$plist"
+    fi
+    case "$search" in
+        "$tools":*) ;;
+        *) plutil -replace EnvironmentVariables.PATH -string "$tools:$search" "$plist" ;;
+    esac
+    mkdir -p "$HOME/.local/state/winch"
+    plutil -replace EnvironmentVariables.WINCH_READY_FILE -string "$HOME/.local/state/winch/listener.pid" "$plist"
+    plutil -replace AssociatedBundleIdentifiers -string "$label" "$plist"
 fi
 
 agent_environment() {
@@ -57,7 +97,7 @@ while [ "$index" -lt "$argument_count" ]; do
     argument=$(plutil -extract "ProgramArguments.$index" raw -expect string -n "$plist" && printf '.')
     argument=${argument%.}
     case "$argument" in
-        -check|-help)
+        -check|-help|-reload)
             printf 'The LaunchAgent must start the listener. Remove %s from ProgramArguments.\n' "$argument" >&2
             exit 1
             ;;
@@ -75,7 +115,9 @@ agent_config_dirs=$(agent_environment XDG_CONFIG_DIRS || true)
     HOME="${agent_home:-$HOME}" XDG_CONFIG_HOME="$agent_config_home" XDG_CONFIG_DIRS="$agent_config_dirs" "$binary" "$@" -check
 )
 
-if [ "$plist" != "$agent" ]; then
+if "$migrating"; then
+    mv -f "$plist" "$agent"
+elif [ "$plist" != "$agent" ]; then
     # Publish only after preflight, without replacing an existing agent.
     ln "$plist" "$agent"
 fi
