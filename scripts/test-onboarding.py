@@ -274,6 +274,9 @@ assert "kickstart" not in (home / "launchctl").read_text()
 marker.write_text("2147483646 waiting-permission")
 log = check_permissions()
 assert "keep waiting for permission" in log and "shortcuts active" not in log, log
+marker.write_text("2147483646 waiting-validator")
+log = check_permissions()
+assert "retry automatically" in log and "shortcuts active" not in log and "corrected config" not in log, log
 marker.write_text("2147483646 waiting-config")
 log = check_permissions()
 assert "Save a corrected config" in log and "shortcuts active" not in log, log

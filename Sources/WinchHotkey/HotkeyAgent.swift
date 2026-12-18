@@ -73,6 +73,7 @@ enum HotkeyAgent {
     enum Status: String {
         case unloaded, stopped, starting, active
         case waitingForConfig = "waiting-config"
+        case waitingForValidator = "waiting-validator"
         case waitingForPermission = "waiting-permission"
     }
 
@@ -88,7 +89,7 @@ enum HotkeyAgent {
     static func listenerStatus(pid: pid_t, marker: String?) -> Status {
         let value = marker?.trimmingCharacters(in: .newlines)
         if value == String(pid) { return .active }
-        for state in [Status.waitingForConfig, .waitingForPermission] {
+        for state in [Status.waitingForConfig, .waitingForValidator, .waitingForPermission] {
             if value == "\(pid) \(state.rawValue)" { return state }
         }
         return hasKeyboardTap(pid: pid) ? .active : .starting

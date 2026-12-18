@@ -250,3 +250,48 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
             })
     }
 }
+
+@Test func loginListenerRetriesUnavailableValidatorWithoutEditingBindings() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let marker = directory.appending(component: "listener.pid")
+    let validator = directory.appending(component: "sh")
+    let input = HotkeyConfiguration.Snapshot(file: configFile, data: Data("cmd - a : true".utf8))
+    var pauses = 0
+    var diagnostics = [String]()
+    var starts = 0
+    var session = HotkeySession(marker: marker.path, validator: validator)
+    session.report = { diagnostics.append($0) }
+    session.pause = {
+        pauses += 1
+        guard pauses <= 20 else { throw HotkeyError("Listener never retried validation") }
+        if pauses == 11 {
+            let state = try String(contentsOf: marker, encoding: .utf8)
+            #expect(HotkeyAgent.listenerStatus(pid: getpid(), marker: state) == .waitingForValidator)
+            try FileManager.default.createSymbolicLink(at: validator, withDestinationURL: HotkeyConfiguration.shell)
+        }
+    }
+    try session.run(
+        snapshot: { input },
+        listen: { config in
+            starts += 1
+            #expect(config.bindings.values.first == "true")
+        })
+    #expect(pauses == 20)
+    #expect(diagnostics.count == 1)
+    #expect(starts == 1)
+}
+
+@Test func foregroundValidationReportsInterruptedShellWithoutRetrying() throws {
+    let validator = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: validator) }
+    try "#!/bin/sh\nkill -TERM $$\n".write(to: validator, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: validator.path)
+    let session = HotkeySession(marker: nil, validator: validator)
+    #expect(throws: ShellValidatorUnavailable.self) {
+        try session.run(
+            snapshot: { .init(file: configFile, data: Data("cmd - a : true".utf8)) },
+            listen: { _ in Issue.record("Unexpected start") })
+    }
+}

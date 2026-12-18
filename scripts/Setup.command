@@ -131,6 +131,10 @@ check_listener() {
             if cmp -s "$config" "$resources/hotkeys.conf"; then echo "Try ⌘ Tab to switch windows."; fi
             return 0
         fi
+        if [ "$status" = waiting-validator ]; then
+            echo "Winch couldn’t run the shell validator. It will retry automatically."
+            return 0
+        fi
         if [ "$status" = waiting-config ]; then
             echo "Waiting for valid shortcuts. Save a corrected config to resume automatically."
             "$tools/winch-hotkey" -check-agent "$agent" || true
@@ -298,6 +302,7 @@ manage() {
         case "$status" in
             active) echo "  ✓ Keyboard shortcuts active" ;;
             waiting-config) echo "  • Waiting for a valid shortcut config" ;;
+            waiting-validator) echo "  • Waiting for the shell validator" ;;
             waiting-permission) echo "  • Waiting for keyboard permissions" ;;
             *) echo "  • Keyboard shortcut status unconfirmed" ;;
         esac

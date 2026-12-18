@@ -3,6 +3,7 @@ import Foundation
 // Only login agents wait. Checks and foreground runs must return errors to the caller.
 struct HotkeySession {
     let marker: String?
+    var validator = HotkeyConfiguration.shell
     var pause: () throws -> Void = { Thread.sleep(forTimeInterval: 1) }
     var request: (HotkeyPermission) -> Void = { $0.request() }
     var granted: (HotkeyPermission) -> Bool = { $0.granted }
@@ -10,16 +11,29 @@ struct HotkeySession {
 
     func run(snapshot: () -> HotkeyConfiguration.Snapshot, listen: (HotkeyConfiguration) throws -> Void) throws {
         var requested = Set<HotkeyPermission>()
+        var retryingValidator = false
         while true {
             let input = snapshot()
             let config: HotkeyConfiguration
             do {
-                config = try input.validated()
+                config = try input.validated(using: validator)
+                retryingValidator = false
                 guard !config.bindings.isEmpty else {
                     throw HotkeyError("\(config.file.path): Add at least one key binding before starting the listener.")
                 }
+            } catch let error as ShellValidatorUnavailable {
+                guard let marker else { throw error }
+                if !retryingValidator { wait(.waitingForValidator, at: marker, error: error) }
+                retryingValidator = true
+                // A failed shell launch says nothing about the bindings. Retry even without edits.
+                for _ in 0..<10 {
+                    try pause()
+                    if snapshot() != input { break }
+                }
+                continue
             } catch {
                 guard let marker else { throw error }
+                retryingValidator = false
                 wait(.waitingForConfig, at: marker, error: error)
                 repeat { try pause() } while snapshot() == input
                 continue

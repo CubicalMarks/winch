@@ -14,7 +14,7 @@ let usage = """
       -check        Check the bindings and shell syntax without starting the listener.
       -reload       Check the login agent’s bindings and restart it.
       -status       Print the login listener state (unloaded, stopped, starting, waiting-config,
-                    waiting-permission or active).
+                    waiting-validator, waiting-permission or active).
       -config-path  Print the login agent’s config path or the shell’s default when no agent exists.
       -check-agent PLIST  Validate a login agent and its bindings without starting it.
       -help         Show this usage information.

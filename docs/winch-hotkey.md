@@ -50,7 +50,7 @@ If you opted into login startup during installation, skip the manual setup below
 
 The LaunchAgent uses the `Interactive` process type for keyboard handling. It starts at login. With `KeepAlive` enabled, launchd restarts the listener after any exit, including `pkill`, and throttles rapid launches to one every 10 seconds. To stop it, use **Manage startup** in Winch.app or unload the job with `launchctl bootout`. Setup preserves existing plists. To adopt these settings on an older installation, remove and re-enable the agent in **Manage startup** after updating Winch. Back up any custom plist first.
 
-If the agent starts with missing, empty or invalid bindings, it waits for a corrected file. It checks once a second and retries validation when the file or its contents change. If access is missing or revoked, it waits for Accessibility or Input Monitoring and reads the latest config when access returns. Setup can close while the listener waits. An active listener keeps its current bindings until you reload or restart it.
+If the agent starts with missing, empty or invalid bindings, it waits for a corrected file. It checks once a second and retries validation when the file or its contents change. If the shell validator fails to start or is interrupted by a signal, the agent logs the failure once and retries every 10 seconds, even without edits. If access is missing or revoked, it waits for Accessibility or Input Monitoring and reads the latest config when access returns. Setup can close while the listener waits. An active listener keeps its current bindings until you reload or restart it.
 
 After checking your bindings, download the [example plist](examples/io.github.cubicalmarks.winch-hotkey.plist). Replace every `/Users/yourname` with your home directory and save the file as `~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist`. For a bundled install, set the first `ProgramArguments` entry to the full path to `Winch.app/Contents/MacOS/winch-hotkey` in your installation, prepend that executable’s directory to the agent’s `PATH` and add the string `io.github.cubicalmarks.winch-hotkey` under `AssociatedBundleIdentifiers`. If you use a custom config directory, add `XDG_CONFIG_HOME` to the plist’s `EnvironmentVariables`.
 
@@ -63,7 +63,7 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.cubical
 
 Use `winch-hotkey -config-path` to find the shortcut file even when it needs repair. Without a login agent, this uses your shell’s XDG settings. Use `winch-hotkey -check-agent PLIST` to check the target executable, arguments and bindings before registering a plist.
 
-Run `winch-hotkey -status` to check the login listener. It prints `unloaded` when the job is unregistered, `stopped` when it has no process, `starting` while waiting for confirmation, `waiting-config` or `waiting-permission` while the listener needs your attention, and `active` when shortcuts are ready.
+Run `winch-hotkey -status` to check the login listener. It prints `unloaded` when the job is unregistered, `stopped` when it has no process, `starting` while waiting for confirmation, `waiting-validator` while retrying the shell check, `waiting-config` or `waiting-permission` while the listener needs your attention, and `active` when shortcuts are ready.
 
 The installer restarts a registered agent on updates. After editing an active listener’s bindings, use the same restart command. It checks the config specified by the agent before requesting a restart. Invalid bindings leave the running listener in place.
 
