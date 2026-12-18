@@ -16,6 +16,23 @@ curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/instal
 
 For a manual install, [download the latest ZIP for Apple Silicon](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.zip), unzip it and copy all three executables into `~/.local/bin`.
 
+<details>
+<summary>Build from source</summary>
+<div>
+
+Use Swift 6.2 or later and the macOS 26 SDK from Xcode 26 or its Command Line Tools.
+
+```sh
+git clone https://github.com/CubicalMarks/winch.git
+cd winch
+make install
+```
+
+This installs all three tools in `~/.local/bin`. See the [developer guide](https://github.com/CubicalMarks/winch/blob/main/developer/building.md) for custom paths, signing and tests.
+
+</div>
+</details>
+
 If `~/.local/bin` is missing from `PATH`, add this line to `~/.zshrc` and open a new terminal.
 
 ```sh

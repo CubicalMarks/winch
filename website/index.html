@@ -248,6 +248,19 @@
           <pre><code>curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh</code></pre>
         </div>
         <p>The installer puts all three tools in <code>~/.local/bin</code>. Make sure it’s on your <a href="docs.html#install"><code>PATH</code></a>.</p>
+        <details>
+          <summary>Build from source</summary>
+          <div>
+            <p>Use Swift 6.2 or later and the macOS 26 SDK from Xcode 26 or its Command Line Tools.</p>
+            <div class="snippet">
+              <button hidden aria-live="polite">Copy</button>
+              <pre><code>git clone https://github.com/CubicalMarks/winch.git
+cd winch
+make install</code></pre>
+            </div>
+            <p>See the <a href="https://github.com/CubicalMarks/winch/blob/main/developer/building.md">developer guide</a> for custom paths, signing and tests.</p>
+          </div>
+        </details>
         <h3>Allow Accessibility access</h3>
         <p>Enable your terminal in System Settings → Privacy &amp; Security → Accessibility. Run <code>winch snap left</code> to snap it to the left half of your display.</p>
         <h3>Set up shortcuts</h3>

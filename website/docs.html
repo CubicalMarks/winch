@@ -55,6 +55,18 @@
 <p>Winch requires <strong>Apple Silicon and macOS 26 or later</strong>. Run this command in Terminal to install or update <code>winch</code>, <code>winch-switch</code> and <code>winch-hotkey</code> in <code>~/.local/bin</code>.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh</code></pre></div>
 <p>For a manual install, <a href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.zip">download the latest ZIP for Apple Silicon</a>, unzip it and copy all three executables into <code>~/.local/bin</code>.</p>
+<details>
+<summary>Build from source</summary>
+<div>
+
+<p>Use Swift 6.2 or later and the macOS 26 SDK from Xcode 26 or its Command Line Tools.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">git clone https://github.com/CubicalMarks/winch.git
+cd winch
+make install</code></pre></div>
+<p>This installs all three tools in <code>~/.local/bin</code>. See the <a href="https://github.com/CubicalMarks/winch/blob/main/developer/building.md">developer guide</a> for custom paths, signing and tests.</p>
+</div>
+</details>
+
 <p>If <code>~/.local/bin</code> is missing from <code>PATH</code>, add this line to <code>~/.zshrc</code> and open a new terminal.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
 <h2 id="use"><a href="#use">Window commands</a></h2>
