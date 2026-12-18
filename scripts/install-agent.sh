@@ -26,7 +26,7 @@ if [ ! -e "$agent" ] && [ ! -L "$agent" ]; then
     cp "$template" "$temporary_agent"
     plutil -replace ProgramArguments -array "$temporary_agent"
     plutil -insert ProgramArguments.0 -string "$binary" "$temporary_agent"
-    plutil -replace EnvironmentVariables.PATH -string "$bin_dir:/usr/bin:/bin:/usr/sbin:/sbin" "$temporary_agent"
+    plutil -replace EnvironmentVariables.PATH -string "$bin_dir:/opt/homebrew/bin:/opt/local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$temporary_agent"
     plutil -replace StandardErrorPath -string "$log_dir/hotkey.log" "$temporary_agent"
     case "${XDG_CONFIG_HOME:-}" in
         /*) plutil -insert EnvironmentVariables.XDG_CONFIG_HOME -string "$XDG_CONFIG_HOME" "$temporary_agent" ;;
