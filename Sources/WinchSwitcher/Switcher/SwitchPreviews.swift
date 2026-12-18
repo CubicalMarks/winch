@@ -20,13 +20,10 @@ struct SwitchPreviewBatch<Image> {
         displayed = cached
     }
 
-    mutating func receive(_ image: Image, for identity: WindowIdentity, replacingDisplayed: Bool = false) -> Bool {
+    mutating func receive(_ image: Image, for identity: WindowIdentity) -> Bool {
         if displayed[identity] != nil {
-            guard replacingDisplayed else { return false }
-            if revealed {
-                displayed[identity] = image
-                return true
-            }
+            displayed[identity] = image
+            return true
         }
         ready[identity] = image
         return showSelected()
@@ -187,11 +184,7 @@ final class SwitchPreviewSession {
                 )
                 if let image {
                     self.freshCaptures.insert(identity)
-                    let replacesUndersized =
-                        self.batch.displayed[identity].map {
-                            switchPreviewImprovesResolution(image, over: $0, fitting: request.pixelSize)
-                        } ?? false
-                    if self.batch.receive(image, for: identity, replacingDisplayed: replacesUndersized) {
+                    if self.batch.receive(image, for: identity) {
                         self.publish(self.batch.displayed)
                     }
                 }
@@ -216,12 +209,6 @@ final class SwitchPreviewSession {
         let elapsed = start.duration(to: .now).components
         return elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000
     }
-}
-
-func switchPreviewImprovesResolution(_ image: CGImage, over cached: CGImage, fitting size: CGSize) -> Bool {
-    // Capture sizes are rounded down to whole pixels.
-    let undersized = CGFloat(cached.width + 1) < size.width || CGFloat(cached.height + 1) < size.height
-    return undersized && image.width * image.height > cached.width * cached.height
 }
 
 @MainActor

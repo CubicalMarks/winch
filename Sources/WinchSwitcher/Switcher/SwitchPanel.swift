@@ -236,7 +236,6 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             model?.previews = $0
         }
         previewSession = session
-        model.openingPreviews = Set(session.openingPreviews.keys)
         if !session.openingPreviews.isEmpty { model.previews = session.openingPreviews }
         model.selectionChanged = { [weak session] identity in session?.select(identity) }
     }
@@ -401,7 +400,6 @@ final class PickerModel: ObservableObject {
         }
     }
     @Published var previews: [WindowIdentity: CGImage] = [:]
-    var openingPreviews: Set<WindowIdentity> = []
     var selectionChanged: ((WindowIdentity) -> Void)?
 
     init(
@@ -602,19 +600,20 @@ private struct PickerGrid: View {
 
     private func thumbnail(_ candidate: SwitchCandidate, size: CGSize) -> some View {
         let preview = model.previews[candidate.identity]
-        let fade = !reduceMotion && !model.openingPreviews.contains(candidate.identity)
         return ZStack {
             Color(cgColor: switchPreviewMatte).opacity(Self.thumbnailBackgroundOpacity)
             if let preview {
-                Image(decorative: preview, scale: 1).resizable().scaledToFit()
-                    .transition(fade ? .opacity : .identity)
+                SwitchThumbnail(image: preview, duration: reduceMotion ? 0 : Self.previewFadeDuration)
+                    .frame(width: size.width, height: size.height)
+                    .id(candidate.identity)
+                    .transition(reduceMotion ? .identity : .opacity)
             } else {
                 appIcon(candidate, size: min(52, size.width * 0.6, size.height * 0.6))
             }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(RoundedRectangle(cornerRadius: Self.thumbnailCornerRadius))
-        .animation(fade ? .easeOut(duration: Self.previewFadeDuration) : nil, value: preview != nil)
+        .animation(reduceMotion ? nil : .easeOut(duration: Self.previewFadeDuration), value: preview != nil)
     }
 
     private func appIcon(_ candidate: SwitchCandidate, size: CGFloat) -> some View {
@@ -626,5 +625,41 @@ private struct PickerGrid: View {
             }
         }
         .frame(width: size, height: size)
+    }
+}
+
+private struct SwitchThumbnail: NSViewRepresentable {
+    let image: CGImage
+    let duration: TimeInterval
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        let layer = CALayer()
+        layer.contentsGravity = .resizeAspect
+        layer.backgroundColor = switchPreviewMatte
+        layer.contents = image
+        view.layer = layer
+        view.wantsLayer = true
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let layer = view.layer, (layer.contents as AnyObject?) !== image else { return }
+        // Commit the final image up front. Finishing the fade needs no view swap.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let previous = layer.contents
+        layer.contents = image
+        if let previous, duration > 0 {
+            let fade = CABasicAnimation(keyPath: "contents")
+            fade.fromValue = previous
+            fade.toValue = image
+            fade.duration = duration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "contents")
+        } else {
+            layer.removeAnimation(forKey: "contents")
+        }
+        CATransaction.commit()
     }
 }

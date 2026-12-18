@@ -103,7 +103,11 @@ winch-switch -style=list
 
 **Preview cache**
 
-The picker opens with cached thumbnails or app icons. Fresh previews ready within 150 ms fade in together. Later previews can replace icons on selection. Winch keeps capturing visible windows, prioritizing missing previews and replacing smaller cached images at higher requested sizes. Shared memory holds up to 64 compressed previews for 30 minutes within the login session.
+The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear on selection.
+
+Each fresh capture immediately replaces the displayed thumbnail and is cached for next time. The new image fades in over the old one unless Reduce Motion is on.
+
+Winch prioritizes visible windows missing previews. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.
 
 **Hold to switch**
 
