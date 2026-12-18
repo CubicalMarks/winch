@@ -27,7 +27,6 @@ final class SharedSwitchPreviewCache {
 
     static let capacity = 64
     static let imageLimit = 256 * 1024
-    static let lifetime: TimeInterval = 30 * 60
     private static let legacyCapacity = 24
     // The aligned length is a separate commit field.
     private static let encodingOffset = MemoryLayout<UInt32>.size
@@ -46,7 +45,7 @@ final class SharedSwitchPreviewCache {
     init(name: String, legacyName: String? = nil) throws {
         mapping = try LoginSharedMemory(name: name, size: Self.slotSize * Self.capacity)
         let now = Date()
-        removeExpired(now: now)
+        removeInvalid(now: now)
         if let legacyName {
             migrate(from: legacyName, now: now)
         }
@@ -66,7 +65,7 @@ final class SharedSwitchPreviewCache {
             guard length > 0 else { continue }
             let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
             let identity = header.identity
-            guard isCurrent(header, length: length, now: now), remaining.remove(identity) != nil else { continue }
+            guard isValid(header, length: length, now: now), remaining.remove(identity) != nil else { continue }
             images[identity] = Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
             if remaining.isEmpty { break }
         }
@@ -90,7 +89,7 @@ final class SharedSwitchPreviewCache {
                 replacement = index
                 break
             }
-            let ageOrder = isCurrent(header, length: length, now: now) ? header.captured : -.infinity
+            let ageOrder = isValid(header, length: length, now: now) ? header.captured : -.infinity
             if ageOrder < oldest {
                 replacement = index
                 oldest = ageOrder
@@ -117,7 +116,7 @@ final class SharedSwitchPreviewCache {
             let slot = legacy.bytes.advanced(by: Self.slotSize * index)
             let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
             let length = compatibleLength(in: slot)
-            guard isCurrent(header, length: length, now: now) else { continue }
+            guard isValid(header, length: length, now: now) else { continue }
             let data = Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
             store(data, for: header.identity, captured: Date(timeIntervalSinceReferenceDate: header.captured), now: now)
         }
@@ -129,17 +128,17 @@ final class SharedSwitchPreviewCache {
         return slot.load(as: UInt32.self)
     }
 
-    private func isCurrent(_ header: Header, length: UInt32, now: Date) -> Bool {
-        let age = now.timeIntervalSinceReferenceDate - header.captured
-        return (1...UInt32(Self.imageLimit)).contains(length) && age >= 0 && age < Self.lifetime
+    private func isValid(_ header: Header, length: UInt32, now: Date) -> Bool {
+        // Capture time orders eviction within the login session. Valid entries never age out.
+        (1...UInt32(Self.imageLimit)).contains(length) && header.captured.isFinite && header.captured <= now.timeIntervalSinceReferenceDate
     }
 
-    private func removeExpired(now: Date) {
+    private func removeInvalid(now: Date) {
         for index in 0..<Self.capacity {
             let slot = pointer(to: index)
             let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
             let length = slot.load(as: UInt32.self)
-            guard length > 0, !isCurrent(header, length: compatibleLength(in: slot), now: now) else { continue }
+            guard length > 0, !isValid(header, length: compatibleLength(in: slot), now: now) else { continue }
             clear(slot)
         }
     }

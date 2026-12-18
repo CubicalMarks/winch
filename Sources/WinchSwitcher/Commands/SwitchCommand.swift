@@ -89,6 +89,19 @@ struct SwitchCommand: Equatable {
         }
     }
 
+    var wantsPreviews: Bool { showPreviews && style == .thumbnails }
+
+    func shouldRequestPreviewAccess(available: Bool, launcher: pid_t, history: inout WindowHistory) -> Bool {
+        guard wantsPreviews else { return false }
+        if available {
+            if history.previewAccessRequestPID == launcher { history.previewAccessRequestPID = nil }
+            return false
+        }
+        guard history.previewAccessRequestPID != launcher else { return false }
+        history.previewAccessRequestPID = launcher
+        return true
+    }
+
     @MainActor
     func run(cycles: SwitchCycleSocket?) throws(WinchError) {
         let timing = ProcessInfo.processInfo.environment["WINCH_SWITCH_DISCOVERY_TIMING"] == "1" ? SwitchDiscoveryTiming() : nil
@@ -113,24 +126,19 @@ struct SwitchCommand: Equatable {
             guard display != nil else { throw WinchError("Could not find a display for the window switcher.") }
         }
         let source = desktop.focusedWindowIdentity
-        let wantsPreviews = showPreviews && style == .thumbnails
         let previewsAvailable = wantsPreviews && CGPreflightScreenCaptureAccess()
         let panelStyle: SwitchStyle = wantsPreviews && !previewsAvailable ? .icons : style
         timing?.mark("scope_and_permissions")
 
         var recent: [WindowIdentity] = []
         var requestPermission = false
-        let savedHistory =
-            (try? desktop.withWindowHistory(skipIfBusy: true) { history in
-                recent = history.recentWindows
-                if wantsPreviews && !previewsAvailable && history.requestedPreviewAccess != true {
-                    history.requestedPreviewAccess = true
-                    requestPermission = true
-                }
-            }) != nil
+        try? desktop.withWindowHistory(skipIfBusy: true) { history in
+            recent = history.recentWindows
+            requestPermission = shouldRequestPreviewAccess(available: previewsAvailable, launcher: getppid(), history: &history)
+        }
         timing?.mark("history")
         defer {
-            if savedHistory && requestPermission { _ = CGRequestScreenCaptureAccess() }
+            if requestPermission { _ = CGRequestScreenCaptureAccess() }
         }
         let desktops = Spaces()
         if desktopScope == .all && desktops == nil {

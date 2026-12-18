@@ -7,6 +7,25 @@ import Testing
 @testable import Winch
 @testable import WinchSwitcher
 
+@Test func previewPermissionRetriesAfterRevocationOrLauncherRestart() throws {
+    let command = try #require(SwitchCommand(arguments: []))
+    var history = WindowHistory()
+    func request(_ pid: pid_t, available: Bool = false) -> Bool {
+        command.shouldRequestPreviewAccess(available: available, launcher: pid, history: &history)
+    }
+    #expect(request(10))
+    #expect(!request(10))
+    #expect(request(11))
+    #expect(!request(11, available: true))
+    #expect(request(11))
+    for argument in ["-no-previews", "-style=icons", "-style=list"] {
+        let other = try #require(SwitchCommand(arguments: [argument]))
+        let prompted = other.shouldRequestPreviewAccess(available: false, launcher: 12, history: &history)
+        #expect(!prompted)
+        #expect(history.previewAccessRequestPID == 11)
+    }
+}
+
 @Test func switchOptionsCanBeCombined() throws {
     let command = try #require(SwitchCommand(arguments: ["-app", "-display=current", "-hold=option", "-no-previews"]))
     #expect(command.byApplication && command.desktopScope == .screen && command.hold == .option && !command.showPreviews)

@@ -6,6 +6,26 @@ import Testing
 @testable import Winch
 @testable import WinchSwitcher
 
+@Test @MainActor func switchCaptureDrainProcessesPendingCompletionsBeforeExit() {
+    let drain = SwitchCaptureDrain()
+    drain.begin()
+    drain.begin()
+    drain.end()
+    RunLoop.main.perform {
+        MainActor.assumeIsolated { drain.end() }
+    }
+    drain.waitForCompletion()
+    #expect(drain.pending == 0)
+}
+
+@Test @MainActor func switchCaptureDrainAllowsExitWhenCaptureStalls() {
+    let drain = SwitchCaptureDrain()
+    drain.begin()
+    drain.waitForCompletion(timeout: .zero)
+    #expect(drain.pending == 1)
+    drain.end()
+}
+
 @Test func switchPreviewBatchRevealsReadyImagesTogetherAndWaitsForLateSelection() {
     let first = previewIdentity(1)
     let second = previewIdentity(2)
@@ -22,8 +42,8 @@ import Testing
 
     let replacedVisible = batch.receive("newer", for: first)
     let showedLate = batch.receive("late", for: late)
-    #expect(!replacedVisible && !showedLate)
-    #expect(batch.displayed == [first: "cached", second: "fresh"])
+    #expect(replacedVisible && !showedLate)
+    #expect(batch.displayed == [first: "newer", second: "fresh"])
     let showedOnSelection = batch.select(late)
     #expect(showedOnSelection)
     #expect(batch.displayed[late] == "late")
@@ -53,7 +73,7 @@ import Testing
     #expect(batch.capturePriority(for: visible) == [other, cold, warm])
 }
 
-@Test func largerCaptureCanReplaceAnUndersizedCachedPreview() throws {
+@Test func freshCapturesReplaceDisplayedPreviewsRegardlessOfResolution() throws {
     func image(width: Int, height: Int) throws -> CGImage {
         let context = try #require(
             CGContext(
@@ -63,25 +83,27 @@ import Testing
         return try #require(context.makeImage())
     }
 
-    let cached = try image(width: 128, height: 72)
-    let fresh = try image(width: 640, height: 360)
-    let size = CGSize(width: 640, height: 360)
+    let cached = try image(width: 640, height: 360)
+    let sameSize = try image(width: 640, height: 360)
+    let smaller = try image(width: 128, height: 72)
     let first = previewIdentity(1)
     let second = previewIdentity(2)
     var batch = SwitchPreviewBatch(selected: first, cached: [first: cached, second: cached])
-    let improves = switchPreviewImprovesResolution(fresh, over: cached, fitting: size)
-    #expect(improves)
-    #expect(!switchPreviewImprovesResolution(cached, over: cached, fitting: size))
-    #expect(!switchPreviewImprovesResolution(fresh, over: cached, fitting: CGSize(width: 128, height: 72)))
 
-    let showedEarly = batch.receive(fresh, for: first, replacingDisplayed: improves)
-    #expect(!showedEarly && batch.displayed[first]?.width == 128)
+    let early = batch.receive(sameSize, for: first)
+    #expect(early && batch.displayed[first] === sameSize)
     batch.reveal()
-    #expect(batch.displayed[first]?.width == 640)
-    let showedLate = batch.receive(fresh, for: second, replacingDisplayed: improves)
-    #expect(showedLate && batch.displayed[second]?.width == 640)
-    let overwroteFresh = batch.receive(cached, for: second)
-    #expect(!overwroteFresh && batch.displayed[second]?.width == 640)
+    #expect(batch.displayed[first] === sameSize)
+    let shrank = batch.receive(smaller, for: second)
+    #expect(shrank && batch.displayed[second] === smaller)
+    let grew = batch.receive(cached, for: second)
+    #expect(grew && batch.displayed[second] === cached)
+
+    var pending = SwitchPreviewBatch<CGImage>(selected: first)
+    _ = pending.receive(cached, for: first)
+    _ = pending.receive(sameSize, for: first)
+    pending.reveal()
+    #expect(pending.displayed[first] === sameSize)
 }
 
 @Test func largerPreviewCacheKeepsCompatibleCapturesFromTheOldRegion() throws {
@@ -107,10 +129,10 @@ import Testing
     #expect(throws: POSIXError.self) { try LoginSharedMemory(name: oldName, size: 1, create: false) }
 }
 
-@Test func previewCacheReopensUpdatesExpiresAndEvictsByCaptureTime() throws {
+@Test func previewCacheRetainsOldCapturesAcrossReopensAndEvictsByCaptureTime() throws {
     let name = "/winch-p-test-\(UUID().uuidString.prefix(12))"
     defer { _ = shm_unlink(name) }
-    let base = Date().addingTimeInterval(-30)
+    let base = Date().addingTimeInterval(-7 * 24 * 60 * 60)
     let first = previewIdentity(1)
     let second = previewIdentity(2)
     let reusedID = WindowIdentity(pid: first.pid, id: first.id, launchedAt: first.launchedAt.addingTimeInterval(1))
@@ -124,7 +146,6 @@ import Testing
     #expect(reopened.data(for: first) == Data([3]))
     #expect(reopened.data(for: second) == Data([2]))
     #expect(reopened.data(for: reusedID) == nil)
-    #expect(reopened.data(for: first, now: base.addingTimeInterval(SharedSwitchPreviewCache.lifetime + 2)) == nil)
     #expect(reopened.data(for: [first, second, reusedID]) == [first: Data([3]), second: Data([2])])
 
     for index in 3...UInt32(SharedSwitchPreviewCache.capacity + 1) {
