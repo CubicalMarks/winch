@@ -190,6 +190,10 @@ winch decrease vertical -anchor bottom</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch snap left
 winch snap center
 winch snap right
+winch snap up
+winch snap down
+winch snap up -fill
+winch snap down -fill -cycle -gap 12
 winch snap topLeft
 winch snap topRight
 winch snap bottomLeft
@@ -197,16 +201,18 @@ winch snap bottomRight
 winch snap fill
 winch snap center -cycle thirds
 winch snap right -cycle -gap 12
+winch snap down -cycle -gap 12
 winch snap topLeft -gap 12</code></pre></div>
-<p><code>left</code>, <code>center</code> and <code>right</code> use half the usable width and full height. Corners take a quarter. <code>fill</code> uses the entire usable area. Apps may limit size or position.</p>
-<p><strong>Cycle widths</strong> by repeating a left, center or right snap.</p>
+<p><code>left</code>, <code>center</code> and <code>right</code> use half the usable width and full height. <code>up</code> and <code>down</code> keep the window’s width and horizontal position and use half the usable height. Add <code>-fill</code> to <code>up</code> or <code>down</code> to span the usable width in one step. Corners take a quarter. <code>fill</code> uses the entire usable area. Apps may limit size or position.</p>
+<p>Repeat a snap with <code>-cycle</code> to change the width or height.</p>
 <ul>
-<li><code>-cycle</code> — ⅓ → ½ → ⅔ → ¾ → ¼</li>
+<li><code>-cycle</code> or <code>-cycle all</code> for left, center and right — ⅓ → ½ → ⅔ → ¾ → ¼</li>
+<li><code>-cycle</code> or <code>-cycle all</code> for up and down — ½ → ⅔ → ¾ → ¼ → ⅓</li>
 <li><code>-cycle thirds</code> — ½ → ⅔ → ⅓</li>
 <li><code>-cycle fourths</code> — ½ → ¾ → ¼</li>
 </ul>
-<p>Winch matches the current frame to a step or starts at the first width. It remembers the requested step even if the app limits width.</p>
-<p><code>-gap</code> sets spacing in whole screen points and defaults to 0. <code>-gap 12</code> leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush.</p>
+<p>Winch matches the current frame to a step or starts at the first step. It remembers the requested step even if the app limits the window size.</p>
+<p><code>-gap</code> sets spacing in whole screen points and defaults to 0. <code>-gap 12</code> leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For <code>up</code> and <code>down</code>, the gap applies only vertically unless you add <code>-fill</code>, which also applies the left and right margins.</p>
 <h3 id="undo-a-window-change"><a href="#undo-a-window-change">Undo a window change</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch undo</code></pre></div>
 <p>Restore the focused window’s position and size before its last move, summon, resize or snap. Repeat to step back through that window’s history.</p>
