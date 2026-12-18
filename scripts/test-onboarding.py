@@ -145,6 +145,8 @@ listener = home / ".local/bin/winch-hotkey"
 bundle = home / "Applications/Winch.app"
 plist = plistlib.loads(agent.read_bytes())
 assert plist["AssociatedBundleIdentifiers"] == plist["Label"]
+assert plist["ProcessType"] == "Interactive"
+assert plist["KeepAlive"] == {"Crashed": True}
 assert plist["ProgramArguments"] == [str(bundle / "Contents/MacOS/winch-hotkey")]
 assert plist["EnvironmentVariables"]["PATH"].split(":")[0] == str(bundle / "Contents/MacOS")
 plist["ProgramArguments"] += ["-config", str(config)]

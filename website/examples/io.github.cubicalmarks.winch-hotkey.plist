@@ -22,6 +22,15 @@
     <key>RunAtLoad</key>
     <true/>
 
+    <key>ProcessType</key>
+    <string>Interactive</string>
+
+    <key>KeepAlive</key>
+    <dict>
+        <key>Crashed</key>
+        <true/>
+    </dict>
+
     <key>StandardErrorPath</key>
     <string>/Users/yourname/.local/state/winch/hotkey.log</string>
 </dict>

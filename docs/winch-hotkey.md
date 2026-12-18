@@ -48,6 +48,8 @@ Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the f
 
 If you opted into login startup during installation, skip the manual setup below. The installer checks your bindings before loading the agent. Grant the listener its own permissions if prompted. Setup checks automatically for about a minute. Press Return to finish early without stopping the listener. If shortcuts already work, you can ignore an unconfirmed status. Open Winch.app again to manage startup or reload shortcuts. The login agent is associated with Winch.app and searches its bundled tools first, even if you skipped command links.
 
+The LaunchAgent uses the `Interactive` process type for keyboard handling. It starts at login and restarts after a crash. If the listener exits because of a configuration or permission error, fix the problem and restart it manually. Setup preserves existing LaunchAgent files.
+
 After checking your bindings, download the [example plist](examples/io.github.cubicalmarks.winch-hotkey.plist). Replace every `/Users/yourname` with your home directory and save the file as `~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist`. For a bundled install, set the first `ProgramArguments` entry to the full path to `Winch.app/Contents/MacOS/winch-hotkey` in your installation, prepend that executable’s directory to the agent’s `PATH` and add the string `io.github.cubicalmarks.winch-hotkey` under `AssociatedBundleIdentifiers`. If you use a custom config directory, add `XDG_CONFIG_HOME` to the plist’s `EnvironmentVariables`.
 
 Stop any foreground listener with Control–C, then load the agent from your logged-in desktop.
