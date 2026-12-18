@@ -171,7 +171,9 @@ winch desktop next
 winch desktop 1
 ```
 
-`prev` moves to the previous Space and `next` moves to the next one. Neither wraps around. Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
+`prev` moves to the previous Space and `next` moves to the next one. At the first Space, `prev` exits silently with success. At the last Space, `next` does the same. An out-of-range Space number still returns an error.
+
+Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
 
 Winch sends a completed swipe to the Dock for a near-instant switch, then verifies arrival. `winch-switch -desktop=all` uses the same gesture. Each command waits for the last switch before choosing its destination, so two quick presses can move two desktops.
 
