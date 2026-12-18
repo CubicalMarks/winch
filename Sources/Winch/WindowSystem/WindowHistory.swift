@@ -92,3 +92,24 @@ package struct WindowHistory: Codable, Equatable {
         }
     }
 }
+
+extension WindowHistory {
+    // A session can outlive a build. Keep each field and list entry we can read.
+    private struct Entry<Value: Decodable>: Decodable {
+        let value: Value?
+
+        init(from decoder: Decoder) throws {
+            value = try? Value(from: decoder)
+        }
+    }
+
+    package init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        frameChanges = (try? values.decode([Entry<FrameChange>].self, forKey: .frameChanges))?.compactMap(\.value) ?? []
+        recentFocus = (try? values.decode([Entry<WindowIdentity>].self, forKey: .recentFocus))?.compactMap(\.value)
+        previousFocus = try? values.decode(WindowIdentity.self, forKey: .previousFocus)
+        focusStackTraversal = try? values.decode(FocusStackTraversal.self, forKey: .focusStackTraversal)
+        lastSnapCycle = try? values.decode(SnapCycleProgress.self, forKey: .lastSnapCycle)
+        previewAccessRequestPID = try? values.decode(pid_t.self, forKey: .previewAccessRequestPID)
+    }
+}

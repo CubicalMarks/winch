@@ -15,8 +15,8 @@ final class SharedWindowHistory {
         record = try SharedSessionRecord(name: name)
     }
 
-    func load() throws -> WindowHistory {
-        try record.load(WindowHistory.self) ?? WindowHistory()
+    func load() -> WindowHistory {
+        (try? record.load(WindowHistory.self)) ?? WindowHistory()
     }
 
     func save(_ history: WindowHistory) throws {

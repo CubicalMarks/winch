@@ -24,14 +24,13 @@ extension Desktop {
     ) throws(WinchError) {
         try withWindowLock(skipIfBusy: skipIfBusy) { () throws(WinchError) in
             let storage: SharedWindowHistory
-            let original: WindowHistory
             do {
                 storage = try SharedWindowHistory.openForLoginSession()
-                original = try storage.load()
             } catch {
                 throw WinchError("Could not read Winch history: \(error.localizedDescription)")
             }
 
+            let original = storage.load()
             var history = original
             try update(&history)
             if history != original {

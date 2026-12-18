@@ -147,7 +147,7 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
 
     // Like a pre-Zen picker, decode and rewrite only the known history fields.
     let pickerHistory = try SharedWindowHistory(name: historyName)
-    var history = try pickerHistory.load()
+    var history = pickerHistory.load()
     history.previewAccessRequestPID = getpid()
     try pickerHistory.save(history)
 
