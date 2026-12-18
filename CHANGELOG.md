@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-18
+
 ### Added
 
 - Focus, move, resize and snap windows from the command line. Undo a window change or toggle Zen to clear the current Space.
