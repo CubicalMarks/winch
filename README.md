@@ -6,6 +6,16 @@
 
 <p align="center">Focus, move, resize, and snap macOS windows from the command line. Jump instantly between desktops and pick windows across Spaces with a keyboard-driven visual picker.</p>
 
+## Philosophy
+
+Winch borrows from the Unix philosophy. Small tools that do one thing well and work together.
+
+Each window operation is a command. Run it from a terminal, bind it to a keyboard shortcut, put it in a script, or combine it with other tools.
+
+There’s no central configuration language to learn. Keyboard shortcuts are plain text, and their actions are shell commands.
+
+Use the parts you like. Bring your own hotkey runner, use the built-in one, or skip shortcuts altogether.
+
 ## Install
 
 Winch requires **Apple Silicon and macOS 26 or later**.
