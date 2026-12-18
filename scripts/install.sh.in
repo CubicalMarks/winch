@@ -1,0 +1,53 @@
+#!/bin/sh
+# Parse the entire installer before running any commands over a pipe.
+(
+    set -eu
+    tag='@TAG@'
+    digest='@SHA256@'
+    archive=winch-macos-arm64.zip
+    url="https://github.com/CubicalMarks/winch/releases/download/$tag/$archive"
+    dest="${HOME:?}/.local/bin"
+
+    if [ "$(uname -s)" != Darwin ] || [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]; then
+        echo "Winch requires macOS 26 or later." >&2
+        exit 1
+    fi
+
+    # A shell running under Rosetta reports x86_64 on Apple Silicon.
+    if [ "$(uname -m)" != arm64 ] && [ "$(sysctl -in sysctl.proc_translated 2>/dev/null)" != 1 ]; then
+        echo "This Winch release requires Apple Silicon." >&2
+        exit 1
+    fi
+
+    stage=$(mktemp -d)
+    trap 'rm -rf "$stage"' EXIT
+    echo "Downloading Winch $tag..."
+    curl -q -fsSL --proto '=https' -o "$stage/$archive" "$url"
+    (cd "$stage" && printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -)
+    ditto -x -k "$stage/$archive" "$stage/bin"
+
+    set -- winch winch-switch winch-hotkey
+    for product do
+        binary="$stage/bin/$product"
+        if [ ! -f "$binary" ] || [ ! -x "$binary" ] || [ -L "$binary" ]; then
+            echo "Invalid or missing executable: $product" >&2
+            exit 1
+        fi
+        codesign --verify --strict --all-architectures "$binary"
+        if [ -L "$dest/$product" ] || [ -d "$dest/$product" ]; then
+            echo "Refusing to replace $dest/$product" >&2
+            exit 1
+        fi
+    done
+
+    mkdir -p "$dest"
+    for product do
+        install -C -m 755 "$stage/bin/$product" "$dest/$product"
+    done
+    echo "Installed Winch $tag in $dest"
+    case ":$PATH:" in
+        *":$dest:"*) ;;
+        *) echo "Add $dest to your PATH to run winch." ;;
+    esac
+    echo "Run $dest/winch -help to get started."
+)
