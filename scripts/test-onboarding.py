@@ -118,12 +118,14 @@ bindings = [line.split(":")[0].strip() for line in config.read_text().splitlines
             if line.strip() and not line.startswith("#")]
 assert f"{len(bindings)} bindings" in log and "cmd - tab" in bindings, log
 assert "overrides macOS tiling" in log
+assert "⌃ ⌥ Z" in log and "Toggle Zen" in log
+assert any(line.split() == ["ctrl", "+", "alt", "-", "z", ":", "winch", "zen"] for line in config.read_text().splitlines())
 assert "Winch setup complete." in log and "close this window" not in log
 assert set(bindings) == {
     "cmd - tab", "alt - tab",
     *(f"{mods} - {key}" for mods in ("ctrl + cmd", "ctrl + alt", "fn + ctrl")
       for key in ("left", "right", "up", "down")),
-    *(f"ctrl + alt - {key}" for key in ("1", "2", "3", "c", "return", "backspace")),
+    *(f"ctrl + alt - {key}" for key in ("1", "2", "3", "c", "return", "backspace", "z")),
 }
 assert agent.exists() and "bootstrap" in (home / "launchctl").read_text(), log
 assert "shortcuts active" in log

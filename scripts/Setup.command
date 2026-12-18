@@ -166,6 +166,7 @@ offer_shortcuts() {
     echo "  ⌃ ⌥ C       Center without resizing"
     echo "  ⌃ ⌥ Return  Fill the display"
     echo "  ⌃ ⌥ ⌫       Undo"
+    echo "  ⌃ ⌥ Z       Toggle Zen (press again to restore)"
     echo
     echo "If you use VoiceOver with Control–Option, edit these bindings before starting."
     ask "Create these shortcuts in $config?" '[Y/n]' || return 1

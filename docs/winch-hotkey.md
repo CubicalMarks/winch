@@ -17,6 +17,7 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Control–Option–C | Center without resizing |
 | Control–Option–Return | Fill the display |
 | Control–Option–Backspace | Undo the last window change |
+| Control–Option–Z | Toggle Zen. Press again to restore the other windows |
 
 **Fn–Control–Arrows override [macOS window tiling](https://support.apple.com/guide/mac-help/mchl9674d0b0/mac).** To keep native tiling, or if your keyboard handles Fn internally, replace `fn` with `shift` in the four resize bindings. If you use Control–Option for VoiceOver, remap those shortcuts before starting the listener.
 

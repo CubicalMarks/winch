@@ -89,7 +89,7 @@ If no visible window has focus, any direction picks the frontmost window on the 
 
 ### Clear the current Space with Zen
 
-Run `winch zen` to keep the focused window visible. On its Space, Winch minimizes the same app’s other windows and hides other apps with windows there. Hiding an app affects all its Spaces. With separate Spaces per display, Zen uses the focused window’s display.
+Press **Control–Option–Z** with the default shortcuts or run `winch zen` to keep the focused window visible. On its Space, Winch minimizes the same app’s other windows and hides other apps with windows there. Hiding an app affects all its Spaces. With separate Spaces per display, Zen uses the focused window’s display.
 
 Run it again from any Space to restore the windows, keeping your current focus. Winch tries to restore visible windows’ stacking order, skips closed or restored items and retries unreadable windows or unconfirmed hides on the next press.
 
@@ -154,12 +154,12 @@ Hold the modifier, tap Tab to cycle and release to focus. To restore the macOS a
 Jump to an adjacent or numbered Space on the pointer’s display, even if it’s empty.
 
 ```sh
-winch desktop left
-winch desktop right
+winch desktop prev
+winch desktop next
 winch desktop 1
 ```
 
-Left and right stop at the ends. Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
+`prev` moves to the previous Space and `next` moves to the next one. Neither wraps around. Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
 
 Winch sends a completed swipe to the Dock for a near-instant switch, then verifies arrival. `winch-switch -desktop=all` uses the same gesture. Each command waits for the last switch before choosing its destination, so two quick presses can move two desktops.
 

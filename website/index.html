@@ -127,7 +127,7 @@
             <button data-binding="fn + ctrl - right : winch increase horizontal -step 160">Wider <span><kbd>Fn</kbd><kbd>⌃</kbd><kbd>→</kbd></span></button>
             <button data-binding="ctrl + alt - c : winch move center">Center <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span></button>
             <button data-binding="ctrl + alt - return : winch snap fill">Fill <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>↵</kbd></span></button>
-            <button data-binding="shift + cmd - z : winch zen">Toggle Zen <span><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></span></button>
+            <button data-binding="ctrl + alt - z : winch zen">Toggle Zen <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Z</kbd></span></button>
             <button data-binding="ctrl + alt - backspace : winch undo">Undo <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌫</kbd></span></button>
           </div>
           <a href="docs.html#configuration">Configure hotkeys →</a>
@@ -215,7 +215,7 @@
         <summary>Desktops &amp; window picker</summary>
         <div>
           <dl>
-            <dt>winch desktop 2</dt><dd>Jump to the second Space on the display under the pointer. Use <code>left</code> or <code>right</code> for adjacent Spaces.</dd>
+            <dt>winch desktop 2</dt><dd>Jump to the second Space on the display under the pointer. Use <code>prev</code> or <code>next</code> for adjacent Spaces.</dd>
             <dt>winch-switch</dt><dd>Type to search windows on active Spaces. Use Tab or the arrow keys to select, Return to switch and Escape to cancel.</dd>
             <dt>winch-switch -desktop=all</dt><dd>Include other Spaces. Use <code>-desktop=screen</code> to limit results to the current screen’s active Space.</dd>
             <dt>winch-switch -style=list</dt><dd>Choose a list, <code>icons</code> or <code>thumbnails</code>. Add <code>-app</code> to show one window per app.</dd>
