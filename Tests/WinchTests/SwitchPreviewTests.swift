@@ -6,6 +6,26 @@ import Testing
 @testable import Winch
 @testable import WinchSwitcher
 
+@Test @MainActor func switchCaptureDrainProcessesPendingCompletionsBeforeExit() {
+    let drain = SwitchCaptureDrain()
+    drain.begin()
+    drain.begin()
+    drain.end()
+    RunLoop.main.perform {
+        MainActor.assumeIsolated { drain.end() }
+    }
+    drain.waitForCompletion()
+    #expect(drain.pending == 0)
+}
+
+@Test @MainActor func switchCaptureDrainAllowsExitWhenCaptureStalls() {
+    let drain = SwitchCaptureDrain()
+    drain.begin()
+    drain.waitForCompletion(timeout: .zero)
+    #expect(drain.pending == 1)
+    drain.end()
+}
+
 @Test func switchPreviewBatchRevealsReadyImagesTogetherAndWaitsForLateSelection() {
     let first = previewIdentity(1)
     let second = previewIdentity(2)

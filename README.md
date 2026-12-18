@@ -99,7 +99,7 @@ winch-switch -style=list
 - `-thumbnail-size` sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.
 - `-fade` takes 250 ms each way. Specify 0–500 ms with `-fade 180`, for example. Focus starts on confirmation, during fade-out. The panel appears and disappears instantly by default, with `-fade 0` or under Reduce Motion.
 - **Accessibility** — Grant access when prompted, then reopen the picker.
-- **Screen Recording** — Without access, thumbnails fall back to icons. Winch requests access after closing, once per login. Retry with `winch-switch -request-preview-access`.
+- **Screen Recording** — Without access, thumbnails fall back to icons. Winch requests access after the picker closes. If you use `winch-hotkey`, grant it access and restart the listener to retry. From a terminal, use `winch-switch -request-preview-access`.
 
 **Preview cache**
 

@@ -13,6 +13,8 @@ package enum WinchSwitchEntryPoint {
         if command.requestPreviewAccess {
             return requestSwitcherPreviewAccess()
         }
+        // Release the switcher lock and hand off focus before draining screenshots.
+        defer { SwitchCaptureDrain.shared.waitForCompletion() }
         do {
             try withSwitcherLaunch(hold: command.hold) { (cycles) throws(WinchError) in
                 let accessibilityOptions = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]

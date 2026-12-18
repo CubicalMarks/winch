@@ -73,7 +73,7 @@ final class SwitchPreviewSession {
     private var windows: [CGWindowID: SCWindow] = [:]
     private var preparation: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
-    private var captures: [WindowIdentity: Task<Void, Never>] = [:]
+    private var activeCaptures = 0
     private var attempted: Set<WindowIdentity> = []
     private var readFromCache: Set<WindowIdentity> = []
     private var freshCaptures: Set<WindowIdentity> = []
@@ -142,11 +142,9 @@ final class SwitchPreviewSession {
 
     func stop() {
         stopped = true
-        trace("close captured=\(freshCaptures.count) remaining=\(captures.count)")
+        trace("close captured=\(freshCaptures.count) remaining=\(activeCaptures)")
         preparation?.cancel()
         deadline?.cancel()
-        for task in captures.values { task.cancel() }
-        captures.removeAll()
     }
 
     private func seedFromCache(_ identity: WindowIdentity) {
@@ -167,17 +165,20 @@ final class SwitchPreviewSession {
         // for visible windows while the picker is open.
         let priority = batch.capturePriority(for: initial)
         for identity in priority {
-            guard captures.count < 3 else { return }
+            guard activeCaptures < 3 else { return }
             guard let request = requests[identity], let window = windows[identity.id],
                 window.owningApplication?.processID == identity.pid, attempted.insert(identity).inserted
             else { continue }
 
             let wasVisible = batch.displayed[identity] != nil
-            captures[identity] = Task { [weak self] in
+            activeCaptures += 1
+            Task { [weak self] in
+                // Skip queued work on dismissal but let submitted screenshots finish.
+                guard self?.stopped == false else { return }
                 let jobStarted = ContinuousClock.now
                 let image = await captureSwitchPreview(window, fitting: request.pixelSize)
                 guard let self, !Task.isCancelled, !self.stopped else { return }
-                self.captures[identity] = nil
+                self.activeCaptures -= 1
                 self.trace(
                     "capture duration_ms=\(Self.milliseconds(since: jobStarted)) "
                         + "shown_at_start=\(wasVisible ? 1 : 0) offscreen=\(window.isOnScreen ? 0 : 1) ok=\(image == nil ? 0 : 1)"
@@ -211,6 +212,25 @@ final class SwitchPreviewSession {
     }
 }
 
+// replayd can prompt again if the requesting process exits before it checks
+// the screenshot's audit token. Keep the process alive only for submitted work.
+@MainActor
+final class SwitchCaptureDrain {
+    static let shared = SwitchCaptureDrain()
+    private(set) var pending = 0
+
+    func begin() { pending += 1 }
+    func end() { pending -= 1 }
+
+    func waitForCompletion(timeout: Duration = .seconds(1)) {
+        let deadline = ContinuousClock.now + timeout
+        while pending > 0 && ContinuousClock.now < deadline {
+            // ScreenCaptureKit's async continuations resume on the main actor.
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.005))
+        }
+    }
+}
+
 @MainActor
 private func captureSwitchPreview(_ window: SCWindow, fitting size: CGSize) async -> CGImage? {
     guard !Task.isCancelled, window.frame.width > 0, window.frame.height > 0 else { return nil }
@@ -221,5 +241,7 @@ private func captureSwitchPreview(_ window: SCWindow, fitting size: CGSize) asyn
     configuration.height = max(1, Int(window.frame.height * scale))
     configuration.showsCursor = false
     configuration.ignoreShadowsSingleWindow = true
+    SwitchCaptureDrain.shared.begin()
+    defer { SwitchCaptureDrain.shared.end() }
     return try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
 }

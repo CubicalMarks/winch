@@ -119,7 +119,7 @@ winch-switch -style=list</code></pre></div>
 <li><code>-thumbnail-size</code> sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.</li>
 <li><code>-fade</code> takes 250 ms each way. Specify 0–500 ms with <code>-fade 180</code>, for example. Focus starts on confirmation, during fade-out. The panel appears and disappears instantly by default, with <code>-fade 0</code> or under Reduce Motion.</li>
 <li><strong>Accessibility</strong> — Grant access when prompted, then reopen the picker.</li>
-<li><strong>Screen Recording</strong> — Without access, thumbnails fall back to icons. Winch requests access after closing, once per login. Retry with <code>winch-switch -request-preview-access</code>.</li>
+<li><strong>Screen Recording</strong> — Without access, thumbnails fall back to icons. Winch requests access after the picker closes. If you use <code>winch-hotkey</code>, grant it access and restart the listener to retry. From a terminal, use <code>winch-switch -request-preview-access</code>.</li>
 </ul>
 <p><strong>Preview cache</strong></p>
 <p>The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear on selection.</p>
