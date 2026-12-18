@@ -72,6 +72,9 @@ enum HotkeyAgent {
 
     enum Status: String {
         case unloaded, stopped, starting, active
+        case waitingForConfig = "waiting-config"
+        case waitingForValidator = "waiting-validator"
+        case waitingForPermission = "waiting-permission"
     }
 
     static func status() throws -> Status {
@@ -79,17 +82,26 @@ enum HotkeyAgent {
         return status(listing: listing) { pid in
             let marker = "\(home)/.local/state/winch/listener.pid"
             let ready = try? String(contentsOfFile: marker, encoding: .utf8)
-            return ready?.trimmingCharacters(in: .newlines) == String(pid) || hasKeyboardTap(pid: pid)
+            return listenerStatus(pid: pid, marker: ready)
         }
     }
 
-    static func status(listing: String, ready: (pid_t) -> Bool) -> Status {
+    static func listenerStatus(pid: pid_t, marker: String?) -> Status {
+        let value = marker?.trimmingCharacters(in: .newlines)
+        if value == String(pid) { return .active }
+        for state in [Status.waitingForConfig, .waitingForValidator, .waitingForPermission] {
+            if value == "\(pid) \(state.rawValue)" { return state }
+        }
+        return hasKeyboardTap(pid: pid) ? .active : .starting
+    }
+
+    static func status(listing: String, state: (pid_t) -> Status) -> Status {
         // launchctl list has three columns: PID, last exit status, label.
         for line in listing.split(whereSeparator: \.isNewline) {
             let fields = line.split(whereSeparator: \.isWhitespace)
             guard fields.count == 3, fields[2] == label else { continue }
             guard let pid = pid_t(fields[0]), pid > 0 else { return .stopped }
-            return ready(pid) ? .active : .starting
+            return state(pid)
         }
         return .unloaded
     }

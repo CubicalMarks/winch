@@ -13,7 +13,8 @@ let usage = """
       -config PATH  Read this file instead of searching XDG config directories.
       -check        Check the bindings and shell syntax without starting the listener.
       -reload       Check the login agent’s bindings and restart it.
-      -status       Print the login listener state (unloaded, stopped, starting or active).
+      -status       Print the login listener state (unloaded, stopped, starting, waiting-config,
+                    waiting-validator, waiting-permission or active).
       -config-path  Print the login agent’s config path or the shell’s default when no agent exists.
       -check-agent PLIST  Validate a login agent and its bindings without starting it.
       -help         Show this usage information.
@@ -67,15 +68,16 @@ func run(arguments: [String]) throws {
         }
     }
 
-    let config = try HotkeyConfiguration.load(explicitPath: configPath)
-    guard !config.bindings.isEmpty else {
-        throw HotkeyError("\(config.file.path): Add at least one key binding before starting the listener.")
-    }
-    if check {
-        print("\(config.file.path): \(config.bindings.count) bindings")
-        return
-    }
-    try HotkeyListener(bindings: config.bindings).run()
+    let marker = check ? nil : ProcessInfo.processInfo.environment["WINCH_READY_FILE"]
+    try HotkeySession(marker: marker).run(
+        snapshot: { HotkeyConfiguration.snapshot(explicitPath: configPath) },
+        listen: { config in
+            if check {
+                print("\(config.file.path): \(config.bindings.count) bindings")
+                return
+            }
+            try HotkeyListener(bindings: config.bindings).run()
+        })
 }
 
 do {

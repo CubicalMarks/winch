@@ -131,6 +131,15 @@ check_listener() {
             if cmp -s "$config" "$resources/hotkeys.conf"; then echo "Try ⌘ Tab to switch windows."; fi
             return 0
         fi
+        if [ "$status" = waiting-validator ]; then
+            echo "Winch couldn’t run the shell validator. It will retry automatically."
+            return 0
+        fi
+        if [ "$status" = waiting-config ]; then
+            echo "Waiting for valid shortcuts. Save a corrected config to resume automatically."
+            "$tools/winch-hotkey" -check-agent "$agent" || true
+            return 0
+        fi
         if [ "$remaining" -eq 60 ]; then
             echo "Waiting for shortcuts. Allow Winch under System Settings → Privacy & Security"
             echo "→ Accessibility and, if requested, Input Monitoring."
@@ -150,8 +159,12 @@ check_listener() {
             remaining=$((remaining - 1))
         fi
     done
-    echo "Setup couldn’t confirm shortcut status. If shortcuts work, you’re all set."
-    echo "Otherwise, grant access and open Winch.app to reload shortcuts."
+    if [ "$status" = waiting-permission ]; then
+        echo "Winch will keep waiting for permission after setup closes."
+    else
+        echo "Setup couldn’t confirm shortcut status. If shortcuts work, you’re all set."
+        echo "Otherwise, grant access and open Winch.app to reload shortcuts."
+    fi
     log=$(plutil -extract StandardErrorPath raw "$agent" 2>/dev/null || true)
     if [ -n "$log" ]; then echo "Listener log: $log"; fi
 }
@@ -286,7 +299,13 @@ manage() {
     while :; do
         echo
         status=$("$tools/winch-hotkey" -status) || status=unknown
-        if [ "$status" = active ]; then echo "  ✓ Keyboard shortcuts active"; else echo "  • Keyboard shortcut status unconfirmed"; fi
+        case "$status" in
+            active) echo "  ✓ Keyboard shortcuts active" ;;
+            waiting-config) echo "  • Waiting for a valid shortcut config" ;;
+            waiting-validator) echo "  • Waiting for the shell validator" ;;
+            waiting-permission) echo "  • Waiting for keyboard permissions" ;;
+            *) echo "  • Keyboard shortcut status unconfirmed" ;;
+        esac
         if all_linked; then echo "  ✓ Terminal commands linked"; fi
         if [ -f "$agent" ]; then
             if loaded; then echo "  ✓ Login agent loaded"; else echo "  • Login agent installed but unloaded"; fi

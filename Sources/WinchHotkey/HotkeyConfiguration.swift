@@ -81,7 +81,16 @@ struct HotkeyError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+struct ShellValidatorUnavailable: LocalizedError {
+    let errorDescription: String?
+
+    init(_ location: String, _ detail: String) {
+        errorDescription = "\(location): Could not validate shell command: \(detail)"
+    }
+}
+
 struct HotkeyConfiguration {
+    static let shell = URL(fileURLWithPath: "/bin/sh")
     let file: URL
     let bindings: [Hotkey: String]
 
@@ -95,17 +104,30 @@ struct HotkeyConfiguration {
     }
 
     static func load(explicitPath: String?, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Self {
+        try snapshot(explicitPath: explicitPath, environment: environment).validated()
+    }
+
+    // Compare the bytes we actually parsed, including across atomic editor saves.
+    struct Snapshot: Equatable {
+        let file: URL
+        let data: Data?
+
+        func validated(using validator: URL = HotkeyConfiguration.shell) throws -> HotkeyConfiguration {
+            guard let data else { throw HotkeyError("No readable config file found. Create \(file.path) or specify one with -config.") }
+            guard let source = String(data: data, encoding: .utf8) else {
+                throw HotkeyError("\(file.path): Config must be valid UTF-8.")
+            }
+            return try HotkeyConfiguration(file: file, source: source, validator: validator)
+        }
+    }
+
+    static func snapshot(explicitPath: String?, environment: [String: String] = ProcessInfo.processInfo.environment) -> Snapshot {
         if let explicitPath {
             let file = URL(fileURLWithPath: explicitPath)
-            return try Self(file: file, source: read(file))
+            return Snapshot(file: file, data: try? Data(contentsOf: file))
         }
-
         let (file, data) = lookup(environment: environment)
-        guard let data else { throw HotkeyError("No config file found. Create \(file.path) or specify one with -config.") }
-        guard let source = String(data: data, encoding: .utf8) else {
-            throw HotkeyError("\(file.path): Config must be valid UTF-8.")
-        }
-        return try Self(file: file, source: source)
+        return Snapshot(file: file, data: data)
     }
 
     // Setup can open a malformed file for repair or offer to create a missing one.
@@ -124,7 +146,7 @@ struct HotkeyConfiguration {
         return (files[0], nil)
     }
 
-    init(file: URL, source: String) throws {
+    init(file: URL, source: String, validator: URL = HotkeyConfiguration.shell) throws {
         self.file = file
         var bindings: [Hotkey: String] = [:]
         var lineNumbers: [Hotkey: Int] = [:]
@@ -146,17 +168,17 @@ struct HotkeyConfiguration {
             if let original = lineNumbers[hotkey] {
                 throw HotkeyError("\(location): Duplicate key binding (first declared on line \(original)).")
             }
-            try Self.validateShellCommand(command, at: location)
+            try Self.validateShellCommand(command, at: location, using: validator)
             bindings[hotkey] = command
             lineNumbers[hotkey] = index + 1
         }
         self.bindings = bindings
     }
 
-    private static func validateShellCommand(_ command: String, at location: String) throws {
+    private static func validateShellCommand(_ command: String, at location: String, using validator: URL) throws {
         let shell = Process()
         let diagnostics = Pipe()
-        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.executableURL = validator
         shell.arguments = ["-n", "-c", command]
         shell.standardInput = FileHandle.nullDevice
         shell.standardOutput = FileHandle.nullDevice
@@ -164,21 +186,16 @@ struct HotkeyConfiguration {
         do {
             try shell.run()
         } catch {
-            throw HotkeyError("\(location): Could not validate shell command: \(error.localizedDescription)")
+            throw ShellValidatorUnavailable(location, error.localizedDescription)
         }
         let output = diagnostics.fileHandleForReading.readDataToEndOfFile()
         shell.waitUntilExit()
+        guard shell.terminationReason == .exit else {
+            throw ShellValidatorUnavailable(location, "Validator stopped by signal \(shell.terminationStatus).")
+        }
         guard shell.terminationStatus == 0 else {
             let detail = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw HotkeyError(detail.isEmpty ? "\(location): Invalid shell command." : "\(location): \(detail)")
-        }
-    }
-
-    private static func read(_ file: URL) throws -> String {
-        do {
-            return try String(contentsOf: file, encoding: .utf8)
-        } catch {
-            throw HotkeyError("\(file.path): \(error.localizedDescription)")
         }
     }
 }

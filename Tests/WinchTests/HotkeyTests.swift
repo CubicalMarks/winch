@@ -164,9 +164,134 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
 @Test func listenerStatusRequiresTheExactJobAndItsLivePID() {
     let label = HotkeyAgent.label
     let unrelated = "42\t0\t\(label)-other\n"
-    #expect(HotkeyAgent.status(listing: unrelated, ready: { _ in true }) == .unloaded)
-    #expect(HotkeyAgent.status(listing: "-\t1\t\(label)", ready: { _ in true }) == .stopped)
+    #expect(HotkeyAgent.status(listing: unrelated, state: { _ in .active }) == .unloaded)
+    #expect(HotkeyAgent.status(listing: "-\t1\t\(label)", state: { _ in .active }) == .stopped)
     let listing = unrelated + "123\t0\t\(label)\n"
-    #expect(HotkeyAgent.status(listing: listing, ready: { $0 == 42 }) == .starting)
-    #expect(HotkeyAgent.status(listing: listing, ready: { $0 == 123 }) == .active)
+    #expect(HotkeyAgent.status(listing: listing, state: { $0 == 42 ? .active : .starting }) == .starting)
+    #expect(HotkeyAgent.status(listing: listing, state: { $0 == 123 ? .active : .starting }) == .active)
+}
+
+@Test func loginListenerWaitsForConfigRepairsWithoutRepeatingDiagnostics() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let marker = directory.appending(component: "listener.pid")
+    let config = directory.appending(component: "hotkeys.conf")
+    var changes = ["", "cmd - a : if", "cmd - a : if", "cmd - a : true"].makeIterator()
+    var errors = [String]()
+    var starts = 0
+    var session = HotkeySession(marker: marker.path)
+    session.report = { errors.append($0) }
+    session.pause = {
+        let state = try? String(contentsOf: marker, encoding: .utf8)
+        #expect(HotkeyAgent.listenerStatus(pid: getpid(), marker: state) == .waitingForConfig)
+        if let source = changes.next() {
+            try source.write(to: config, atomically: true, encoding: .utf8)
+        } else {
+            throw HotkeyError("Unexpected extra retry")
+        }
+    }
+    try session.run(
+        snapshot: { HotkeyConfiguration.snapshot(explicitPath: config.path) },
+        listen: { loaded in
+            starts += 1
+            #expect(loaded.bindings.values.first == "true")
+        })
+    #expect(starts == 1)
+    #expect(errors.count == 3)
+}
+
+@Test func loginListenerWaitsForBothPermissionsAndReadsLatestBindings() throws {
+    let marker = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: marker) }
+    var requested = [HotkeyPermission]()
+    var pauses = 0
+    var attempts = [HotkeyPermission.accessibility, .inputMonitoring, .accessibility].makeIterator()
+    var session = HotkeySession(marker: marker.path)
+    session.report = { _ in }
+    session.request = { requested.append($0) }
+    var granted = false
+    session.granted = { _ in granted }
+    session.pause = {
+        let state = try? String(contentsOf: marker, encoding: .utf8)
+        #expect(HotkeyAgent.listenerStatus(pid: getpid(), marker: state) == .waitingForPermission)
+        pauses += 1
+        granted = pauses.isMultiple(of: 2)
+    }
+    try session.run(
+        snapshot: { .init(file: configFile, data: Data("cmd - a : echo \(pauses)".utf8)) },
+        listen: { config in
+            if let permission = attempts.next() {
+                granted = false
+                try String(getpid()).write(to: marker, atomically: true, encoding: .utf8)
+                throw permission
+            }
+            #expect(config.bindings.values.first == "echo 6")
+        })
+    #expect(requested == [.accessibility, .inputMonitoring])
+    #expect(pauses == 6)
+}
+
+@Test func foregroundHotkeysNeverWaitForRepairs() {
+    var session = HotkeySession(marker: nil)
+    session.request = { _ in }
+    session.pause = {
+        Issue.record("Unexpected wait")
+        throw HotkeyError("Unexpected wait")
+    }
+    #expect(throws: HotkeyError.self) {
+        try session.run(snapshot: { .init(file: configFile, data: nil) }, listen: { _ in Issue.record("Unexpected start") })
+    }
+    #expect(throws: HotkeyPermission.self) {
+        try session.run(
+            snapshot: { .init(file: configFile, data: Data("cmd - a : true".utf8)) },
+            listen: { _ in
+                throw HotkeyPermission.accessibility
+            })
+    }
+}
+
+@Test func loginListenerRetriesUnavailableValidatorWithoutEditingBindings() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let marker = directory.appending(component: "listener.pid")
+    let validator = directory.appending(component: "sh")
+    let input = HotkeyConfiguration.Snapshot(file: configFile, data: Data("cmd - a : true".utf8))
+    var pauses = 0
+    var diagnostics = [String]()
+    var starts = 0
+    var session = HotkeySession(marker: marker.path, validator: validator)
+    session.report = { diagnostics.append($0) }
+    session.pause = {
+        pauses += 1
+        guard pauses <= 20 else { throw HotkeyError("Listener never retried validation") }
+        if pauses == 11 {
+            let state = try String(contentsOf: marker, encoding: .utf8)
+            #expect(HotkeyAgent.listenerStatus(pid: getpid(), marker: state) == .waitingForValidator)
+            try FileManager.default.createSymbolicLink(at: validator, withDestinationURL: HotkeyConfiguration.shell)
+        }
+    }
+    try session.run(
+        snapshot: { input },
+        listen: { config in
+            starts += 1
+            #expect(config.bindings.values.first == "true")
+        })
+    #expect(pauses == 20)
+    #expect(diagnostics.count == 1)
+    #expect(starts == 1)
+}
+
+@Test func foregroundValidationReportsInterruptedShellWithoutRetrying() throws {
+    let validator = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: validator) }
+    try "#!/bin/sh\nkill -TERM $$\n".write(to: validator, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: validator.path)
+    let session = HotkeySession(marker: nil, validator: validator)
+    #expect(throws: ShellValidatorUnavailable.self) {
+        try session.run(
+            snapshot: { .init(file: configFile, data: Data("cmd - a : true".utf8)) },
+            listen: { _ in Issue.record("Unexpected start") })
+    }
 }

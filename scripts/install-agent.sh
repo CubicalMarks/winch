@@ -40,9 +40,9 @@ if [ ! -e "$agent" ] && [ ! -L "$agent" ]; then
     if [ -n "${XDG_CONFIG_DIRS:-}" ]; then
         plutil -insert EnvironmentVariables.XDG_CONFIG_DIRS -string "$XDG_CONFIG_DIRS" "$temporary_agent"
     fi
+    mkdir -p "$HOME/.local/state/winch"
+    plutil -replace EnvironmentVariables.WINCH_READY_FILE -string "$HOME/.local/state/winch/listener.pid" "$temporary_agent"
     if [ -n "${2:-}" ]; then
-        mkdir -p "$HOME/.local/state/winch"
-        plutil -insert EnvironmentVariables.WINCH_READY_FILE -string "$HOME/.local/state/winch/listener.pid" "$temporary_agent"
         plutil -insert AssociatedBundleIdentifiers -string "$label" "$temporary_agent"
     fi
     plist="$temporary_agent"

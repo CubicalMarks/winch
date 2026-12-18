@@ -252,6 +252,8 @@ Shared memory holds the last 50 frame changes across windows and the previous fo
 
 ## Global hotkeys
 
+New login agents restart automatically after exit and wait for missing permissions or a corrected config at startup. Use **Manage startup** in Winch.app to stop shortcuts.
+
 Use `winch-hotkey -status` to check the login listener and `winch-hotkey -config-path` to find its shortcuts. To validate a LaunchAgent before registering it, run `winch-hotkey -check-agent PLIST`.
 
 Run `winch-hotkey -reload` to validate the login agent’s config and restart it. For a foreground listener, stop it with Control–C and start it again.
