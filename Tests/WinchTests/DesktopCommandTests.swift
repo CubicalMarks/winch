@@ -54,8 +54,27 @@ import Testing
 
     let first: [String: Any] = ["Display Identifier": "second", "Current Space": ["id64": UInt64(10)], "Spaces": order]
     let last: [String: Any] = ["Display Identifier": "second", "Current Space": ["id64": UInt64(20)], "Spaces": order]
-    #expect(Spaces.destination(for: .previous, on: first) == nil)
-    #expect(Spaces.destination(for: .next, on: last) == nil)
+    #expect(Spaces.destination(for: .previous, on: first) == .init(id: 10, display: "second", steps: 0))
+    #expect(Spaces.destination(for: .next, on: last) == .init(id: 20, display: "second", steps: 0))
     #expect(Spaces.destination(for: .number(3), on: first) == .init(id: 20, display: "second", steps: 2))
     #expect(Spaces.destination(for: .number(1), on: last) == .init(id: 10, display: "second", steps: -2))
+}
+
+@Test func singleSpaceHasNoDirectionalTransitions() {
+    let display: [String: Any] = ["Display Identifier": "Main", "Current Space": ["id64": UInt64(7)], "Spaces": [["id64": UInt64(7)]]]
+    for direction in [SpaceSelection.previous, .next] {
+        #expect(Spaces.destination(for: direction, on: display) == .init(id: 7, display: "Main", steps: 0))
+    }
+    #expect(Spaces.destination(for: .number(2), on: display) == nil)
+}
+
+@Test func unknownCurrentSpaceIsAnErrorInBothDirections() {
+    var display: [String: Any] = ["Display Identifier": "Main", "Spaces": [["id64": UInt64(7)]]]
+    for direction in [SpaceSelection.previous, .next] {
+        #expect(Spaces.destination(for: direction, on: display) == nil)
+    }
+    display["Current Space"] = ["id64": UInt64(8)]
+    for direction in [SpaceSelection.previous, .next] {
+        #expect(Spaces.destination(for: direction, on: display) == nil)
+    }
 }

@@ -159,7 +159,8 @@ alt - tab : winch-switch -hold=option</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch desktop prev
 winch desktop next
 winch desktop 1</code></pre></div>
-<p><code>prev</code> moves to the previous Space and <code>next</code> moves to the next one. Neither wraps around. Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. <a href="https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac">Apple’s Spaces guide</a></p>
+<p><code>prev</code> moves to the previous Space and <code>next</code> moves to the next one. At the first Space, <code>prev</code> exits silently with success. At the last Space, <code>next</code> does the same. An out-of-range Space number still returns an error.</p>
+<p>Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. <a href="https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac">Apple’s Spaces guide</a></p>
 <p>Winch sends a completed swipe to the Dock for a near-instant switch, then verifies arrival. <code>winch-switch -desktop=all</code> uses the same gesture. Each command waits for the last switch before choosing its destination, so two quick presses can move two desktops.</p>
 <h3 id="move-the-focused-window"><a href="#move-the-focused-window">Move the focused window</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch move left -step 10

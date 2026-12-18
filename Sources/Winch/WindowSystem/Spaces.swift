@@ -190,8 +190,8 @@ package final class Spaces {
 
         let target: Int
         switch selection {
-        case .previous: target = start - 1
-        case .next: target = start + 1
+        case .previous: target = max(0, start - 1)
+        case .next: target = min(order.count - 1, start + 1)
         case .number(let number):
             guard number > 0 else { return nil }
             target = number - 1
