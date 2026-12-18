@@ -11,12 +11,14 @@ let package = Package(
         .executable(name: "winch-hotkey", targets: ["WinchHotkey"]),
     ],
     targets: [
+        .plugin(name: "VersionPlugin", capability: .buildTool()),
+        .target(name: "WinchVersion", plugins: ["VersionPlugin"]),
         .target(name: "CWinch"),
         .target(name: "Winch", dependencies: ["CWinch"]),
-        .target(name: "WinchSwitcher", dependencies: ["Winch"]),
-        .executableTarget(name: "WinchCLI", dependencies: ["Winch"]),
+        .target(name: "WinchSwitcher", dependencies: ["Winch", "WinchVersion"]),
+        .executableTarget(name: "WinchCLI", dependencies: ["Winch", "WinchVersion"]),
         .executableTarget(name: "WinchSwitch", dependencies: ["WinchSwitcher"]),
-        .executableTarget(name: "WinchHotkey"),
+        .executableTarget(name: "WinchHotkey", dependencies: ["WinchVersion"]),
         .executableTarget(name: "WinchLauncher"),
         .testTarget(name: "WinchTests", dependencies: ["Winch", "WinchCLI", "WinchSwitcher", "WinchHotkey"]),
     ]

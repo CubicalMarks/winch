@@ -323,7 +323,8 @@ if [ "$app" = /Applications/Winch.app ] && [ -d "$HOME/Applications/Winch.app" ]
     exit 1
 fi
 
-heading "Winch  ·  Keyboard-driven window management for macOS"
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+heading "Winch $version  ·  Keyboard-driven window management for macOS"
 if [ "$mode" = update ] || [ "$mode" = --no-setup ] || ! "$interactive"; then
     if needs_links; then link_tools; fi
     refresh_install

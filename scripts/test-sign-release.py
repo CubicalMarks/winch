@@ -14,7 +14,7 @@ import sign_release as release
 
 
 class SigningTests(unittest.TestCase):
-    tag = "v1.2.3"
+    tag = "v" + Path("VERSION").read_text().strip()
     sha = "a" * 40
     identity = "Developer ID Application: Example (TESTTEAM01)"
 
@@ -98,6 +98,12 @@ class SigningTests(unittest.TestCase):
     def test_accepted(self):
         self.sign()
         self.assertTrue(self.uploaded)
+
+    def test_mismatched_version(self):
+        self.tag += "9"
+        with self.assertRaisesRegex(ValueError, "match VERSION"):
+            self.sign()
+        self.assertFalse(self.calls)
 
     def test_untrusted(self):
         self.trusted = False

@@ -22,6 +22,8 @@ func rejectsInvalidFocusArguments(_ arguments: [String]) {
             return false
         }
     }
+    #expect(run(["-version"]) == 0)
+    #expect(run(["--version"]) != 0)
     #expect(run(["-help"]) == 0)
     #expect(run([]) != 0)
     #expect(run(["desktop", "bad"]) != 0)

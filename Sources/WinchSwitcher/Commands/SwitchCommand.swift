@@ -32,6 +32,7 @@ struct SwitchCommand: Equatable {
     static let usage = """
         Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-style=thumbnails|icons|list] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
                winch-switch -request-preview-access
+               winch-switch -version | -help
 
         Tab or arrows to select, Return to switch, Escape to cancel.
         Type to filter by application or window title when opened without -hold.

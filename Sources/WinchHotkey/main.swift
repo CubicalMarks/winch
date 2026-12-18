@@ -1,10 +1,11 @@
 import Darwin
 import Foundation
+import WinchVersion
 
 let usage = """
     Usage: winch-hotkey [-config PATH] [-check]
            winch-hotkey -reload | -status | -config-path | -check-agent PLIST
-           winch-hotkey -help
+           winch-hotkey -version | -help
 
     Run the global hotkey listener in the current macOS desktop session.
     The config uses '[modifier + modifier -] key : shell command' bindings.
@@ -22,7 +23,12 @@ let usage = """
     """
 
 func run(arguments: [String]) throws {
+    if arguments == ["-version"] {
+        print(WinchVersion.banner("winch-hotkey"))
+        return
+    }
     if arguments == ["-help"] {
+        print(WinchVersion.banner("winch-hotkey"))
         print(usage)
         return
     }

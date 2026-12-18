@@ -1,9 +1,9 @@
 SWIFT ?= swift
 PREFIX ?= $(HOME)/.local
-RELEASE_TAG ?= v0.0.0-local
+RELEASE_TAG ?= v$(shell cat VERSION)-local
 export RELEASE_TAG
 export CODESIGN_IDENTITY
-SWIFT_FORMAT_PATHS := Package.swift Sources Tests scripts/DiskImage.swift
+SWIFT_FORMAT_PATHS := Package.swift Plugins Sources Tests scripts/DiskImage.swift
 
 .PHONY: build clean test test-switcher lint format install install-agent release test-release dmg-tools dmg-preview sign-release site-docs check-site-docs
 
@@ -11,7 +11,8 @@ build:
 	$(SWIFT) build -c release
 
 release:
-	$(SWIFT) build -c release --arch arm64
+	@/bin/sh scripts/version.sh >/dev/null
+	$(SWIFT) build -c release --arch arm64 -Xswiftc -DWINCH_RELEASE
 	bin_dir="$$($(SWIFT) build -c release --arch arm64 --show-bin-path)" && \
 	    /bin/sh scripts/package-release.sh "$$bin_dir"
 

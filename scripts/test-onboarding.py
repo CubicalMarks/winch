@@ -104,6 +104,8 @@ def install(mode="", answers=None, finder=False):
 
 
 log = install(answers={"Link winch": "n", "Create these": "n"})
+version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+assert f"Winch {version}  ·" in log
 assert "Try a command" not in log
 assert not (home / ".local/bin").exists()
 assert not profile.exists() and not config.exists()
@@ -202,7 +204,8 @@ assert "Winch setup complete." in log and "─" * 56 in log
 assert "Try a command" in log and str(bundle / "Contents/MacOS/winch") in log, log
 assert not (home / ".zshrc").exists()
 assert len((home / ".local/state/winch/setup").read_text().strip()) == 40
-assert "Manage startup" in install(answers={"Choose": "q"}, finder=True)
+log = install(answers={"Choose": "q"}, finder=True)
+assert "Manage startup" in log and f"Winch {version}  ·" in log
 # Editing follows the agent, including malformed files that need repair.
 agent = home / "Library/LaunchAgents" / agent.name
 original = agent.read_bytes()

@@ -1,4 +1,5 @@
 import Winch
+import WinchVersion
 
 enum WinchEntryPoint {
     private static let permissionMessage =
@@ -6,10 +7,15 @@ enum WinchEntryPoint {
 
     @MainActor
     static func run(arguments: [String], accessibility: (Bool) -> Bool = hasAccessibilityAccess) -> Int32 {
+        if arguments == ["-version"] {
+            print(WinchVersion.banner("winch"))
+            return 0
+        }
         if arguments == ["-check-accessibility"] {
             return accessibility(false) ? 0 : 1
         }
         if arguments == ["-help"] || arguments == ["--help"] || arguments == ["-h"] {
+            print(WinchVersion.banner("winch"))
             print(WindowCommand.usage)
             return 0
         }

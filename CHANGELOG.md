@@ -1,0 +1,11 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Focus, move, resize and snap windows from the command line. Undo a window change or toggle Zen to clear the current Space.
+- Switch between Spaces and search windows by app or title with `winch-switch`.
+- Bind global shortcuts to shell commands with `winch-hotkey` and reload them without logging out.
+- Install Winch.app from a disk image or Terminal on Apple Silicon Macs running macOS 26 or later. Guided setup offers command links, starter shortcuts and login startup.
+- Check the installed version of any of the three tools with `-version`.

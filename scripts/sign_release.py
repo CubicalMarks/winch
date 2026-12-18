@@ -95,6 +95,8 @@ def notarize(signed, identity):
 def sign_release(tag, stage):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise ValueError("Specify a version tag with RELEASE_TAG=vX.Y.Z.")
+    if tag != "v" + Path("VERSION").read_text().strip():
+        raise ValueError("RELEASE_TAG must match VERSION.")
     if output("git", "status", "--porcelain"):
         raise ValueError("Use a clean checkout of the reviewed release commit.")
     identity = output("git", "config", "--local", "--default", "", "--get", "winch.signingIdentity")

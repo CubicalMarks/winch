@@ -1,11 +1,17 @@
 @preconcurrency import ApplicationServices
 import Winch
+import WinchVersion
 
 package enum WinchSwitchEntryPoint {
     @MainActor
     package static func run(arguments: [String]) -> Int32 {
         let usage = SwitchCommand.usage
+        if arguments == ["-version"] {
+            print(WinchVersion.banner("winch-switch"))
+            return 0
+        }
         if arguments == ["-help"] || arguments == ["--help"] || arguments == ["-h"] {
+            print(WinchVersion.banner("winch-switch"))
             print(usage)
             return 0
         }

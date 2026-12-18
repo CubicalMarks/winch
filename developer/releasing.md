@@ -4,6 +4,12 @@ This guide is for maintainers. GitHub builds the Apple Silicon executables.
 A maintainer signs those binaries on a Mac, submits the signed DMG to Apple,
 then uploads the verified assets to an existing GitHub draft. Publishing is a separate manual step.
 
+## Versioning
+
+[VERSION](../VERSION) contains the next release number in `X.Y.Z` form, without the `v` prefix. Winch.app and all three command-line tools share that version. Use `-version` to check any tool.
+
+SwiftPM embeds the version at build time. Development builds include `-dev` and the short Git revision when available, for example `0.1.0-dev+abc1234`. Packaging builds with `WINCH_RELEASE` so local rehearsals and release archives both report the plain version.
+
 ## Rehearse locally
 
 Run `make test-release` on macOS 26 with Xcode 26 and Swift 6.2 or later.
@@ -12,7 +18,7 @@ and simulates the signing handoff. The tests use ad-hoc signatures and stand-ins
 for GitHub and Apple. They need no release credentials, tags or uploads.
 
 `make release` just builds the rehearsal files in `build/release/`. The default
-tag is `v0.0.0-local`. Those files are for testing only. The generated installer
+installer label is `vX.Y.Z-local`, derived from `VERSION`. This creates no Git tag. Those files are for testing only. The generated installer
 expects a public, versioned download URL.
 
 ## Preview the disk image
@@ -60,10 +66,13 @@ the Git configuration step for a new clone. The Keychain profile is per user.
 
 ## Prepare a version
 
-1. Review the release commit, including the workflow, installer template and
+1. Set `VERSION` to the intended release number. Move the Unreleased entries in
+   [CHANGELOG.md](../CHANGELOG.md) under a dated version heading and leave a new
+   Unreleased section at the top. Commit these changes before tagging.
+   Review the release commit, including the workflow, installer template and
    signing scripts. Start from a clean checkout with that commit already on
    GitHub. Run `make test-release`.
-2. **When ready to create a draft**, choose an unused version. These commands
+2. **When ready to create a draft**, use an unused tag matching `VERSION`. Packaging and local signing reject a mismatch. These commands
    create a tag and trigger the [release workflow](../.github/workflows/release.yml).
 
    ```sh

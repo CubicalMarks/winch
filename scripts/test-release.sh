@@ -3,6 +3,11 @@ set -eu
 
 scripts="$PWD/scripts"
 release="$PWD/build/release"
+version=$(cat VERSION)
+if RELEASE_TAG="v${version}9" /bin/sh scripts/version.sh >/dev/null 2>&1; then
+    echo "Packaging accepted a mismatched release tag" >&2
+    exit 1
+fi
 cd "$release"
 shasum -a 256 -c SHA256SUMS
 stage=$(mktemp -d)
@@ -15,6 +20,21 @@ export fixture="$stage/$archive"
 dest="$HOME/.local/bin"
 cp "$archive" "$fixture"
 ditto -x -k "$archive" "$stage/expected"
+
+# Check the actual standalone tools before creating any config or login job.
+contents="$stage/expected/Winch.app/Contents"
+for key in CFBundleVersion CFBundleShortVersionString; do
+    test "$(plutil -extract "$key" raw "$contents/Info.plist")" = "$version"
+done
+for tool in winch winch-switch winch-hotkey; do
+    binary="$contents/MacOS/$tool"
+    test "$("$binary" -version)" = "$tool $version"
+    "$binary" -help | grep -Fxq "$tool $version"
+    if "$binary" --version >/dev/null 2>&1; then
+        echo "$tool accepted --version" >&2
+        exit 1
+    fi
+done
 
 # Redirect the system-wide app probe only in the temporary installer copy.
 # A developer's installed Winch must not affect the test or be modified by it.

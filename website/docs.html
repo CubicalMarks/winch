@@ -88,6 +88,7 @@ make install</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
 <h2 id="use"><a href="#use">Window commands</a></h2>
 <p>Winch asks macOS to prompt for <strong>Accessibility</strong> access when a window or desktop command needs it. Enable your terminal or hotkey runner under <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, then repeat the command. <a href="https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac">Apple’s guide</a></p>
+<p>Run <code>winch -version</code>, <code>winch-switch -version</code> or <code>winch-hotkey -version</code> to check the installed version. Each tool also shows its version with <code>-help</code>. Neither option requires macOS permissions. <a href="https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md">Changelog</a></p>
 <p>Use <code>winch -help</code> for the command list. <code>winch -check-accessibility</code> checks access silently and exits with status 0 if granted or 1 otherwise.</p>
 <p>For shortcuts managed by Winch, use <code>winch</code> with the arguments below. Move and resize default to <code>-step 10</code> in whole screen points. A window belongs to the display containing most of its area.</p>
 <h3 id="focus-a-window"><a href="#focus-a-window">Focus a window</a></h3>

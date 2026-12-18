@@ -1,9 +1,7 @@
 #!/bin/sh
 set -eu
 
-case "$RELEASE_TAG" in
-    ''|*[!a-zA-Z0-9._-]*) echo "Invalid release tag" >&2; exit 1 ;;
-esac
+version=$(/bin/sh scripts/version.sh)
 out=${2:-build/release}
 team=${4:-}
 mkdir -p "$out"
@@ -11,7 +9,6 @@ stage=$(mktemp -d "$out/.package.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/bin/Winch.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-version=$(printf '%s' "$RELEASE_TAG" | sed -E 's/^v//; s/-.*$//')
 cp scripts/Winch-Info.plist "$app/Contents/Info.plist"
 plutil -insert CFBundleVersion -string "$version" "$app/Contents/Info.plist"
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
