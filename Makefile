@@ -5,7 +5,7 @@ export RELEASE_TAG
 export CODESIGN_IDENTITY
 SWIFT_FORMAT_PATHS := Package.swift Sources Tests
 
-.PHONY: build clean test test-switcher lint format install install-agent release test-release site-docs check-site-docs
+.PHONY: build clean test test-switcher lint format install install-agent release test-release sign-release site-docs check-site-docs
 
 build:
 	$(SWIFT) build -c release
@@ -17,6 +17,10 @@ release:
 
 test-release: release
 	/bin/sh scripts/test-release.sh
+	/usr/bin/python3 -B scripts/test-sign-release.py
+
+sign-release:
+	/usr/bin/python3 -B scripts/sign_release.py
 
 clean:
 	$(SWIFT) package clean

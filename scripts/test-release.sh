@@ -44,6 +44,16 @@ fi
 grep -q 'requires Apple Silicon' "$stage/log"
 test ! -e "$dest"
 
+# An installer configured for Developer ID must reject an ad-hoc signature
+# even when the archive matches the embedded checksum.
+sed "s/^    team=''/    team='TESTTEAM01'/" install.sh > "$stage/distribution.sh"
+if /bin/sh "$stage/distribution.sh" > "$stage/log" 2>&1; then
+    echo "Distribution installer accepted an ad-hoc build" >&2
+    exit 1
+fi
+grep -q 'code failed to satisfy' "$stage/log"
+test ! -e "$dest"
+
 check_install() {
     cat install.sh | /bin/sh
     for product in winch winch-switch winch-hotkey; do

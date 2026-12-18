@@ -3,6 +3,7 @@
 (
     set -eu
     tag='@TAG@'
+    team='@TEAM@'
     digest='@SHA256@'
     archive=winch-macos-arm64.zip
     url="https://github.com/CubicalMarks/winch/releases/download/$tag/$archive"
@@ -33,7 +34,12 @@
             echo "Invalid or missing executable: $product" >&2
             exit 1
         fi
-        codesign --verify --strict --all-architectures "$binary"
+        if [ -n "$team" ]; then
+            codesign --verify --strict --all-architectures \
+                -R="anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\" and identifier \"io.github.cubicalmarks.$product\"" "$binary"
+        else
+            codesign --verify --strict --all-architectures "$binary"
+        fi
         if [ -L "$dest/$product" ] || [ -d "$dest/$product" ]; then
             echo "Refusing to replace $dest/$product" >&2
             exit 1
