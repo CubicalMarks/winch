@@ -122,7 +122,7 @@ winch-switch -style=list</code></pre></div>
 <li><strong>Screen Recording</strong> — Without access, thumbnails fall back to icons. Winch requests access after the picker closes. If you use <code>winch-hotkey</code>, grant it access and restart the listener to retry. From a terminal, use <code>winch-switch -request-preview-access</code>.</li>
 </ul>
 <p><strong>Preview cache</strong></p>
-<p>The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear on selection.</p>
+<p>The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear as soon as they’re ready, even if you haven’t selected the window.</p>
 <p>Each fresh capture immediately replaces the displayed thumbnail and is cached for next time. The new image fades in over the old one unless Reduce Motion is on.</p>
 <p>Winch prioritizes visible windows missing previews. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.</p>
 <p><strong>Hold to switch</strong></p>

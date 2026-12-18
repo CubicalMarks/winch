@@ -103,7 +103,7 @@ winch-switch -style=list
 
 **Preview cache**
 
-The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear on selection.
+The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear as soon as they’re ready, even if you haven’t selected the window.
 
 Each fresh capture immediately replaces the displayed thumbnail and is cached for next time. The new image fades in over the old one unless Reduce Motion is on.
 

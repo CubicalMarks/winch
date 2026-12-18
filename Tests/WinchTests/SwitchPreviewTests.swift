@@ -26,7 +26,7 @@ import Testing
     drain.end()
 }
 
-@Test func switchPreviewBatchRevealsReadyImagesTogetherAndWaitsForLateSelection() {
+@Test func switchPreviewBatchRevealsReadyImagesTogetherAndShowsLateCapturesWithoutSelection() {
     let first = previewIdentity(1)
     let second = previewIdentity(2)
     let late = previewIdentity(3)
@@ -42,16 +42,26 @@ import Testing
 
     let replacedVisible = batch.receive("newer", for: first)
     let showedLate = batch.receive("late", for: late)
-    #expect(replacedVisible && !showedLate)
-    #expect(batch.displayed == [first: "newer", second: "fresh"])
-    let showedOnSelection = batch.select(late)
-    #expect(showedOnSelection)
-    #expect(batch.displayed[late] == "late")
+    #expect(replacedVisible && showedLate)
+    #expect(batch.selected == first)
+    #expect(batch.displayed == [first: "newer", second: "fresh", late: "late"])
 
-    let showedBeforeCapture = batch.select(later)
+    batch.selected = later
     let showedAfterCapture = batch.receive("arrived after selection", for: later)
-    #expect(!showedBeforeCapture && showedAfterCapture)
+    #expect(showedAfterCapture)
     #expect(batch.displayed[later] == "arrived after selection")
+}
+
+@Test func newWindowGetsItsPreviewEvenWhenTheInitialBatchWasEmpty() {
+    let selected = previewIdentity(1)
+    let newWindow = previewIdentity(2)
+    var batch = SwitchPreviewBatch(selected: selected, cached: [selected: "cached"])
+    let changed = batch.reveal()
+    #expect(!changed)
+    let showed = batch.receive("first capture", for: newWindow)
+    #expect(showed)
+    #expect(batch.displayed[newWindow] == "first capture")
+    #expect(batch.selected == selected)
 }
 
 @Test func missingPreviewsKeepCapturePriorityAfterTheReveal() {
@@ -64,8 +74,7 @@ import Testing
     #expect(batch.capturePriority(for: visible) == [other, cold, warm])
     batch.reveal()
     #expect(batch.capturePriority(for: visible) == [other, cold, warm])
-    let showedBeforeCapture = batch.select(cold)
-    #expect(!showedBeforeCapture)
+    batch.selected = cold
     #expect(batch.capturePriority(for: visible) == [cold, other, warm])
 
     let showedAfterCapture = batch.receive("fresh", for: cold)

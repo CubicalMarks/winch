@@ -13,7 +13,7 @@ struct SwitchPreviewBatch<Image> {
     private var ready: [WindowIdentity: Image] = [:]
     private var revealed = false
     private(set) var displayed: [WindowIdentity: Image]
-    private(set) var selected: WindowIdentity
+    var selected: WindowIdentity
 
     init(selected: WindowIdentity, cached: [WindowIdentity: Image] = [:]) {
         self.selected = selected
@@ -21,12 +21,12 @@ struct SwitchPreviewBatch<Image> {
     }
 
     mutating func receive(_ image: Image, for identity: WindowIdentity) -> Bool {
-        if displayed[identity] != nil {
+        if revealed || displayed[identity] != nil {
             displayed[identity] = image
             return true
         }
         ready[identity] = image
-        return showSelected()
+        return false
     }
 
     @discardableResult
@@ -39,20 +39,9 @@ struct SwitchPreviewBatch<Image> {
         return true
     }
 
-    mutating func select(_ identity: WindowIdentity) -> Bool {
-        selected = identity
-        return showSelected()
-    }
-
     func capturePriority(for visible: [WindowIdentity]) -> [WindowIdentity] {
         let candidates = [selected] + visible.filter { $0 != selected }
         return candidates.filter { displayed[$0] == nil } + candidates.filter { displayed[$0] != nil }
-    }
-
-    private mutating func showSelected() -> Bool {
-        guard revealed, displayed[selected] == nil, let image = ready.removeValue(forKey: selected) else { return false }
-        displayed[selected] = image
-        return true
     }
 }
 
@@ -135,7 +124,7 @@ final class SwitchPreviewSession {
 
     func select(_ identity: WindowIdentity) {
         guard !stopped else { return }
-        if batch.select(identity) { publish(batch.displayed) }
+        batch.selected = identity
         seedFromCache(identity)
         scheduleCaptures()
     }
