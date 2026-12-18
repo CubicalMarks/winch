@@ -146,7 +146,9 @@ bundle = home / "Applications/Winch.app"
 plist = plistlib.loads(agent.read_bytes())
 assert plist["AssociatedBundleIdentifiers"] == plist["Label"]
 assert plist["ProcessType"] == "Interactive"
-assert plist["KeepAlive"] == {"Crashed": True}
+assert plist["KeepAlive"] is True
+assert plist["ThrottleInterval"] == 10
+assert plist["EnvironmentVariables"]["WINCH_READY_FILE"] == str(home / ".local/state/winch/listener.pid")
 assert plist["ProgramArguments"] == [str(bundle / "Contents/MacOS/winch-hotkey")]
 assert plist["EnvironmentVariables"]["PATH"].split(":")[0] == str(bundle / "Contents/MacOS")
 plist["ProgramArguments"] += ["-config", str(config)]
@@ -269,6 +271,13 @@ marker.unlink()
 log = check_permissions()
 assert "couldn’t confirm" in log and "Retry after" not in log, log
 assert "kickstart" not in (home / "launchctl").read_text()
+marker.write_text("2147483646 waiting-permission")
+log = check_permissions()
+assert "keep waiting for permission" in log and "shortcuts active" not in log, log
+marker.write_text("2147483646 waiting-config")
+log = check_permissions()
+assert "Save a corrected config" in log and "shortcuts active" not in log, log
+marker.unlink()
 (home / "no-marker").unlink()
 (home / "stopped").touch()
 log = check_permissions()

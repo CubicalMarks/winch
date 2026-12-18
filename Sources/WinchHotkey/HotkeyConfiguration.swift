@@ -95,17 +95,30 @@ struct HotkeyConfiguration {
     }
 
     static func load(explicitPath: String?, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Self {
+        try snapshot(explicitPath: explicitPath, environment: environment).validated()
+    }
+
+    // Compare the bytes we actually parsed, including across atomic editor saves.
+    struct Snapshot: Equatable {
+        let file: URL
+        let data: Data?
+
+        func validated() throws -> HotkeyConfiguration {
+            guard let data else { throw HotkeyError("No readable config file found. Create \(file.path) or specify one with -config.") }
+            guard let source = String(data: data, encoding: .utf8) else {
+                throw HotkeyError("\(file.path): Config must be valid UTF-8.")
+            }
+            return try HotkeyConfiguration(file: file, source: source)
+        }
+    }
+
+    static func snapshot(explicitPath: String?, environment: [String: String] = ProcessInfo.processInfo.environment) -> Snapshot {
         if let explicitPath {
             let file = URL(fileURLWithPath: explicitPath)
-            return try Self(file: file, source: read(file))
+            return Snapshot(file: file, data: try? Data(contentsOf: file))
         }
-
         let (file, data) = lookup(environment: environment)
-        guard let data else { throw HotkeyError("No config file found. Create \(file.path) or specify one with -config.") }
-        guard let source = String(data: data, encoding: .utf8) else {
-            throw HotkeyError("\(file.path): Config must be valid UTF-8.")
-        }
-        return try Self(file: file, source: source)
+        return Snapshot(file: file, data: data)
     }
 
     // Setup can open a malformed file for repair or offer to create a missing one.
@@ -171,14 +184,6 @@ struct HotkeyConfiguration {
         guard shell.terminationStatus == 0 else {
             let detail = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw HotkeyError(detail.isEmpty ? "\(location): Invalid shell command." : "\(location): \(detail)")
-        }
-    }
-
-    private static func read(_ file: URL) throws -> String {
-        do {
-            return try String(contentsOf: file, encoding: .utf8)
-        } catch {
-            throw HotkeyError("\(file.path): \(error.localizedDescription)")
         }
     }
 }

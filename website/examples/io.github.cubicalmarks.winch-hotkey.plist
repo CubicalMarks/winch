@@ -12,6 +12,8 @@
 
     <key>EnvironmentVariables</key>
     <dict>
+        <key>WINCH_READY_FILE</key>
+        <string>/Users/yourname/.local/state/winch/listener.pid</string>
         <key>PATH</key>
         <string>/Users/yourname/.local/bin:/opt/homebrew/bin:/opt/local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
@@ -26,10 +28,10 @@
     <string>Interactive</string>
 
     <key>KeepAlive</key>
-    <dict>
-        <key>Crashed</key>
-        <true/>
-    </dict>
+    <true/>
+
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
 
     <key>StandardErrorPath</key>
     <string>/Users/yourname/.local/state/winch/hotkey.log</string>

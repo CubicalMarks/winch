@@ -68,10 +68,33 @@ struct HotkeyPresses {
     }
 }
 
-final class HotkeyListener {
-    private static let accessibilityMessage =
-        "Accessibility permission required. Grant it in System Settings → Privacy & Security → Accessibility, then run winch-hotkey again."
+enum HotkeyPermission: String, LocalizedError {
+    case accessibility = "Accessibility"
+    case inputMonitoring = "Input Monitoring"
 
+    var errorDescription: String? {
+        "\(rawValue) permission required. Grant it in System Settings → Privacy & Security → \(rawValue)."
+    }
+
+    var granted: Bool {
+        switch self {
+        case .accessibility: AXIsProcessTrusted()
+        case .inputMonitoring: CGPreflightListenEventAccess()
+        }
+    }
+
+    func request() {
+        switch self {
+        case .accessibility:
+            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+            _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
+        case .inputMonitoring:
+            _ = CGRequestListenEventAccess()
+        }
+    }
+}
+
+final class HotkeyListener {
     private var presses: HotkeyPresses
     private var tap: CFMachPort?
     private let commandQueue = DispatchQueue(label: "winch-hotkey.commands", qos: .userInteractive)
@@ -80,22 +103,8 @@ final class HotkeyListener {
         presses = HotkeyPresses(bindings: bindings)
     }
 
-    // Give the user time to approve a login agent without requiring a restart.
-    // Foreground invocations still report missing permissions immediately.
-    private func waitForPermission(_ granted: () -> Bool) -> Bool {
-        guard ProcessInfo.processInfo.environment["WINCH_READY_FILE"] != nil else { return false }
-        for _ in 0..<120 {
-            if granted() { return true }
-            Thread.sleep(forTimeInterval: 0.5)
-        }
-        return granted()
-    }
-
     func run() throws {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-        guard AXIsProcessTrustedWithOptions(options as CFDictionary) || waitForPermission({ AXIsProcessTrusted() }) else {
-            throw HotkeyError(Self.accessibilityMessage)
-        }
+        guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
 
         var events: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
         if presses.usesFn { events |= 1 << CGEventType.flagsChanged.rawValue }
@@ -112,18 +121,9 @@ final class HotkeyListener {
                 userInfo: Unmanaged.passUnretained(self).toOpaque()
             )
         }
-        var candidate = makeTap()
-        if candidate == nil && !CGPreflightListenEventAccess() {
-            if CGRequestListenEventAccess() || waitForPermission({ CGPreflightListenEventAccess() }) {
-                candidate = makeTap()
-            } else {
-                throw HotkeyError(
-                    "Input Monitoring permission required. Grant it in System Settings → Privacy & Security → Input Monitoring, "
-                        + "then run winch-hotkey again."
-                )
-            }
-        }
-        guard let tap = candidate else {
+        guard let tap = makeTap() else {
+            guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
+            guard CGPreflightListenEventAccess() else { throw HotkeyPermission.inputMonitoring }
             throw HotkeyError("Could not start the keyboard event tap. Run winch-hotkey in a logged-in macOS desktop session.")
         }
         defer { CFMachPortInvalidate(tap) }
@@ -135,8 +135,9 @@ final class HotkeyListener {
         self.tap = tap
         let runLoop = CFRunLoopGetCurrent()
         // Detach the active filter even if macOS stops sending events after revocation.
+        let hadInputAccess = CGPreflightListenEventAccess()
         let permissionCheck = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 1, 1, 0, 0) { _ in
-            if !AXIsProcessTrusted() { CFRunLoopStop(CFRunLoopGetCurrent()) }
+            if !AXIsProcessTrusted() || (hadInputAccess && !CGPreflightListenEventAccess()) { CFRunLoopStop(CFRunLoopGetCurrent()) }
         }
         CFRunLoopAddSource(runLoop, source, .commonModes)
         CFRunLoopAddTimer(runLoop, permissionCheck, .commonModes)
@@ -151,9 +152,8 @@ final class HotkeyListener {
             try? String(getpid()).write(toFile: file, atomically: true, encoding: .utf8)
         }
         CFRunLoopRun()
-        if !AXIsProcessTrusted() {
-            throw HotkeyError(Self.accessibilityMessage)
-        }
+        guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
+        if hadInputAccess && !CGPreflightListenEventAccess() { throw HotkeyPermission.inputMonitoring }
     }
 
     private func handle(_ type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -196,6 +196,7 @@ final class HotkeyListener {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", command]
+        process.environment = ProcessInfo.processInfo.environment.filter { $0.key != "WINCH_READY_FILE" }
         process.standardInput = FileHandle.nullDevice
         do {
             try process.run()
