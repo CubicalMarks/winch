@@ -25,8 +25,11 @@ for name, body in {
     "launchctl": """echo "$@" >> "$HOME/launchctl"
 marker="$HOME/.local/state/winch/listener.pid"
 case "$1" in
-    bootstrap) touch "$HOME/loaded"; echo 2147483646 > "$marker" ;;
-    bootout) unlink "$HOME/loaded" ;;
+    bootstrap)
+        if [ -f "$HOME/fail-bootstrap" ]; then unlink "$HOME/fail-bootstrap"; exit 1; fi
+        cp "$3" "$HOME/registered.plist"
+        touch "$HOME/loaded"; echo 2147483646 > "$marker" ;;
+    bootout) test ! -f "$HOME/fail-bootout" && unlink "$HOME/loaded" ;;
     list)
         test -f "$HOME/loaded" || exit 1
         if [ -f "$HOME/delayed" ]; then
@@ -109,7 +112,7 @@ assert not (home / "opened").exists()
 log = install("--setup", {"Link winch": "", "Add ~/.local": "",
                           "Create these": "", "Start winch": "y"})
 assert profile.read_text().strip() == 'export PATH="$HOME/.local/bin:$PATH"', log
-assert config.read_bytes() == Path("../../docs/examples/hotkeys.conf").read_bytes()
+assert config.read_bytes() == (Path(__file__).resolve().parents[1] / "docs/examples/hotkeys.conf").read_bytes()
 bindings = [line.split(":")[0].strip() for line in config.read_text().splitlines()
             if line.strip() and not line.startswith("#")]
 assert f"{len(bindings)} bindings" in log and "cmd - tab" in bindings, log
@@ -145,12 +148,27 @@ plist["EnvironmentVariables"]["CUSTOM"] = "preserved"
 legacy = dict(plist["EnvironmentVariables"])
 del plist["EnvironmentVariables"]["WINCH_READY_FILE"]
 agent.write_bytes(plistlib.dumps(plist))
+# Neither a failed unload nor a failed replacement should lose the working job.
+previous = agent.read_bytes()
+installer = bundle / "Contents/Resources/install-agent.sh"
+for failure in ("fail-bootout", "fail-bootstrap"):
+    flag = home / failure
+    flag.touch()
+    result = subprocess.run(["/bin/sh", installer, home / ".local", bundle], capture_output=True)
+    assert result.returncode != 0 and agent.read_bytes() == previous, result
+    assert (home / "loaded").exists()
+    if failure == "fail-bootstrap":
+        assert (home / "registered.plist").read_bytes() == previous
+    else:
+        flag.unlink()
+before_migration = calls.read_text()
 install()
 migrated = plistlib.loads(agent.read_bytes())
 assert migrated["AssociatedBundleIdentifiers"] == plist["Label"]
 assert migrated["ProgramArguments"] == [str(bundle / "Contents/MacOS/winch-hotkey"), "-config", str(config)]
 assert migrated["EnvironmentVariables"] == legacy
-assert calls.read_text().count("bootout") == 1 and calls.read_text().count("bootstrap") == 2
+changes = calls.read_text()[len(before_migration):]
+assert changes.count("bootout") == 1 and changes.count("bootstrap") == 1
 
 config.write_text("invalid")
 assert subprocess.run([listener, "-reload"]).returncode != 0
@@ -180,6 +198,47 @@ assert "Try a command" in log and str(bundle / "Contents/MacOS/winch") in log, l
 assert not (home / ".zshrc").exists()
 assert len((home / ".local/state/winch/setup").read_text().strip()) == 40
 assert "Manage startup" in install(answers={"Choose": "q"}, finder=True)
+# Editing follows the agent, including malformed files that need repair.
+agent = home / "Library/LaunchAgents" / agent.name
+original = agent.read_bytes()
+plist = plistlib.loads(original)
+custom = home / "custom shortcuts.conf"
+custom.write_text("invalid")
+plist["WorkingDirectory"] = str(home)
+for path in (str(custom), custom.name):
+    plist["ProgramArguments"] = [str(bundle / "Contents/MacOS/winch-hotkey"), "-config", path]
+    agent.write_bytes(plistlib.dumps(plist))
+    install(answers={"Choose": iter(["1", "q"])}, finder=True)
+    assert (home / "opened").read_text().splitlines() == ["-e", str(custom)]
+    (home / "opened").unlink()
+plist = plistlib.loads(original)
+xdg = home / "custom config"
+other = xdg / "winch/hotkeys.conf"
+other.parent.mkdir(parents=True)
+other.write_text("cmd - a : echo alternate")
+for directory, search in ((xdg, str(home / "missing")), (home / "absent", f"relative:{home}/missing:{xdg}")):
+    plist["EnvironmentVariables"]["XDG_CONFIG_HOME"] = str(directory)
+    plist["EnvironmentVariables"]["XDG_CONFIG_DIRS"] = search
+    agent.write_bytes(plistlib.dumps(plist))
+    install(answers={"Choose": iter(["1", "q"])}, finder=True)
+    assert (home / "opened").read_text().splitlines() == ["-e", str(other)]
+    (home / "opened").unlink()
+plist["ProgramArguments"].append("-config")
+agent.write_bytes(plistlib.dumps(plist))
+log = install(answers={"Choose": iter(["1", "q"])}, finder=True)
+assert "Check the shortcut arguments" in log and not (home / "opened").exists()
+agent.write_bytes(original)
+
+# A failed start must leave the saved agent unloaded and available to retry.
+(home / "loaded").unlink()
+(home / "fail-bootstrap").touch()
+answers = {"Choose": iter(["3", "q"]), "Start the installed": ""}
+log = install(answers=answers, finder=True)
+assert "installed but unloaded" in log and "Couldn’t register" in log, log
+assert not (home / "loaded").exists() and agent.read_bytes() == original
+log = install(answers={"Choose": iter(["3", "q"]), "Start the installed": ""}, finder=True)
+assert "shortcuts active" in log and (home / "loaded").exists(), log
+assert plistlib.loads(agent.read_bytes()) == plistlib.loads(original)
 # Check an already running job from the management menu. A stale PID
 # cannot establish readiness. A later matching marker must finish the wait.
 marker = home / ".local/state/winch/listener.pid"

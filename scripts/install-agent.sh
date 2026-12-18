@@ -115,15 +115,43 @@ agent_config_dirs=$(agent_environment XDG_CONFIG_DIRS || true)
     HOME="${agent_home:-$HOME}" XDG_CONFIG_HOME="$agent_config_home" XDG_CONFIG_DIRS="$agent_config_dirs" "$binary" "$@" -check
 )
 
+was_loaded=false
+if launchctl print "$service" >/dev/null 2>&1; then was_loaded=true; fi
 if "$migrating"; then
+    # Keep the original inode until launchd accepts the replacement.
+    previous="$temporary_agent.previous"
+    ln "$agent" "$previous"
+    trap 'rm -f "$temporary_agent" "$previous"' EXIT
     mv -f "$plist" "$agent"
 elif [ "$plist" != "$agent" ]; then
     # Publish only after preflight, without replacing an existing agent.
     ln "$plist" "$agent"
 fi
-if launchctl print "$service" >/dev/null 2>&1; then
-    # Reload so launchd uses the same plist that passed preflight.
-    launchctl bootout "$service"
+
+restore_plist() {
+    if "$migrating"; then
+        # Leave the backup available if restoration itself fails.
+        trap 'rm -f "$temporary_agent"' EXIT
+        mv -f "$previous" "$agent"
+    elif [ "$plist" != "$agent" ] && [ "$plist" -ef "$agent" ]; then
+        unlink "$agent"
+    fi
+}
+
+if "$was_loaded" && ! launchctl bootout "$service"; then
+    restore_plist
+    exit 1
 fi
-launchctl bootstrap "$domain" "$agent"
+if ! launchctl bootstrap "$domain" "$agent"; then
+    echo "Couldn’t register the Winch login agent." >&2
+    restore_plist
+    if "$was_loaded" && [ -f "$agent" ]; then
+        if launchctl bootstrap "$domain" "$agent"; then
+            echo "Re-registered the previous login agent." >&2
+        else
+            echo "Restored $agent but couldn’t start it. Choose Manage startup to retry." >&2
+        fi
+    fi
+    exit 1
+fi
 printf 'LaunchAgent registered at %s\n' "$agent"

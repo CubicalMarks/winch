@@ -1,7 +1,9 @@
 #!/bin/sh
 set -eu
 
-cd build/release
+scripts="$PWD/scripts"
+release="$PWD/build/release"
+cd "$release"
 shasum -a 256 -c SHA256SUMS
 stage=$(mktemp -d)
 stage=$(cd "$stage" && pwd -P)
@@ -14,7 +16,12 @@ dest="$HOME/.local/bin"
 cp "$archive" "$fixture"
 ditto -x -k "$archive" "$stage/expected"
 
-# Exercise the generated script unchanged, substituting only the HTTPS download.
+# Redirect the system-wide app probe only in the temporary installer copy.
+# A developer's installed Winch must not affect the test or be modified by it.
+export system_app="$stage/System Applications/Winch.app"
+sed 's|\[ -d /Applications/Winch.app \]|[ -d "$system_app" ]|' install.sh > "$stage/install.sh"
+cd "$stage"
+
 cat > "$stage/curl" <<'EOF'
 #!/bin/sh
 set -eu
@@ -50,6 +57,12 @@ if PATH="$stage/x86:$PATH" translated=0 /bin/sh < install.sh > "$stage/log" 2>&1
 fi
 grep -q 'requires Apple Silicon' "$stage/log"
 test ! -e "$dest"
+
+mkdir -p "$system_app"
+if /bin/sh < install.sh > "$stage/log" 2>&1; then exit 1; fi
+grep -q 'Winch is installed in /Applications' "$stage/log"
+test ! -e "$HOME/Applications/Winch.app"
+rmdir "$system_app"
 
 # An installer configured for Developer ID must reject an ad-hoc signature
 # even when the archive matches the embedded checksum.
@@ -114,9 +127,9 @@ for product in winch winch-switch winch-hotkey; do
     cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
 done
 
-cp "$archive" "$fixture"
+cp "$release/$archive" "$fixture"
 check_install
 grep -qx "user settings" "$config"
 PATH="$stage/x86:$PATH" translated=1 /bin/sh < install.sh
-/usr/bin/python3 -B ../../scripts/test-onboarding.py "$stage"
+/usr/bin/python3 -B "$scripts/test-onboarding.py" "$stage"
 echo "Release installation tests passed"

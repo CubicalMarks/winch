@@ -80,10 +80,52 @@ configure_path() {
     echo "  $line"
 }
 
-case "${XDG_CONFIG_HOME:-}" in
-    /*) config="$XDG_CONFIG_HOME/winch/hotkeys.conf" ;;
-    *) config="$HOME/.config/winch/hotkeys.conf" ;;
-esac
+agent_setting() {
+    plutil -extract "EnvironmentVariables.$1" raw -expect string "$agent" 2>/dev/null || launchctl getenv "$1" || true
+}
+
+# Resolve the listener's file even when its contents need repair. The shell
+# opening Setup.command may have different XDG settings from the login job.
+select_config() {
+    config_home=${XDG_CONFIG_HOME:-}
+    config_dirs=${XDG_CONFIG_DIRS:-}
+    user_home=$HOME
+    if [ -f "$agent" ]; then
+        if argument=$(plutil -extract ProgramArguments.1 raw "$agent" 2>/dev/null); then
+            if [ "$argument" != -config ] || ! config=$(plutil -extract ProgramArguments.2 raw "$agent" 2>/dev/null) ||
+                [ -z "$config" ] || plutil -extract ProgramArguments.3 raw "$agent" >/dev/null 2>&1; then
+                config=''
+                echo "Check the shortcut arguments in $agent." >&2
+                return 1
+            fi
+            case "$config" in
+                /*) ;;
+                *) working=$(plutil -extract WorkingDirectory raw "$agent" 2>/dev/null || echo /)
+                   config="${working%/}/$config" ;;
+            esac
+            return
+        fi
+        config_home=$(agent_setting XDG_CONFIG_HOME)
+        config_dirs=$(agent_setting XDG_CONFIG_DIRS)
+        user_home=$(agent_setting HOME)
+    fi
+    case "$config_home" in
+        /*) config="$config_home/winch/hotkeys.conf" ;;
+        *) config="${user_home:-$HOME}/.config/winch/hotkeys.conf" ;;
+    esac
+    if [ -f "$config" ] && [ -r "$config" ]; then return; fi
+    dirs="${config_dirs:-/etc/xdg}:"
+    while [ -n "$dirs" ]; do
+        dir=${dirs%%:*}
+        dirs=${dirs#*:}
+        case "$dir" in
+            /*) if [ -f "$dir/winch/hotkeys.conf" ] && [ -r "$dir/winch/hotkeys.conf" ]; then
+                    config="$dir/winch/hotkeys.conf"
+                    return
+                fi ;;
+        esac
+    done
+}
 products="winch winch-switch winch-hotkey"
 
 linked() {
@@ -198,18 +240,17 @@ offer_shortcuts() {
     echo "  ✓ Created $config"
 }
 
-# A prior setup only records the app version. Check the files again before
-# reloading. Leave custom agent arguments and XDG fallback configs alone.
+# Never create a starter file over a missing explicit -config target.
 missing_shortcuts() {
     [ -f "$agent" ] && [ ! -e "$config" ] && [ ! -L "$config" ] || return 1
-    if plutil -extract ProgramArguments.1 raw "$agent" >/dev/null 2>&1; then return 1; fi
-    agent_config_home=$(plutil -extract EnvironmentVariables.XDG_CONFIG_HOME raw "$agent" 2>/dev/null || true)
-    if [ -n "$agent_config_home" ] && [ "$agent_config_home/winch/hotkeys.conf" != "$config" ]; then return 1; fi
-    dirs=$(plutil -extract EnvironmentVariables.XDG_CONFIG_DIRS raw "$agent" 2>/dev/null || true)
-    ! XDG_CONFIG_DIRS="${dirs:-${XDG_CONFIG_DIRS:-}}" "$tools/winch-hotkey" -check >/dev/null 2>&1
+    ! plutil -extract ProgramArguments.1 raw "$agent" >/dev/null 2>&1
 }
 
 refresh_install() {
+    if ! select_config; then
+        if "$interactive"; then return 0; fi
+        return 1
+    fi
     restored=false
     if missing_shortcuts; then
         echo "Your shortcut file is missing at $config."
@@ -234,9 +275,13 @@ refresh_install() {
 
 configure_shortcuts() {
     heading "Keyboard shortcuts"
+    select_config || return 1
     if [ -e "$config" ] || [ -L "$config" ]; then
         echo "Keeping your shortcuts at $config."
         [ -f "$config" ] || return 0
+    elif [ -f "$agent" ] && ! missing_shortcuts; then
+        echo "Restore your configured shortcut file at $config before starting." >&2
+        return 1
     else
         offer_shortcuts || return 0
     fi
@@ -275,14 +320,21 @@ manage() {
         echo
         if ready; then echo "  ✓ Keyboard shortcuts active"; else echo "  • Keyboard shortcut status unconfirmed"; fi
         if all_linked; then echo "  ✓ Terminal commands linked"; fi
-        if [ -f "$agent" ]; then echo "  ✓ Login agent installed"; fi
+        if [ -f "$agent" ]; then
+            if loaded; then echo "  ✓ Login agent loaded"; else echo "  • Login agent installed but unloaded"; fi
+        fi
         printf '\n  1  Edit shortcuts\n  2  Reload shortcuts\n  3  Manage startup\n  4  Check permissions\n  5  Run setup again\n  6  Uninstall\n  Q  Quit\n\nChoose an option: '
         IFS= read -r choice <&3 || exit 0
         case "$choice" in
-            1) if [ -f "$config" ]; then open -e "$config"; else configure_shortcuts || continue; fi ;;
+            1) select_config || continue
+               if [ -f "$config" ]; then open -e "$config"; else configure_shortcuts || continue; fi ;;
             2) if "$tools/winch-hotkey" -reload; then check_listener; fi ;;
-            3) if [ -f "$agent" ]; then
+            3) if [ -f "$agent" ] && loaded; then
                    if ask "Stop shortcuts and remove the login agent?" '[y/N]'; then remove_agent; fi
+               elif [ -f "$agent" ] && ask "Start the installed login agent now?" '[Y/n]'; then
+                   if start_listener; then check_listener; fi
+               elif [ -f "$agent" ]; then
+                   if ask "Remove the unloaded login agent?" '[y/N]'; then remove_agent; fi
                else configure_shortcuts || continue; fi ;;
             4) if loaded; then check_listener; else echo "Start shortcuts first to check listener permissions."; fi
                if "$tools/winch" -check-accessibility; then echo "Terminal has Accessibility access."
