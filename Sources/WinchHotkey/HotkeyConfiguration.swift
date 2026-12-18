@@ -100,6 +100,16 @@ struct HotkeyConfiguration {
             return try Self(file: file, source: read(file))
         }
 
+        let (file, data) = lookup(environment: environment)
+        guard let data else { throw HotkeyError("No config file found. Create \(file.path) or specify one with -config.") }
+        guard let source = String(data: data, encoding: .utf8) else {
+            throw HotkeyError("\(file.path): Config must be valid UTF-8.")
+        }
+        return try Self(file: file, source: source)
+    }
+
+    // Setup can open a malformed file for repair or offer to create a missing one.
+    static func lookup(environment: [String: String]) -> (file: URL, data: Data?) {
         let home =
             environment["HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil }
             ?? FileManager.default.homeDirectoryForCurrentUser.path
@@ -109,12 +119,9 @@ struct HotkeyConfiguration {
             guard (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
                 let data = try? Data(contentsOf: target)
             else { continue }
-            guard let source = String(data: data, encoding: .utf8) else {
-                throw HotkeyError("\(file.path): Config must be valid UTF-8.")
-            }
-            return try Self(file: file, source: source)
+            return (file, data)
         }
-        throw HotkeyError("No config file found. Create \(files[0].path) or specify one with -config.")
+        return (files[0], nil)
     }
 
     init(file: URL, source: String) throws {

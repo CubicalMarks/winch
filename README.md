@@ -238,6 +238,8 @@ Shared memory holds the last 50 frame changes across windows and the previous fo
 
 ## Global hotkeys
 
+Use `winch-hotkey -status` to check the login listener and `winch-hotkey -config-path` to find its shortcuts. To validate a LaunchAgent before registering it, run `winch-hotkey -check-agent PLIST`.
+
 Run `winch-hotkey -reload` to validate the login agent’s config and restart it. For a foreground listener, stop it with Control–C and start it again.
 
 `winch-hotkey` takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. [Setup guide](docs/winch-hotkey.md) · [Default shortcuts](docs/examples/hotkeys.conf)

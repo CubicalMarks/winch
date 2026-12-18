@@ -35,7 +35,9 @@ set -eu
 [ "$1" = -f ] && [ "$2" = "$HOME/Applications/Winch.app" ]
 touch "$HOME/registered"
 EOF
-chmod +x "$stage/curl" "$stage/lsregister"
+# No real launchd jobs participate, even with an active Winch on the host.
+printf '#!/bin/sh\nexit 1\n' > "$stage/launchctl"
+chmod +x "$stage/curl" "$stage/lsregister" "$stage/launchctl"
 
 # Simulate Intel and Rosetta without changing the host shell.
 mkdir "$stage/x86"
@@ -128,6 +130,14 @@ for product in winch winch-switch winch-hotkey; do
 done
 
 cp "$release/$archive" "$fixture"
+# Even identically signed standalone tools belong to the user.
+if /bin/sh -s -- --no-setup < install.sh > "$stage/log" 2>&1; then exit 1; fi
+grep -Fq "Keeping $dest/winch." "$stage/log"
+for product in winch winch-switch winch-hotkey; do
+    test ! -L "$dest/$product"
+    cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
+    unlink "$dest/$product"
+done
 check_install
 grep -qx "user settings" "$config"
 PATH="$stage/x86:$PATH" translated=1 /bin/sh < install.sh

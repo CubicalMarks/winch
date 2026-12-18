@@ -31,15 +31,15 @@ case "$1" in
         touch "$HOME/loaded"; echo 2147483646 > "$marker" ;;
     bootout) test ! -f "$HOME/fail-bootout" && unlink "$HOME/loaded" ;;
     list)
-        test -f "$HOME/loaded" || exit 1
+        test -f "$HOME/loaded" || exit 0
         if [ -f "$HOME/delayed" ]; then
             if [ -f "$HOME/twice" ]; then echo 2147483646 > "$marker"; fi
             if [ -f "$HOME/checked" ]; then touch "$HOME/twice"; fi
             touch "$HOME/checked"
         fi
-        if [ -f "$HOME/no-marker" ] || [ -f "$HOME/delayed" ]; then
-            echo '"PID" = 2147483646;'
-        fi ;;
+        pid=2147483646
+        if [ -f "$HOME/stopped" ]; then pid=-; fi
+        echo "$pid 0 io.github.cubicalmarks.winch-hotkey" ;;
     print|kickstart)
         if [ -f "$HOME/stopped" ]; then
             if [ "$1" = kickstart ]; then
@@ -48,7 +48,6 @@ case "$1" in
             fi
             exit 0
         fi
-        if [ ! -f "$HOME/delayed" ]; then echo "pid = 2147483646"; fi
         test -f "$HOME/loaded" ;;
     *) exit 1 ;;
 esac""",
@@ -109,6 +108,8 @@ assert "Try a command" not in log
 assert not (home / ".local/bin").exists()
 assert not profile.exists() and not config.exists()
 assert not (home / "opened").exists()
+install()
+assert not (home / ".local/bin").exists()
 log = install("--setup", {"Link winch": "", "Add ~/.local": "",
                           "Create these": "", "Start winch": "y"})
 assert profile.read_text().strip() == 'export PATH="$HOME/.local/bin:$PATH"', log
@@ -142,15 +143,19 @@ plist = plistlib.loads(agent.read_bytes())
 assert plist["AssociatedBundleIdentifiers"] == plist["Label"]
 assert plist["ProgramArguments"] == [str(bundle / "Contents/MacOS/winch-hotkey")]
 assert plist["EnvironmentVariables"]["PATH"].split(":")[0] == str(bundle / "Contents/MacOS")
-del plist["AssociatedBundleIdentifiers"]
-plist["ProgramArguments"] = [str(listener), "-config", str(config)]
+plist["ProgramArguments"] += ["-config", str(config)]
 plist["EnvironmentVariables"]["CUSTOM"] = "preserved"
-legacy = dict(plist["EnvironmentVariables"])
-del plist["EnvironmentVariables"]["WINCH_READY_FILE"]
 agent.write_bytes(plistlib.dumps(plist))
 # Neither a failed unload nor a failed replacement should lose the working job.
 previous = agent.read_bytes()
 installer = bundle / "Contents/Resources/install-agent.sh"
+# A plist with non-string arguments must fail before any service change.
+agent.write_bytes(plistlib.dumps({**plist, "ProgramArguments": [*plist["ProgramArguments"], 1],
+                                 "Program": plist["ProgramArguments"][0]}))
+before_check = calls.read_text()
+result = subprocess.run(["/bin/sh", installer, home / ".local", bundle], capture_output=True)
+assert result.returncode != 0 and calls.read_text() == before_check
+agent.write_bytes(previous)
 for failure in ("fail-bootout", "fail-bootstrap"):
     flag = home / failure
     flag.touch()
@@ -161,21 +166,19 @@ for failure in ("fail-bootout", "fail-bootstrap"):
         assert (home / "registered.plist").read_bytes() == previous
     else:
         flag.unlink()
-before_migration = calls.read_text()
+# Updates reload the job in place and preserve user edits byte for byte.
+before_update = calls.read_text()
 install()
-migrated = plistlib.loads(agent.read_bytes())
-assert migrated["AssociatedBundleIdentifiers"] == plist["Label"]
-assert migrated["ProgramArguments"] == [str(bundle / "Contents/MacOS/winch-hotkey"), "-config", str(config)]
-assert migrated["EnvironmentVariables"] == legacy
-changes = calls.read_text()[len(before_migration):]
-assert changes.count("bootout") == 1 and changes.count("bootstrap") == 1
+assert agent.read_bytes() == previous
+changes = calls.read_text()[len(before_update):]
+assert restart in changes and "bootout" not in changes and "bootstrap" not in changes
 
 config.write_text("invalid")
 assert subprocess.run([listener, "-reload"]).returncode != 0
-assert calls.read_text().count(restart) == 2
+assert calls.read_text().count(restart) == 3
 (home / "loaded").unlink()
 install()
-assert calls.read_text().count(restart) == 2
+assert calls.read_text().count(restart) == 3
 
 os.environ.update(SHELL="/bin/bash", HOME=str(stage / "bash"))
 install("--no-setup")

@@ -1,12 +1,26 @@
+import CoreGraphics
 import Foundation
 
 enum HotkeyAgent {
     static let label = "io.github.cubicalmarks.winch-hotkey"
 
-    // Recheck the agent's config, which can differ from the invoking shell's.
-    static func reload() throws {
-        let home = ProcessInfo.processInfo.environment["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path
-        let file = URL(fileURLWithPath: home).appending(path: "Library/LaunchAgents/\(label).plist")
+    static var home: String {
+        ProcessInfo.processInfo.environment["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path
+    }
+
+    static var file: URL {
+        URL(fileURLWithPath: home).appending(path: "Library/LaunchAgents/\(label).plist")
+    }
+
+    static func configPath() throws -> String {
+        if FileManager.default.fileExists(atPath: file.path) {
+            return try configPath(for: file)
+        }
+        return HotkeyConfiguration.lookup(environment: ProcessInfo.processInfo.environment).file.path
+    }
+
+    // Editing, installation and reload must all use the job's settings.
+    static func configPath(for file: URL) throws -> String {
         guard let data = try? Data(contentsOf: file),
             let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
             plist["Label"] as? String == label,
@@ -14,15 +28,15 @@ enum HotkeyAgent {
         else {
             throw HotkeyError("No Winch login agent found. For a foreground listener, stop it with Control-C and run it again.")
         }
-        let arguments = plist["ProgramArguments"] as? [String] ?? []
+        guard let arguments = (plist["ProgramArguments"] ?? []) as? [String],
+            let environment = (plist["EnvironmentVariables"] ?? [:]) as? [String: String]
+        else { throw HotkeyError("Check the shortcut arguments and environment in \(file.path).") }
         guard let program = plist["Program"] as? String ?? arguments.first,
             URL(fileURLWithPath: program).resolvingSymlinksInPath() == executable.resolvingSymlinksInPath()
         else { throw HotkeyError("The login agent uses a different executable. Run -reload with that copy of winch-hotkey.") }
 
-        let environment = plist["EnvironmentVariables"] as? [String: String] ?? [:]
         let workingDirectory = URL(fileURLWithPath: plist["WorkingDirectory"] as? String ?? "/", isDirectory: true)
         let options = Array(arguments.dropFirst())
-        let config: HotkeyConfiguration
         switch options {
         case []:
             var settings = ["HOME": home]
@@ -33,19 +47,65 @@ enum HotkeyAgent {
                     settings[key] = value
                 }
             }
-            config = try HotkeyConfiguration.load(explicitPath: nil, environment: settings)
+            return HotkeyConfiguration.lookup(environment: settings).file.path
         case let args where args.count == 2 && args[0] == "-config" && !args[1].isEmpty && !args[1].hasPrefix("-"):
             let path = URL(fileURLWithPath: args[1], relativeTo: workingDirectory)
-            config = try HotkeyConfiguration.load(explicitPath: path.path)
+            return path.path
         default:
-            throw HotkeyError("Invalid login agent arguments. Expected only an optional -config PATH.")
+            throw HotkeyError("Check the shortcut arguments in the login agent. Expected only an optional -config PATH.")
         }
-        guard !config.bindings.isEmpty else { throw HotkeyError("Add at least one key binding before reloading.") }
+    }
 
+    static func validate(_ file: URL) throws -> HotkeyConfiguration {
+        let config = try HotkeyConfiguration.load(explicitPath: configPath(for: file))
+        guard !config.bindings.isEmpty else { throw HotkeyError("Add at least one key binding before reloading.") }
+        return config
+    }
+
+    static func reload() throws {
+        let config = try validate(file)
         guard try launchctl(["kickstart", "-k", "gui/\(getuid())/\(label)"]) != nil else {
             throw HotkeyError("Could not restart the login agent. Check that it is registered with launchd.")
         }
         print("Restart requested for winch-hotkey (\(config.bindings.count) bindings).")
+    }
+
+    enum Status: String {
+        case unloaded, stopped, starting, active
+    }
+
+    static func status() throws -> Status {
+        guard let listing = try launchctl(["list"]) else { throw HotkeyError("Could not query launchd.") }
+        return status(listing: listing) { pid in
+            let marker = "\(home)/.local/state/winch/listener.pid"
+            let ready = try? String(contentsOfFile: marker, encoding: .utf8)
+            return ready?.trimmingCharacters(in: .newlines) == String(pid) || hasKeyboardTap(pid: pid)
+        }
+    }
+
+    static func status(listing: String, ready: (pid_t) -> Bool) -> Status {
+        // launchctl list has three columns: PID, last exit status, label.
+        for line in listing.split(whereSeparator: \.isNewline) {
+            let fields = line.split(whereSeparator: \.isWhitespace)
+            guard fields.count == 3, fields[2] == label else { continue }
+            guard let pid = pid_t(fields[0]), pid > 0 else { return .stopped }
+            return ready(pid) ? .active : .starting
+        }
+        return .unloaded
+    }
+
+    // Setup can verify a live event tap even if the agent couldn't write its PID file.
+    // This reads tap metadata only. It never creates a tap or requests input access.
+    private static func hasKeyboardTap(pid: pid_t) -> Bool {
+        var count: UInt32 = 0
+        guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { return false }
+        var taps = [CGEventTapInformation](repeating: CGEventTapInformation(), count: Int(count))
+        let capacity = count
+        guard CGGetEventTapList(capacity, &taps, &count) == .success else { return false }
+        let keyDown: CGEventMask = 1 << CGEventType.keyDown.rawValue
+        return taps.prefix(Int(count)).contains {
+            $0.tappingProcess == pid && $0.enabled && $0.tapPoint == .cgSessionEventTap && $0.eventsOfInterest & keyDown != 0
+        }
     }
 
     private static func launchctl(_ arguments: [String]) throws -> String? {

@@ -160,3 +160,13 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     let move = presses.eventKey(keyCode: CGKeyCode(kVK_LeftArrow), flags: flags.union(.maskAlternate))
     #expect(presses.keyDown(move, isRepeat: false) == .run("move"))
 }
+
+@Test func listenerStatusRequiresTheExactJobAndItsLivePID() {
+    let label = HotkeyAgent.label
+    let unrelated = "42\t0\t\(label)-other\n"
+    #expect(HotkeyAgent.status(listing: unrelated, ready: { _ in true }) == .unloaded)
+    #expect(HotkeyAgent.status(listing: "-\t1\t\(label)", ready: { _ in true }) == .stopped)
+    let listing = unrelated + "123\t0\t\(label)\n"
+    #expect(HotkeyAgent.status(listing: listing, ready: { $0 == 42 }) == .starting)
+    #expect(HotkeyAgent.status(listing: listing, ready: { $0 == 123 }) == .active)
+}

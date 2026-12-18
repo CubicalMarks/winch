@@ -80,52 +80,10 @@ configure_path() {
     echo "  $line"
 }
 
-agent_setting() {
-    plutil -extract "EnvironmentVariables.$1" raw -expect string "$agent" 2>/dev/null || launchctl getenv "$1" || true
+select_config() {
+    config=$("$tools/winch-hotkey" -config-path)
 }
 
-# Resolve the listener's file even when its contents need repair. The shell
-# opening Setup.command may have different XDG settings from the login job.
-select_config() {
-    config_home=${XDG_CONFIG_HOME:-}
-    config_dirs=${XDG_CONFIG_DIRS:-}
-    user_home=$HOME
-    if [ -f "$agent" ]; then
-        if argument=$(plutil -extract ProgramArguments.1 raw "$agent" 2>/dev/null); then
-            if [ "$argument" != -config ] || ! config=$(plutil -extract ProgramArguments.2 raw "$agent" 2>/dev/null) ||
-                [ -z "$config" ] || plutil -extract ProgramArguments.3 raw "$agent" >/dev/null 2>&1; then
-                config=''
-                echo "Check the shortcut arguments in $agent." >&2
-                return 1
-            fi
-            case "$config" in
-                /*) ;;
-                *) working=$(plutil -extract WorkingDirectory raw "$agent" 2>/dev/null || echo /)
-                   config="${working%/}/$config" ;;
-            esac
-            return
-        fi
-        config_home=$(agent_setting XDG_CONFIG_HOME)
-        config_dirs=$(agent_setting XDG_CONFIG_DIRS)
-        user_home=$(agent_setting HOME)
-    fi
-    case "$config_home" in
-        /*) config="$config_home/winch/hotkeys.conf" ;;
-        *) config="${user_home:-$HOME}/.config/winch/hotkeys.conf" ;;
-    esac
-    if [ -f "$config" ] && [ -r "$config" ]; then return; fi
-    dirs="${config_dirs:-/etc/xdg}:"
-    while [ -n "$dirs" ]; do
-        dir=${dirs%%:*}
-        dirs=${dirs#*:}
-        case "$dir" in
-            /*) if [ -f "$dir/winch/hotkeys.conf" ] && [ -r "$dir/winch/hotkeys.conf" ]; then
-                    config="$dir/winch/hotkeys.conf"
-                    return
-                fi ;;
-        esac
-    done
-}
 products="winch winch-switch winch-hotkey"
 
 linked() {
@@ -141,12 +99,8 @@ check_links() {
         linked "$product" && continue
         path="$dest/$product"
         if [ -e "$path" ] || [ -L "$path" ]; then
-            # Upgrade standalone Winch tools only when their identity matches.
-            if [ -L "$path" ] || [ ! -f "$path" ] ||
-                ! codesign -dv "$path" 2>&1 | grep -Fxq "Identifier=io.github.cubicalmarks.$product"; then
-                echo "Keeping $path. Resolve the name conflict and run setup again." >&2
-                return 1
-            fi
+            echo "Keeping $path. Resolve the name conflict and run setup again." >&2
+            return 1
         fi
     done
 }
@@ -156,23 +110,12 @@ link_tools() {
     mkdir -p "$dest" || return 1
     for product in $products; do
         linked "$product" && continue
-        ln -sfh "$tools/$product" "$dest/$product" || return 1
+        ln -sh "$tools/$product" "$dest/$product" || return 1
         echo "  ✓ Linked $product"
     done
 }
 
-loaded() { launchctl print "$service" >/dev/null 2>&1; }
-
-ready() {
-    # Query the job, not every process with the same executable name.
-    pid=$(launchctl list "$label" 2>/dev/null | awk '$1 ~ /^"PID"$/ {sub(/;$/, "", $3); print $3; exit}')
-    if [ -z "$pid" ]; then
-        pid=$(launchctl print "$service" 2>/dev/null | awk '$1 == "pid" && $2 == "=" {print $3; exit}')
-    fi
-    case "$pid" in ''|0|*[!0-9]*) pid=''; return 1 ;; esac
-    if [ "$pid" = "$(cat "$state/listener.pid" 2>/dev/null || true)" ]; then return 0; fi
-    "$tools/WinchLauncher" --check-keyboard-tap "$pid"
-}
+loaded() { [ -f "$agent" ] && launchctl print "$service" >/dev/null 2>&1; }
 
 start_listener() {
     /bin/sh "$resources/install-agent.sh" "$HOME/.local" "$app"
@@ -182,7 +125,8 @@ check_listener() {
     remaining=60
     started=false
     while :; do
-        if ready; then
+        status=$("$tools/winch-hotkey" -status) || break
+        if [ "$status" = active ]; then
             echo "  ✓ Accessibility granted and keyboard shortcuts active."
             if cmp -s "$config" "$resources/hotkeys.conf"; then echo "Try ⌘ Tab to switch windows."; fi
             return 0
@@ -195,7 +139,7 @@ check_listener() {
         # A permission change may terminate the job. A plain kickstart leaves
         # an already running listener alone, even if it started since our check.
         if [ "$remaining" -eq 0 ]; then break; fi
-        if [ -z "$pid" ] && [ "$remaining" -le 58 ]; then
+        if [ "$status" = stopped ] && [ "$remaining" -le 58 ]; then
             if "$started"; then break; fi
             started=true
             launchctl kickstart "$service" || break
@@ -210,16 +154,6 @@ check_listener() {
     echo "Otherwise, grant access and open Winch.app to reload shortcuts."
     log=$(plutil -extract StandardErrorPath raw "$agent" 2>/dev/null || true)
     if [ -n "$log" ]; then echo "Listener log: $log"; fi
-}
-
-refresh() {
-    if [ -f "$agent" ] && loaded; then
-        if [ "$(plutil -extract EnvironmentVariables.WINCH_READY_FILE raw "$agent" 2>/dev/null || true)" = "$state/listener.pid" ]; then
-            "$tools/winch-hotkey" -reload
-        else
-            start_listener
-        fi
-    fi
 }
 
 offer_shortcuts() {
@@ -264,7 +198,7 @@ refresh_install() {
     elif [ "$mode" = finder ] && [ "$(cat "$state/setup")" = "$build" ]; then
         return 0
     fi
-    if refresh; then
+    if ! loaded || "$tools/winch-hotkey" -reload; then
         if [ -f "$state/setup" ]; then record_setup; fi
         if "$restored" && loaded; then check_listener; fi
     else
@@ -289,7 +223,7 @@ configure_shortcuts() {
     echo "Winch runs commands from your config. Allow Accessibility when prompted."
     echo "The switcher asks for Screen Recording for thumbnails on first use."
     if loaded; then
-        refresh || return 1
+        "$tools/winch-hotkey" -reload || return 1
     elif ask "Start winch-hotkey now and at login?" '[Y/n]'; then
         start_listener || return 1
     else
@@ -315,10 +249,43 @@ remove_agent() {
     echo "  ✓ Removed Winch login agent."
 }
 
+manage_startup() {
+    if [ ! -f "$agent" ]; then
+        configure_shortcuts || return 0
+    elif loaded; then
+        if ask "Stop shortcuts and remove the login agent?" '[y/N]'; then remove_agent; fi
+    elif ask "Start the installed login agent now?" '[Y/n]'; then
+        if start_listener; then check_listener; fi
+    elif ask "Remove the unloaded login agent?" '[y/N]'; then
+        remove_agent
+    fi
+}
+
+uninstall() {
+    ask "Remove the login agent and command links? Your config and shell profile will stay." '[y/N]' || return 0
+    remove_agent
+    for product in $products; do
+        if linked "$product"; then
+            unlink "$dest/$product"
+            echo "  ✓ Removed $product link."
+        fi
+    done
+    if [ -f "$state/setup" ]; then unlink "$state/setup"; fi
+    echo "  ✓ Kept your config and shell profile."
+    if open -R "$app" 2>/dev/null; then
+        printf '\nMove the selected Winch.app to the Trash to finish.\n'
+    else
+        printf '\nMove %s to the Trash to finish.\n' "$app"
+    fi
+    finish "Winch cleanup complete."
+    exit 0
+}
+
 manage() {
     while :; do
         echo
-        if ready; then echo "  ✓ Keyboard shortcuts active"; else echo "  • Keyboard shortcut status unconfirmed"; fi
+        status=$("$tools/winch-hotkey" -status) || status=unknown
+        if [ "$status" = active ]; then echo "  ✓ Keyboard shortcuts active"; else echo "  • Keyboard shortcut status unconfirmed"; fi
         if all_linked; then echo "  ✓ Terminal commands linked"; fi
         if [ -f "$agent" ]; then
             if loaded; then echo "  ✓ Login agent loaded"; else echo "  • Login agent installed but unloaded"; fi
@@ -329,42 +296,19 @@ manage() {
             1) select_config || continue
                if [ -f "$config" ]; then open -e "$config"; else configure_shortcuts || continue; fi ;;
             2) if "$tools/winch-hotkey" -reload; then check_listener; fi ;;
-            3) if [ -f "$agent" ] && loaded; then
-                   if ask "Stop shortcuts and remove the login agent?" '[y/N]'; then remove_agent; fi
-               elif [ -f "$agent" ] && ask "Start the installed login agent now?" '[Y/n]'; then
-                   if start_listener; then check_listener; fi
-               elif [ -f "$agent" ]; then
-                   if ask "Remove the unloaded login agent?" '[y/N]'; then remove_agent; fi
-               else configure_shortcuts || continue; fi ;;
+            3) manage_startup ;;
             4) if loaded; then check_listener; else echo "Start shortcuts first to check listener permissions."; fi
                if "$tools/winch" -check-accessibility; then echo "Terminal has Accessibility access."
                else echo "Terminal needs Accessibility for window commands."; fi ;;
             5) return ;;
-            6) if ask "Remove the login agent and command links? Your config and shell profile will stay." '[y/N]'; then
-                   remove_agent
-                   for product in $products; do
-                       if linked "$product"; then
-                           unlink "$dest/$product"
-                           echo "  ✓ Removed $product link."
-                       fi
-                   done
-                   if [ -f "$state/setup" ]; then unlink "$state/setup"; fi
-                   echo "  ✓ Kept your config and shell profile."
-                   if open -R "$app" 2>/dev/null; then
-                       printf '\nMove the selected Winch.app to the Trash to finish.\n'
-                   else
-                       printf '\nMove %s to the Trash to finish.\n' "$app"
-                   fi
-                   finish "Winch cleanup complete."
-                   exit 0
-               fi ;;
+            6) uninstall ;;
             q|Q|'') finish "Winch menu closed."; exit 0 ;;
         esac
     done
 }
 
 needs_links() {
-    if [ "$mode" = update ]; then [ ! -f "$state/setup" ]; else ! "$interactive"; fi
+    [ "$mode" != update ] && ! "$interactive"
 }
 
 if [ "${2:-}" = --preflight ]; then

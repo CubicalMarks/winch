@@ -33,23 +33,4 @@ func launch() async {
     }
 }
 
-// Setup can verify a live event tap even if the agent couldn't write its PID file.
-// This reads tap metadata only. It never creates a tap or requests input access.
-func hasKeyboardTap(pid: pid_t) -> Bool {
-    var count: UInt32 = 0
-    guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { return false }
-    var taps = [CGEventTapInformation](repeating: CGEventTapInformation(), count: Int(count))
-    let capacity = count
-    guard CGGetEventTapList(capacity, &taps, &count) == .success else { return false }
-    let keyDown: CGEventMask = 1 << CGEventType.keyDown.rawValue
-    return taps.prefix(Int(count)).contains {
-        $0.tappingProcess == pid && $0.enabled && $0.tapPoint == .cgSessionEventTap && $0.eventsOfInterest & keyDown != 0
-    }
-}
-
-if CommandLine.arguments.dropFirst().first == "--check-keyboard-tap" {
-    guard CommandLine.arguments.count == 3, let pid = pid_t(CommandLine.arguments[2]), pid > 0 else { exit(1) }
-    exit(hasKeyboardTap(pid: pid) ? 0 : 1)
-}
-
 await launch()
