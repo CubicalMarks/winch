@@ -1,15 +1,15 @@
 import Winch
 
 struct DesktopCommand {
-    static let usage = "winch desktop left|right|<number>"
+    static let usage = "winch desktop prev|next|<number>"
 
     let selection: SpaceSelection
 
     init?(arguments: ArraySlice<String>) {
         guard arguments.count == 1, let argument = arguments.first else { return nil }
         switch argument {
-        case "left": selection = .left
-        case "right": selection = .right
+        case "prev": selection = .previous
+        case "next": selection = .next
         default:
             guard let number = Int(argument), number > 0 else { return nil }
             selection = .number(number)

@@ -3,8 +3,8 @@ import Darwin
 import Foundation
 
 package enum SpaceSelection: Equatable {
-    case left
-    case right
+    case previous
+    case next
     case number(Int)
 }
 
@@ -190,8 +190,8 @@ package final class Spaces {
 
         let target: Int
         switch selection {
-        case .left: target = start - 1
-        case .right: target = start + 1
+        case .previous: target = start - 1
+        case .next: target = start + 1
         case .number(let number):
             guard number > 0 else { return nil }
             target = number - 1

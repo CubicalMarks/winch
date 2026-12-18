@@ -115,19 +115,19 @@
         <div>
           <p class="label">Interactive demo</p>
           <h2>Try a shortcut.</h2>
-          <p><code>winch-hotkey</code> binds global keyboard shortcuts to shell commands. Click a shortcut to open the switcher or snap a window into place.</p>
+          <p><code>winch-hotkey</code> binds global keyboard shortcuts to shell commands. Try these custom bindings, or download the <a href="examples/hotkeys.conf" download>default shortcuts</a>.</p>
           <div class="bindings" role="group" aria-label="Simulate a shortcut">
             <button data-binding="alt - space : winch-switch" aria-expanded="false" aria-controls="shortcut-picker">Open switcher <span><kbd>⌥</kbd><kbd>Space</kbd></span></button>
             <button data-binding="ctrl + alt - tab : winch focus last">Focus last <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Tab</kbd></span></button>
-            <button data-binding="ctrl + alt - left : winch snap left">Snap left <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>←</kbd></span></button>
-            <button data-binding="ctrl + alt - right : winch snap right">Snap right <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>→</kbd></span></button>
+            <button data-binding="ctrl + alt - 1 : winch snap left">Snap left <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>1</kbd></span></button>
+            <button data-binding="ctrl + alt - 3 : winch snap right">Snap right <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>3</kbd></span></button>
             <button data-binding="shift + alt - h : winch move edge left">Left edge <span><kbd>⇧</kbd><kbd>⌥</kbd><kbd>H</kbd></span></button>
             <button data-binding="shift + alt - l : winch move edge right">Right edge <span><kbd>⇧</kbd><kbd>⌥</kbd><kbd>L</kbd></span></button>
-            <button data-binding="shift + ctrl - left : winch decrease horizontal -step 160">Narrower <span><kbd>⇧</kbd><kbd>⌃</kbd><kbd>←</kbd></span></button>
-            <button data-binding="shift + ctrl - right : winch increase horizontal -step 160">Wider <span><kbd>⇧</kbd><kbd>⌃</kbd><kbd>→</kbd></span></button>
-            <button data-binding="shift + alt - c : winch move center">Center <span><kbd>⇧</kbd><kbd>⌥</kbd><kbd>C</kbd></span></button>
+            <button data-binding="fn + ctrl - left : winch decrease horizontal -step 160">Narrower <span><kbd>Fn</kbd><kbd>⌃</kbd><kbd>←</kbd></span></button>
+            <button data-binding="fn + ctrl - right : winch increase horizontal -step 160">Wider <span><kbd>Fn</kbd><kbd>⌃</kbd><kbd>→</kbd></span></button>
+            <button data-binding="ctrl + alt - c : winch move center">Center <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span></button>
             <button data-binding="ctrl + alt - return : winch snap fill">Fill <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>↵</kbd></span></button>
-            <button data-binding="shift + cmd - z : winch zen">Toggle Zen <span><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></span></button>
+            <button data-binding="ctrl + alt - z : winch zen">Toggle Zen <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Z</kbd></span></button>
             <button data-binding="ctrl + alt - backspace : winch undo">Undo <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌫</kbd></span></button>
           </div>
           <a href="docs.html#configuration">Configure hotkeys →</a>
@@ -215,7 +215,7 @@
         <summary>Desktops &amp; window picker</summary>
         <div>
           <dl>
-            <dt>winch desktop 2</dt><dd>Jump to the second Space on the display under the pointer. Use <code>left</code> or <code>right</code> for adjacent Spaces.</dd>
+            <dt>winch desktop 2</dt><dd>Jump to the second Space on the display under the pointer. Use <code>prev</code> or <code>next</code> for adjacent Spaces.</dd>
             <dt>winch-switch</dt><dd>Type to search windows on active Spaces. Use Tab or the arrow keys to select, Return to switch and Escape to cancel.</dd>
             <dt>winch-switch -desktop=all</dt><dd>Include other Spaces. Use <code>-desktop=screen</code> to limit results to the current screen’s active Space.</dd>
             <dt>winch-switch -style=list</dt><dd>Choose a list, <code>icons</code> or <code>thumbnails</code>. Add <code>-app</code> to show one window per app.</dd>
@@ -239,7 +239,8 @@
         <p class="label">Get started</p>
         <h2>Install Winch.</h2>
         <p>For Apple Silicon Macs running macOS 26 or later.</p>
-        <a class="button secondary" href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.zip"><span aria-hidden="true">↓</span> Download ZIP</a>
+        <a class="button secondary" href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg"><span aria-hidden="true">↓</span> Download DMG</a>
+        <p>Drag Winch.app into Applications, then open it to set up shortcuts in Terminal.</p>
       </div>
       <div class="steps">
         <h3>Install or update in Terminal</h3>
@@ -247,7 +248,7 @@
           <button hidden aria-live="polite">Copy</button>
           <pre><code>curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh</code></pre>
         </div>
-        <p>The installer puts all three tools in <code>~/.local/bin</code>. Make sure it’s on your <a href="docs.html#install"><code>PATH</code></a>.</p>
+        <p>This installs Winch in <code>~/Applications</code>. Both methods offer optional command links in <code>~/.local/bin</code>. <a href="docs.html#install">Installation guide</a></p>
         <details>
           <summary>Build from source</summary>
           <div>

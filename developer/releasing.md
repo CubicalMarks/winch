@@ -1,8 +1,8 @@
 # Releasing Winch
 
 This guide is for maintainers. GitHub builds the Apple Silicon executables.
-A maintainer signs those binaries on a Mac, submits the signed ZIP to Apple,
-then uploads it to an existing GitHub draft. Publishing is a separate manual step.
+A maintainer signs those binaries on a Mac, submits the signed DMG to Apple,
+then uploads the verified assets to an existing GitHub draft. Publishing is a separate manual step.
 
 ## Rehearse locally
 
@@ -15,7 +15,21 @@ for GitHub and Apple. They need no release credentials, tags or uploads.
 tag is `v0.0.0-local`. Those files are for testing only. The generated installer
 expects a public, versioned download URL.
 
+## Preview the disk image
+
+Run `make dmg-tools` once per checkout to install the pinned disk image tools in
+`build/dmg-env`. Then run `make dmg-preview` and open `build/Winch-preview.dmg`.
+This preview uses the local ad-hoc app and does not contact Apple or GitHub.
+Check the icons, labels and drag target at normal and Retina resolutions.
+
+`scripts/DiskImage.swift` draws the background using the website landscape.
+`scripts/build-dmg.py` positions the icons without scripting Finder. Leave
+the app’s extension visibility to Finder. Setting it on the app adds metadata
+that breaks strict code signature verification.
+
 ## Set up the signing Mac once
+
+Run `make dmg-tools` before signing if you skipped the preview.
 
 1. Install a recent GitHub CLI with `gh attestation verify` support. Run
    `gh auth status` and confirm your account can read Actions artifacts and
@@ -68,7 +82,7 @@ the Git configuration step for a new clone. The Keychain profile is per user.
    make sign-release RELEASE_TAG=v0.1.0
    ```
 
-5. Check the draft, release notes and all three assets before manually
+5. Check the draft, release notes and all four assets before manually
    publishing on GitHub. Download the assets together into a fresh directory
    and run `shasum -a 256 -c SHA256SUMS`. Test the installer from a clean Mac
    after publication. The versioned URL is unavailable to anonymous users
@@ -82,18 +96,11 @@ uses [GitHub attestations](https://cli.github.com/manual/gh_attestation_verify)
 to check the repository, workflow, tag, commit and GitHub-hosted runner.
 Provenance identifies the build. Maintainers still need to review the code.
 
-Only `winch`, `winch-switch` and `winch-hotkey` are accepted. The script
-verifies the input signatures and repackages the arm64 binaries without
-recompiling or executing them. Each gets its existing identifier, hardened
-runtime, secure timestamp and a Developer ID signature. The installer checks
-the signing team and executable identifiers as well as the ZIP digest.
+The ZIP contains one app, `Winch.app`. The signing script checks the exact file list and verifies the app and nested code before repackaging the arm64 binaries without recompiling or executing them. It signs all three tools and then seals the app with `WinchLauncher` as its main executable. The launcher opens the bundled `Setup.command` in Terminal. The curl installer verifies the ZIP checksum, signing team and identifiers, then calls the same script directly. The LaunchAgent starts `winch-hotkey` directly at login.
 
-Apple receives the signed `winch-macos-arm64.zip`. Only an `Accepted` response
-allows the upload of that exact ZIP, its `SHA256SUMS` and the regenerated
-`install.sh`. The GitHub attestation covers the input ZIP, whose bytes change
-during signing. Apple [doesn't support stapling tickets to standalone binaries
-or ZIPs](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
-Gatekeeper may need network access to retrieve the ticket.
+The local script creates a compressed disk image from that ZIP with a link to Applications, signs it and submits it to Apple. Only an accepted image with a validated stapled ticket can proceed. It regenerates `SHA256SUMS` after stapling, then uploads the DMG, ZIP, checksums and `install.sh`. The ZIP contains the identical signed app and may require network access to retrieve its ticket. The GitHub attestation covers the input ZIP. [Apple’s notarization guide](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+
+For a clean VM check, download the DMG in Safari. Open the app on the mounted image to verify the move reminder. Drag it into Applications, eject the image and open the installed copy. Decline CLI links and accept shortcuts. Verify the permission prompts, Command–Tab thumbnails, the login item name and shortcuts after logging in again. Reopen Winch to exercise management and uninstall. Use a fresh snapshot for the curl installer.
 
 ## If something fails
 

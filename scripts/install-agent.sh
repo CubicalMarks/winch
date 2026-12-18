@@ -1,12 +1,18 @@
 #!/bin/sh
 set -eu
 
-bin_dir=$(cd "$1/bin" && pwd -P)
-binary="$bin_dir/winch-hotkey"
+tools="$1/bin"
+search_path="$tools"
 label=io.github.cubicalmarks.winch-hotkey
 agent_dir="$HOME/Library/LaunchAgents"
 agent="$agent_dir/$label.plist"
 template="docs/examples/$label.plist"
+if [ -n "${2:-}" ]; then
+    tools="$2/Contents/MacOS"
+    template="$2/Contents/Resources/$label.plist"
+    search_path="$tools:$search_path"
+fi
+binary="$tools/winch-hotkey"
 domain="gui/$(id -u)"
 service="$domain/$label"
 
@@ -26,7 +32,7 @@ if [ ! -e "$agent" ] && [ ! -L "$agent" ]; then
     cp "$template" "$temporary_agent"
     plutil -replace ProgramArguments -array "$temporary_agent"
     plutil -insert ProgramArguments.0 -string "$binary" "$temporary_agent"
-    plutil -replace EnvironmentVariables.PATH -string "$bin_dir:/opt/homebrew/bin:/opt/local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$temporary_agent"
+    plutil -replace EnvironmentVariables.PATH -string "$search_path:/opt/homebrew/bin:/opt/local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$temporary_agent"
     plutil -replace StandardErrorPath -string "$log_dir/hotkey.log" "$temporary_agent"
     case "${XDG_CONFIG_HOME:-}" in
         /*) plutil -insert EnvironmentVariables.XDG_CONFIG_HOME -string "$XDG_CONFIG_HOME" "$temporary_agent" ;;
@@ -34,54 +40,38 @@ if [ ! -e "$agent" ] && [ ! -L "$agent" ]; then
     if [ -n "${XDG_CONFIG_DIRS:-}" ]; then
         plutil -insert EnvironmentVariables.XDG_CONFIG_DIRS -string "$XDG_CONFIG_DIRS" "$temporary_agent"
     fi
+    if [ -n "${2:-}" ]; then
+        mkdir -p "$HOME/.local/state/winch"
+        plutil -insert EnvironmentVariables.WINCH_READY_FILE -string "$HOME/.local/state/winch/listener.pid" "$temporary_agent"
+        plutil -insert AssociatedBundleIdentifiers -string "$label" "$temporary_agent"
+    fi
     plist="$temporary_agent"
 fi
 
-plutil -lint -s "$plist"
-actual_label=$(plutil -extract Label raw "$plist")
-actual_binary=$(plutil -extract Program raw "$plist" 2>/dev/null || plutil -extract ProgramArguments.0 raw "$plist")
-if [ "$actual_label" != "$label" ] || [ "$actual_binary" != "$binary" ]; then
-    printf 'The LaunchAgent at %s uses a different label or binary. Check its Label, Program and ProgramArguments.\n' "$plist" >&2
-    exit 1
-fi
-
-agent_environment() {
-    plutil -extract "EnvironmentVariables.$1" raw -expect string "$plist" 2>/dev/null || launchctl getenv "$1"
-}
-
-# launchd uses ProgramArguments[0] as argv[0]. The rest are the listener's CLI arguments.
-argument_count=$(plutil -extract ProgramArguments raw -expect array "$plist" 2>/dev/null || printf '0')
-set --
-index=1
-while [ "$index" -lt "$argument_count" ]; do
-    argument=$(plutil -extract "ProgramArguments.$index" raw -expect string -n "$plist" && printf '.')
-    argument=${argument%.}
-    case "$argument" in
-        -check|-help)
-            printf 'The LaunchAgent must start the listener. Remove %s from ProgramArguments.\n' "$argument" >&2
-            exit 1
-            ;;
-    esac
-    set -- "$@" "$argument"
-    index=$((index + 1))
-done
-
-working_dir=$(plutil -extract WorkingDirectory raw -expect string "$plist" 2>/dev/null || printf '/')
-agent_home=$(agent_environment HOME || true)
-agent_config_home=$(agent_environment XDG_CONFIG_HOME || true)
-agent_config_dirs=$(agent_environment XDG_CONFIG_DIRS || true)
-(
-    cd "$working_dir"
-    HOME="${agent_home:-$HOME}" XDG_CONFIG_HOME="$agent_config_home" XDG_CONFIG_DIRS="$agent_config_dirs" "$binary" "$@" -check
-)
-
-if [ "$plist" != "$agent" ]; then
-    # Publish only after preflight, without replacing an existing agent.
+# Validate the actual launch arguments and config before touching the job.
+# Existing plists belong to the user. Never replace or migrate them.
+"$binary" -check-agent "$plist"
+was_loaded=false
+if launchctl print "$service" >/dev/null 2>&1; then
+    if [ "$plist" != "$agent" ]; then
+        echo "A job named $label is already loaded without a matching plist." >&2
+        exit 1
+    fi
+    was_loaded=true
+    launchctl bootout "$service"
+elif [ "$plist" != "$agent" ]; then
     ln "$plist" "$agent"
 fi
-if launchctl print "$service" >/dev/null 2>&1; then
-    # Reload so launchd uses the same plist that passed preflight.
-    launchctl bootout "$service"
+if ! launchctl bootstrap "$domain" "$agent"; then
+    echo "Couldn’t register the Winch login agent." >&2
+    if [ "$plist" != "$agent" ] && [ "$plist" -ef "$agent" ]; then unlink "$agent"; fi
+    if "$was_loaded" && [ -f "$agent" ]; then
+        if launchctl bootstrap "$domain" "$agent"; then
+            echo "Re-registered the previous login agent." >&2
+        else
+            echo "Kept $agent but couldn’t start it. Choose Manage startup to retry." >&2
+        fi
+    fi
+    exit 1
 fi
-launchctl bootstrap "$domain" "$agent"
 printf 'LaunchAgent registered at %s\n' "$agent"

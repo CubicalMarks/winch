@@ -7,7 +7,6 @@
     digest='@SHA256@'
     archive=winch-macos-arm64.zip
     url="https://github.com/CubicalMarks/winch/releases/download/$tag/$archive"
-    dest="${HOME:?}/.local/bin"
 
     if [ "$(uname -s)" != Darwin ] || [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]; then
         echo "Winch requires macOS 26 or later." >&2
@@ -20,6 +19,11 @@
         exit 1
     fi
 
+    mode=${1:-auto}
+    case "$mode" in
+        auto|--setup|--no-setup) ;;
+        *) echo "Usage: sh -s -- [--setup | --no-setup]" >&2; exit 1 ;;
+    esac
     stage=$(mktemp -d)
     trap 'rm -rf "$stage"' EXIT
     echo "Downloading Winch $tag..."
@@ -27,33 +31,53 @@
     (cd "$stage" && printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -)
     ditto -x -k "$stage/$archive" "$stage/bin"
 
-    set -- winch winch-switch winch-hotkey
+    label=io.github.cubicalmarks.winch-hotkey
+    app="${HOME:?}/Applications/Winch.app"
+    if [ -d /Applications/Winch.app ] && [ ! -d "$app" ]; then
+        echo "Winch is installed in /Applications. Update it using the DMG and open Winch.app." >&2
+        exit 1
+    fi
+    if [ -d "$app" ] && [ "$mode" = auto ]; then mode=update; fi
+    incoming="$stage/bin/Winch.app"
+    tools="$app/Contents/MacOS"
+
+    codesign --verify --deep --strict "$incoming"
+    if [ -L "$app" ] || { [ -e "$app" ] && [ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" != "$label" ]; }; then
+        echo "Refusing to replace an unrelated app at $app" >&2
+        exit 1
+    fi
+
+    set -- winch winch-switch winch-hotkey WinchLauncher
     for product do
-        binary="$stage/bin/$product"
+        binary="$incoming/Contents/MacOS/$product"
         if [ ! -f "$binary" ] || [ ! -x "$binary" ] || [ -L "$binary" ]; then
             echo "Invalid or missing executable: $product" >&2
             exit 1
         fi
         if [ -n "$team" ]; then
+            target="$binary"
+            identifier="io.github.cubicalmarks.$product"
+            if [ "$product" = WinchLauncher ]; then target="$incoming"; identifier="$label"; fi
             codesign --verify --strict --all-architectures \
-                -R="anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\" and identifier \"io.github.cubicalmarks.$product\"" "$binary"
-        else
-            codesign --verify --strict --all-architectures "$binary"
-        fi
-        if [ -L "$dest/$product" ] || [ -d "$dest/$product" ]; then
-            echo "Refusing to replace $dest/$product" >&2
-            exit 1
+                -R="anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\" and identifier \"$identifier\"" "$target"
         fi
     done
 
-    mkdir -p "$dest"
-    for product do
-        install -C -m 755 "$stage/bin/$product" "$dest/$product"
-    done
-    echo "Installed Winch $tag in $dest"
-    case ":$PATH:" in
-        *":$dest:"*) ;;
-        *) echo "Add $dest to your PATH to run winch." ;;
-    esac
-    echo "Run $dest/winch -help to get started."
+    # Check mandatory links before replacing the app. Interactive setup can
+    # skip them, and ordinary updates preserve a previous opt-out.
+    /bin/sh "$incoming/Contents/Resources/Setup.command" "$mode" --preflight "$tools"
+
+    mkdir -p "$HOME/Applications"
+    # Replace the entire signed bundle so stale files cannot invalidate its seal.
+    if [ -e "$app" ]; then mv "$app" "$stage/previous.app"; fi
+    if ! mv "$incoming" "$app"; then
+        if [ -d "$stage/previous.app" ]; then mv "$stage/previous.app" "$app"; fi
+        exit 1
+    fi
+    # Register the app before launchd reads AssociatedBundleIdentifiers.
+    PATH="$PATH:/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support" \
+        lsregister -f "$app" || echo "Could not register Winch.app with Launch Services." >&2
+
+    echo "Installed Winch $tag in $app."
+    /bin/sh "$app/Contents/Resources/Setup.command" "$mode"
 )

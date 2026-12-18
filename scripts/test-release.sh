@@ -1,9 +1,12 @@
 #!/bin/sh
 set -eu
 
-cd build/release
+scripts="$PWD/scripts"
+release="$PWD/build/release"
+cd "$release"
 shasum -a 256 -c SHA256SUMS
 stage=$(mktemp -d)
+stage=$(cd "$stage" && pwd -P)
 trap 'rm -rf "$stage"' EXIT
 export HOME="$stage/test home"
 export PATH="$stage:$PATH"
@@ -13,7 +16,12 @@ dest="$HOME/.local/bin"
 cp "$archive" "$fixture"
 ditto -x -k "$archive" "$stage/expected"
 
-# Exercise the generated script unchanged, substituting only the HTTPS download.
+# Redirect the system-wide app probe only in the temporary installer copy.
+# A developer's installed Winch must not affect the test or be modified by it.
+export system_app="$stage/System Applications/Winch.app"
+sed 's|\[ -d /Applications/Winch.app \]|[ -d "$system_app" ]|' install.sh > "$stage/install.sh"
+cd "$stage"
+
 cat > "$stage/curl" <<'EOF'
 #!/bin/sh
 set -eu
@@ -21,7 +29,15 @@ set -eu
 [ "$5" = -o ]
 cp "$fixture" "$6"
 EOF
-chmod +x "$stage/curl"
+cat > "$stage/lsregister" <<'EOF'
+#!/bin/sh
+set -eu
+[ "$1" = -f ] && [ "$2" = "$HOME/Applications/Winch.app" ]
+touch "$HOME/registered"
+EOF
+# No real launchd jobs participate, even with an active Winch on the host.
+printf '#!/bin/sh\nexit 1\n' > "$stage/launchctl"
+chmod +x "$stage/curl" "$stage/lsregister" "$stage/launchctl"
 
 # Simulate Intel and Rosetta without changing the host shell.
 mkdir "$stage/x86"
@@ -44,6 +60,12 @@ fi
 grep -q 'requires Apple Silicon' "$stage/log"
 test ! -e "$dest"
 
+mkdir -p "$system_app"
+if /bin/sh < install.sh > "$stage/log" 2>&1; then exit 1; fi
+grep -q 'Winch is installed in /Applications' "$stage/log"
+test ! -e "$HOME/Applications/Winch.app"
+rmdir "$system_app"
+
 # An installer configured for Developer ID must reject an ad-hoc signature
 # even when the archive matches the embedded checksum.
 sed "s/^    team=''/    team='TESTTEAM01'/" install.sh > "$stage/distribution.sh"
@@ -55,13 +77,36 @@ grep -q 'code failed to satisfy' "$stage/log"
 test ! -e "$dest"
 
 check_install() {
-    cat install.sh | /bin/sh
+    cat install.sh | /bin/sh -s -- --no-setup
     for product in winch winch-switch winch-hotkey; do
         test -x "$dest/$product"
-        cmp "$stage/expected/$product" "$dest/$product"
+        test "$(readlink "$dest/$product")" = "$HOME/Applications/Winch.app/Contents/MacOS/$product"
+        cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
     done
+    test -f "$HOME/registered"
+    codesign --verify --deep --strict "$HOME/Applications/Winch.app"
+    "$dest/winch" -help >/dev/null
+    "$dest/winch-switch" -help >/dev/null
     "$dest/winch-hotkey" -help >/dev/null
 }
+
+# Existing apps and links with unrelated targets must survive an install.
+mkdir -p "$HOME/Applications/Winch.app" "$dest"
+touch "$HOME/Applications/Winch.app/unrelated"
+if /bin/sh < install.sh > "$stage/log" 2>&1; then exit 1; fi
+test -f "$HOME/Applications/Winch.app/unrelated"
+mv "$HOME/Applications/Winch.app" "$stage/unrelated"
+ln -s "$stage/unrelated/unrelated" "$dest/winch"
+if /bin/sh < install.sh > "$stage/log" 2>&1; then exit 1; fi
+test -L "$dest/winch"
+test ! -e "$HOME/Applications/Winch.app"
+unlink "$dest/winch"
+
+echo "unrelated" > "$dest/winch"
+if /bin/sh -s -- --no-setup < install.sh > "$stage/log" 2>&1; then exit 1; fi
+grep -qx unrelated "$dest/winch"
+test ! -e "$HOME/Applications/Winch.app"
+unlink "$dest/winch"
 
 check_install
 check_install
@@ -69,7 +114,8 @@ mkdir -p "$HOME/.config/winch"
 config="$HOME/.config/winch/hotkeys.conf"
 echo "user settings" > "$config"
 for product in winch winch-switch winch-hotkey; do
-    echo "old version" > "$dest/$product"
+    unlink "$dest/$product"
+    cp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
 done
 
 printf 'corrupt' >> "$fixture"
@@ -79,11 +125,21 @@ if cat install.sh | /bin/sh > "$stage/log" 2>&1; then
 fi
 grep -q FAILED "$stage/log"
 for product in winch winch-switch winch-hotkey; do
-    grep -qx "old version" "$dest/$product"
+    test ! -L "$dest/$product"
+    cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
 done
 
-cp "$archive" "$fixture"
+cp "$release/$archive" "$fixture"
+# Even identically signed standalone tools belong to the user.
+if /bin/sh -s -- --no-setup < install.sh > "$stage/log" 2>&1; then exit 1; fi
+grep -Fq "Keeping $dest/winch." "$stage/log"
+for product in winch winch-switch winch-hotkey; do
+    test ! -L "$dest/$product"
+    cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
+    unlink "$dest/$product"
+done
 check_install
 grep -qx "user settings" "$config"
 PATH="$stage/x86:$PATH" translated=1 /bin/sh < install.sh
+/usr/bin/python3 -B "$scripts/test-onboarding.py" "$stage"
 echo "Release installation tests passed"

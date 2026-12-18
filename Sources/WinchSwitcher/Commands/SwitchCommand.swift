@@ -38,6 +38,7 @@ struct SwitchCommand: Equatable {
         Selecting a minimized window restores it.
         With -hold, run the shortcut again to cycle and release the modifier to switch.
         Press S while holding the modifier to keep the picker open for search. Release, type, and press Return.
+        The first thumbnail invocation requests Screen Recording before opening the picker.
         Thumbnail width defaults to \(defaultThumbnailWidth) screen points.
         -fade animates the panel in and out in \(defaultFadeMilliseconds) ms per direction.
         Pass \(fadeMillisecondsRange.lowerBound)–\(fadeMillisecondsRange.upperBound) ms to set the duration. 0 or Reduce Motion disables the panel fade.
@@ -126,8 +127,7 @@ struct SwitchCommand: Equatable {
             guard display != nil else { throw WinchError("Could not find a display for the window switcher.") }
         }
         let source = desktop.focusedWindowIdentity
-        let previewsAvailable = wantsPreviews && CGPreflightScreenCaptureAccess()
-        let panelStyle: SwitchStyle = wantsPreviews && !previewsAvailable ? .icons : style
+        var previewsAvailable = wantsPreviews && CGPreflightScreenCaptureAccess()
         timing?.mark("scope_and_permissions")
 
         var recent: [WindowIdentity] = []
@@ -137,9 +137,13 @@ struct SwitchCommand: Equatable {
             requestPermission = shouldRequestPreviewAccess(available: previewsAvailable, launcher: getppid(), history: &history)
         }
         timing?.mark("history")
-        defer {
-            if requestPermission { _ = CGRequestScreenCaptureAccess() }
+        // Request outside the history lock and before presenting or committing a selection.
+        if requestPermission {
+            previewsAvailable = CGRequestScreenCaptureAccess()
+            // A release during the permission dialog must not switch windows.
+            if let hold, !NSEvent.modifierFlags.contains(hold.modifier) { return }
         }
+        let panelStyle: SwitchStyle = wantsPreviews && !previewsAvailable ? .icons : style
         let desktops = Spaces()
         if desktopScope == .all && desktops == nil {
             throw WinchError("All-desktops switching is unavailable on this macOS version.")

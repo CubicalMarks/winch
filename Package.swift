@@ -17,6 +17,7 @@ let package = Package(
         .executableTarget(name: "WinchCLI", dependencies: ["Winch"]),
         .executableTarget(name: "WinchSwitch", dependencies: ["WinchSwitcher"]),
         .executableTarget(name: "WinchHotkey"),
+        .executableTarget(name: "WinchLauncher"),
         .testTarget(name: "WinchTests", dependencies: ["Winch", "WinchCLI", "WinchSwitcher", "WinchHotkey"]),
     ]
 )

@@ -83,3 +83,8 @@ article .snippet button { top: 14px; bottom: auto }
   article .snippet:has(button:not([hidden])) pre { padding-bottom: 58px }
   article .snippet button { top: auto; bottom: 12px }
 }
+
+article table { border-collapse: collapse; width: 100%; text-align: left; overflow-wrap: anywhere }
+article th, article td { padding: .55em .75em; border-bottom: 1px solid var(--line); vertical-align: top }
+article th { background: var(--tint) }
+article td:first-child { font-weight: 600 }
