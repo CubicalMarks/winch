@@ -218,6 +218,10 @@ Choose `topLeft`, `top`, `topRight`, `left`, `center`, `right`, `bottomLeft`, `b
 winch snap left
 winch snap center
 winch snap right
+winch snap up
+winch snap down
+winch snap up -fill
+winch snap down -fill -cycle -gap 12
 winch snap topLeft
 winch snap topRight
 winch snap bottomLeft
@@ -225,20 +229,22 @@ winch snap bottomRight
 winch snap fill
 winch snap center -cycle thirds
 winch snap right -cycle -gap 12
+winch snap down -cycle -gap 12
 winch snap topLeft -gap 12
 ```
 
-`left`, `center` and `right` use half the usable width and full height. Corners take a quarter. `fill` uses the entire usable area. Apps may limit size or position.
+`left`, `center` and `right` use half the usable width and full height. `up` and `down` keep the window’s width and horizontal position and use half the usable height. Add `-fill` to `up` or `down` to span the usable width in one step. Corners take a quarter. `fill` uses the entire usable area. Apps may limit size or position.
 
-**Cycle widths** by repeating a left, center or right snap.
+Repeat a snap with `-cycle` to change the width or height.
 
-- `-cycle` — ⅓ → ½ → ⅔ → ¾ → ¼
+- `-cycle` or `-cycle all` for left, center and right — ⅓ → ½ → ⅔ → ¾ → ¼
+- `-cycle` or `-cycle all` for up and down — ½ → ⅔ → ¾ → ¼ → ⅓
 - `-cycle thirds` — ½ → ⅔ → ⅓
 - `-cycle fourths` — ½ → ¾ → ¼
 
-Winch matches the current frame to a step or starts at the first width. It remembers the requested step even if the app limits width.
+Winch matches the current frame to a step or starts at the first step. It remembers the requested step even if the app limits the window size.
 
-`-gap` sets spacing in whole screen points and defaults to 0. `-gap 12` leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush.
+`-gap` sets spacing in whole screen points and defaults to 0. `-gap 12` leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For `up` and `down`, the gap applies only vertically unless you add `-fill`, which also applies the left and right margins.
 
 ### Undo a window change
 

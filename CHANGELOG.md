@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Keep the current column and snap to the top or bottom half with `winch snap up` and `winch snap down`. Add `-fill` for full width or `-cycle` to cycle heights starting at ½. You can combine both options.
+
 ### Fixed
 
 - `winch desktop prev` and `next` now exit successfully without logging an error when there’s no adjacent Space.

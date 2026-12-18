@@ -3,7 +3,7 @@ import CoreGraphics
 // Keep the serialized snap settings in the shared history format.
 package struct SnapSettings: Codable, Equatable {
     package enum Placement: String, Codable {
-        case left, center, right, topLeft, topRight, bottomLeft, bottomRight, fill
+        case left, center, right, up, down, topLeft, topRight, bottomLeft, bottomRight, fill
     }
 
     package enum Cycle: String, Codable {
@@ -14,10 +14,15 @@ package struct SnapSettings: Codable, Equatable {
     package let cycle: Cycle?
     package let gap: Int
 
-    package init(placement: Placement, cycle: Cycle?, gap: Int) {
+    // Older shared histories have no width override.
+    private let fillWidth: Bool?
+    package var fillsWidth: Bool { fillWidth == true }
+
+    package init(placement: Placement, cycle: Cycle?, gap: Int, fillWidth: Bool = false) {
         self.placement = placement
         self.cycle = cycle
         self.gap = gap
+        self.fillWidth = fillWidth ? true : nil
     }
 }
 
