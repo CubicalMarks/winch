@@ -17,7 +17,10 @@ enum WindowCommand: Equatable {
                \(UndoCommand.usage)
                winch zen
                \(DesktopCommand.usage)
+               winch -check-accessibility
+               winch -help
 
+        -check-accessibility exits with 0 if access is granted or 1 otherwise, without prompting.
         Default snap cycle: 1/3 → 1/2 → 2/3 → 3/4 → 1/4.
         """
 

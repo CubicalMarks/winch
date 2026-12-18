@@ -127,3 +127,36 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     #expect(presses.keyUp(code) == .consume)
     #expect(presses.keyDown(move, isRepeat: true) == .pass)
 }
+
+@Test func fnResizeRequiresTheFunctionKeyAndPreservesOrdinaryArrows() throws {
+    let source = """
+        fn + ctrl - left : narrower
+        fn + ctrl - right : wider
+        fn + ctrl - up : shorter
+        fn + ctrl - down : taller
+        ctrl + alt - left : move
+        """
+    let config = try HotkeyConfiguration(file: configFile, source: source)
+    var presses = HotkeyPresses(bindings: config.bindings)
+    let fn = CGKeyCode(kVK_Function)
+    let flags: CGEventFlags = [.maskControl, .maskSecondaryFn, .maskNumericPad]
+    for (arrow, navigation, command) in [
+        (kVK_LeftArrow, kVK_Home, "narrower"), (kVK_RightArrow, kVK_End, "wider"),
+        (kVK_UpArrow, kVK_PageUp, "shorter"), (kVK_DownArrow, kVK_PageDown, "taller"),
+    ] {
+        for code in [CGKeyCode(arrow), CGKeyCode(navigation)] {
+            let plain = presses.eventKey(keyCode: code, flags: flags)
+            #expect(presses.keyDown(plain, isRepeat: false) == .pass)
+            presses.flagsChanged(keyCode: fn, flags: .maskSecondaryFn)
+            presses.flagsChanged(keyCode: CGKeyCode(kVK_Control), flags: flags)
+            let resize = presses.eventKey(keyCode: code, flags: flags)
+            #expect(presses.keyDown(resize, isRepeat: false) == .run(command))
+            #expect(presses.keyDown(resize, isRepeat: true) == .run(command))
+            presses.flagsChanged(keyCode: fn, flags: .maskControl)
+            #expect(presses.keyDown(plain, isRepeat: true) == .consume)
+            #expect(presses.keyUp(code) == .consume)
+        }
+    }
+    let move = presses.eventKey(keyCode: CGKeyCode(kVK_LeftArrow), flags: flags.union(.maskAlternate))
+    #expect(presses.keyDown(move, isRepeat: false) == .run("move"))
+}

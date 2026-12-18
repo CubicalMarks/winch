@@ -6,7 +6,7 @@ struct Hotkey: Hashable {
     let keyCode: CGKeyCode
     let modifiers: CGEventFlags
 
-    static let modifierMask: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
+    static let modifierMask: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift, .maskSecondaryFn]
 
     func hash(into hasher: inout Hasher) {
         hasher.combine(keyCode)
@@ -45,7 +45,7 @@ struct Hotkey: Hashable {
         "cmd": .maskCommand, "command": .maskCommand,
         "alt": .maskAlternate, "option": .maskAlternate,
         "ctrl": .maskControl, "control": .maskControl,
-        "shift": .maskShift,
+        "shift": .maskShift, "fn": .maskSecondaryFn,
     ]
 
     private static let keyCodes: [String: Int] = [

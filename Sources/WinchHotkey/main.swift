@@ -3,6 +3,7 @@ import Foundation
 
 let usage = """
     Usage: winch-hotkey [-config PATH] [-check]
+           winch-hotkey -reload
            winch-hotkey -help
 
     Run the global hotkey listener in the current macOS desktop session.
@@ -10,6 +11,7 @@ let usage = """
 
       -config PATH  Read this file instead of searching XDG config directories.
       -check        Check the bindings and shell syntax without starting the listener.
+      -reload       Check the login agent’s bindings and restart it.
       -help         Show this usage information.
 
     Config search: $XDG_CONFIG_HOME/winch/hotkeys.conf (default ~/.config),
@@ -19,6 +21,11 @@ let usage = """
 func run(arguments: [String]) throws {
     if arguments == ["-help"] {
         print(usage)
+        return
+    }
+
+    if arguments == ["-reload"] {
+        try HotkeyAgent.reload()
         return
     }
 
