@@ -48,16 +48,14 @@ import Testing
     #expect(resumed.previousFocus == second)
     #expect(resumed.recentWindows == [first, second])
     #expect(resumed.lastSnapCycle == progress)
-    #expect(resumed.previousChange(for: relaunched)?.frame == nil)
-    #expect(resumed.previousChange(for: first)?.frame == intermediate)
-    _ = resumed.popChange(for: first)
+    #expect(resumed.popChange(for: relaunched) == nil)
+    #expect(resumed.popChange(for: first)?.frame == intermediate)
     #expect(resumed.lastSnapCycle == nil)
-    #expect(resumed.previousChange(for: first)?.frame == original)
-    _ = resumed.popChange(for: first)
-    #expect(resumed.previousChange(for: first)?.frame == nil)
-    #expect(resumed.previousChange(for: second)?.frame == intermediate)
+    #expect(resumed.popChange(for: first)?.frame == original)
+    #expect(resumed.popChange(for: first) == nil)
     try reopened.save(resumed)
     #expect(storage.load() == resumed)
+    #expect(resumed.popChange(for: second)?.frame == intermediate)
 }
 
 @Test func historyKeepsOnlyTheLatestFiftyFrameChanges() throws {
@@ -69,10 +67,9 @@ import Testing
         history.recordFrame(frame.offsetBy(dx: CGFloat(index), dy: 0), for: window)
     }
     for index in (1...50).reversed() {
-        #expect(history.previousChange(for: window)?.frame.minX == CGFloat(index))
-        _ = history.popChange(for: window)
+        #expect(history.popChange(for: window)?.frame.minX == CGFloat(index))
     }
-    #expect(history.previousChange(for: window)?.frame == nil)
+    #expect(history.popChange(for: window) == nil)
 }
 
 @Test func unreadableSnapCyclePreservesTheRestOfWindowHistory() throws {
@@ -102,7 +99,6 @@ import Testing
     let newer = try JSONSerialization.data(withJSONObject: record)
     let recovered = try JSONDecoder().decode(WindowHistory.self, from: newer)
     #expect(recovered == expected)
-    #expect(recovered.previousChange(for: first)?.frame == frame)
     #expect(recovered.lastSnapCycle == nil)
 
     record["lastSnapCycle"] = "malformed"
@@ -134,9 +130,8 @@ import Testing
     #expect(recovered.focusStackTraversal == nil)
     #expect(recovered.previewAccessRequestPID == nil)
     #expect(recovered.recentWindows == [b, a])
-    #expect(recovered.previousChange(for: a)?.frame == second)
-    _ = recovered.popChange(for: a)
-    #expect(recovered.previousChange(for: a)?.frame == first)
+    #expect(recovered.popChange(for: a)?.frame == second)
+    #expect(recovered.popChange(for: a)?.frame == first)
 }
 
 @Test func unreadableHistoryStartsEmptyAndCanBeSavedAgain() throws {
@@ -159,10 +154,7 @@ import Testing
     history.recordFrame(frame, desktopID: 42, for: window)
     history.recordFrame(frame, for: window)
     history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
-    #expect(history.previousChange(for: window)?.desktopID == nil)
-    _ = history.popChange(for: window)
-    #expect(history.previousChange(for: window)?.desktopID == 42)
-    #expect(history.previousChange(for: window)?.frame == frame)
-    _ = history.popChange(for: window)
-    #expect(history.previousChange(for: window)?.desktopID == nil)
+    #expect(history.popChange(for: window) == WindowHistory.FrameChange(window: window, frame: frame, desktopID: nil))
+    #expect(history.popChange(for: window) == WindowHistory.FrameChange(window: window, frame: frame, desktopID: 42))
+    #expect(history.popChange(for: window) == nil)
 }

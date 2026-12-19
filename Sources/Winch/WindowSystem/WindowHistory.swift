@@ -89,10 +89,6 @@ package struct WindowHistory: Codable, Equatable {
         clearSnapCycle(for: window)
     }
 
-    func previousChange(for window: WindowIdentity) -> FrameChange? {
-        frameChanges.last { $0.window == window }
-    }
-
     package mutating func clearSnapCycle(for window: WindowIdentity) {
         if lastSnapCycle?.window == window { lastSnapCycle = nil }
     }
