@@ -1,60 +1,83 @@
-import ApplicationServices
+import CoreGraphics
 
 extension WindowHistory.FrameChange {
-    // Check the whole entry before a desktop transfer. A failure after a partial
-    // restore must never cause another change to be applied in the same command.
-    func frameIsObsolete(
-        from current: CGRect, displays: () -> [CGRect], access: (String) -> AccessibleWindow.WriteAccess
-    ) throws(WinchError) -> Bool {
-        let screens = displays()
-        guard !screens.isEmpty, screens.allSatisfy({ !$0.isEmpty && !$0.isInfinite }) else {
-            throw WinchError("Could not read the active displays.")
+    // Check both write paths before moving the window to another desktop.
+    func checkFrame(
+        from current: CGRect, displays: [CGRect], canSetFrame: @autoclosure () -> Bool,
+        canMove: @autoclosure () -> Bool, canResize: @autoclosure () -> Bool
+    ) throws(WinchError) {
+        guard displayIndex(for: frame, in: displays) != nil else {
+            throw WinchError("The saved frame is outside the active displays.")
         }
-        if displayIndex(for: frame, in: screens) == nil {
-            guard displays() == screens else { throw WinchError("The display layout changed during undo. Try again.") }
-            return true
+        guard current != frame, !canSetFrame() else { return }
+        guard current.origin == frame.origin || canMove(), current.size == frame.size || canResize() else {
+            throw WinchError("The focused window cannot be moved or resized as required.")
         }
+    }
+}
 
-        // AXFrame can restore both components even when an individual attribute
-        // is unsupported. Read-only attributes and failed queries are retryable.
-        guard current != frame, access("AXFrame").status == .attributeUnsupported else { return false }
-        if current.origin != frame.origin, access(kAXPositionAttribute).status == .attributeUnsupported { return true }
-        if current.size != frame.size, access(kAXSizeAttribute).status == .attributeUnsupported { return true }
-        return false
+extension SharedWindowHistory {
+    func undo(
+        for identity: WindowIdentity, isFocused: () -> Bool,
+        restore: (WindowHistory.FrameChange) throws(WinchError) -> Void
+    ) throws(WinchError) {
+        var failure: WinchError?
+        try update { (history) throws(WinchError) in
+            guard let change = history.popChange(for: identity) else {
+                throw WinchError("No Winch changes to undo for the focused window.")
+            }
+
+            // Lock and focus errors abort the transaction. Only a failed restore
+            // commits the cleared history before reporting the original error.
+            func attempt() throws(WinchError) {
+                guard isFocused() else { throw WinchError("The focused window changed before undo.") }
+                do throws(WinchError) {
+                    try restore(change)
+                } catch {
+                    failure = error
+                }
+            }
+
+            if change.desktopID != nil {
+                try Spaces.withTransitionLock(attempt)
+            } else {
+                try attempt()
+            }
+            if failure != nil { history.clearUndo(for: identity) }
+        }
+        if let failure { throw WinchError("\(failure.message) Undo history cleared for this window.") }
     }
 }
 
 extension Desktop {
-    package func undoFocusedWindow() throws(WinchError) -> Int {
+    package func undoFocusedWindow() throws(WinchError) {
         guard let window = focusedWindow, let identity = focusedWindowIdentity else {
             throw WinchError("No focused window to undo changes for.")
         }
-        var skipped = 0
         try withHistoryStorage { (storage) throws(WinchError) in
-            skipped = try storage.undo(for: identity) { (change) throws(WinchError) in
-                guard let current = window.frame else { throw WinchError("Could not read the focused window's bounds.") }
-                if try change.frameIsObsolete(from: current, displays: activeDisplayBounds, access: window.writeAccess) {
-                    return .obsolete
-                }
-                var original = current
-                if let id = change.desktopID {
-                    guard let spaces = Spaces() else { throw WinchError("Could not read desktops.") }
-                    let outcome = try spaces.move(identity, to: .restore(id, display: change.display))
-                    if outcome == .obsolete { return .obsolete }
-                    guard let moved = window.frame else { throw WinchError("Could not read the window's bounds after moving it.") }
-                    original = moved
-                }
-                guard applyFrame(change.frame, from: original, to: window),
-                    confirmAccessibilityChange(
-                        timeout: WindowFrameConfirmation.animatedTimeout,
-                        {
-                            guard let applied = window.frame else { return false }
-                            return framesMatch(applied, change.frame)
-                        })
-                else { throw WinchError("The focused window could not be restored.") }
-                return .applied
-            }
+            try storage.undo(
+                for: identity, isFocused: { Desktop()?.focusedWindowIdentity == identity },
+                restore: { (change) throws(WinchError) in
+                    guard let current = window.frame else { throw WinchError("Could not read the focused window’s bounds.") }
+                    try change.checkFrame(
+                        from: current, displays: activeDisplayBounds(), canSetFrame: window.canSetFrame(from: current),
+                        canMove: window.canMove, canResize: window.canResize)
+                    var original = current
+                    if let id = change.desktopID {
+                        guard let spaces = Spaces() else { throw WinchError("Could not read desktops.") }
+                        try spaces.moveLocked(identity, in: self, to: .restore(id))
+                        guard let moved = window.frame else { throw WinchError("Could not read the window’s bounds after moving it.") }
+                        original = moved
+                    }
+                    guard applyFrame(change.frame, from: original, to: window),
+                        confirmAccessibilityChange(
+                            timeout: WindowFrameConfirmation.animatedTimeout,
+                            {
+                                guard let applied = window.frame else { return false }
+                                return framesMatch(applied, change.frame)
+                            })
+                    else { throw WinchError("The focused window could not be restored.") }
+                })
         }
-        return skipped
     }
 }

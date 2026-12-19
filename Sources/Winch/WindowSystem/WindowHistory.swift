@@ -18,7 +18,6 @@ package struct WindowHistory: Codable, Equatable {
         let window: WindowIdentity
         let frame: CGRect
         let desktopID: UInt64?
-        let display: String?
     }
 
     package struct FocusStackTraversal: Codable, Equatable {
@@ -71,33 +70,23 @@ package struct WindowHistory: Codable, Equatable {
         recentFocus = Array((observed + older).prefix(Self.recentFocusLimit))
     }
 
-    package mutating func recordFrame(_ frame: CGRect, desktopID: UInt64? = nil, display: String? = nil, for window: WindowIdentity) {
+    package mutating func recordFrame(_ frame: CGRect, desktopID: UInt64? = nil, for window: WindowIdentity) {
         clearSnapCycle(for: window)
-        frameChanges.append(FrameChange(window: window, frame: frame, desktopID: desktopID, display: display))
+        frameChanges.append(FrameChange(window: window, frame: frame, desktopID: desktopID))
         if frameChanges.count > Self.frameLimit {
             frameChanges.removeFirst(frameChanges.count - Self.frameLimit)
         }
     }
 
-    enum RestoreOutcome {
-        case applied
-        case obsolete
+    mutating func popChange(for window: WindowIdentity) -> FrameChange? {
+        guard let index = frameChanges.lastIndex(where: { $0.window == window }) else { return nil }
+        clearSnapCycle(for: window)
+        return frameChanges.remove(at: index)
     }
 
-    // Only a definitive outcome consumes an entry. A thrown error leaves it at the top.
-    mutating func undo(for window: WindowIdentity, restore: (FrameChange) throws(WinchError) -> RestoreOutcome) throws(WinchError) -> Int {
-        var skipped = 0
-        while let index = frameChanges.lastIndex(where: { $0.window == window }) {
-            let outcome = try restore(frameChanges[index])
-            frameChanges.remove(at: index)
-            clearSnapCycle(for: window)
-            switch outcome {
-            case .applied: return skipped
-            case .obsolete: skipped += 1
-            }
-        }
-        if skipped > 0 { throw WinchError("Skipped obsolete changes. No more changes to undo for the focused window.") }
-        throw WinchError("No Winch changes to undo for the focused window.")
+    mutating func clearUndo(for window: WindowIdentity) {
+        frameChanges.removeAll { $0.window == window }
+        clearSnapCycle(for: window)
     }
 
     func previousChange(for window: WindowIdentity) -> FrameChange? {

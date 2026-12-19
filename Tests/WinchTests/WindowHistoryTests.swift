@@ -50,10 +50,10 @@ import Testing
     #expect(resumed.lastSnapCycle == progress)
     #expect(resumed.previousChange(for: relaunched)?.frame == nil)
     #expect(resumed.previousChange(for: first)?.frame == intermediate)
-    _ = try resumed.undo(for: first) { _ in .applied }
+    _ = resumed.popChange(for: first)
     #expect(resumed.lastSnapCycle == nil)
     #expect(resumed.previousChange(for: first)?.frame == original)
-    _ = try resumed.undo(for: first) { _ in .applied }
+    _ = resumed.popChange(for: first)
     #expect(resumed.previousChange(for: first)?.frame == nil)
     #expect(resumed.previousChange(for: second)?.frame == intermediate)
     try reopened.save(resumed)
@@ -70,7 +70,7 @@ import Testing
     }
     for index in (1...50).reversed() {
         #expect(history.previousChange(for: window)?.frame.minX == CGFloat(index))
-        _ = try history.undo(for: window) { _ in .applied }
+        _ = history.popChange(for: window)
     }
     #expect(history.previousChange(for: window)?.frame == nil)
 }
@@ -135,7 +135,7 @@ import Testing
     #expect(recovered.previewAccessRequestPID == nil)
     #expect(recovered.recentWindows == [b, a])
     #expect(recovered.previousChange(for: a)?.frame == second)
-    _ = try recovered.undo(for: a) { _ in .applied }
+    _ = recovered.popChange(for: a)
     #expect(recovered.previousChange(for: a)?.frame == first)
 }
 
@@ -160,9 +160,9 @@ import Testing
     history.recordFrame(frame, for: window)
     history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
     #expect(history.previousChange(for: window)?.desktopID == nil)
-    _ = try history.undo(for: window) { _ in .applied }
+    _ = history.popChange(for: window)
     #expect(history.previousChange(for: window)?.desktopID == 42)
     #expect(history.previousChange(for: window)?.frame == frame)
-    _ = try history.undo(for: window) { _ in .applied }
+    _ = history.popChange(for: window)
     #expect(history.previousChange(for: window)?.desktopID == nil)
 }

@@ -238,13 +238,7 @@ winch snap topLeft -gap 12</code></pre></div>
 <h3 id="undo-a-window-change"><a href="#undo-a-window-change">Undo a window change</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch undo</code></pre></div>
 <p>Restore the focused window’s position and size before its last move, summon, resize or snap. For a desktop move, Winch also returns to the original Space by ID, even if its number changed. Repeat to step back through that window’s history.</p>
-<p>One <code>winch undo</code> skips obsolete entries for the focused window and restores the first usable change. Winch reports how many entries it skipped or returns an error if no changes remain. It discards an entry when any of these conditions holds.</p>
-<ul>
-<li>The original desktop was deleted.</li>
-<li>The saved frame lies entirely outside all active displays. Partial overlap still counts as reachable.</li>
-<li>macOS explicitly reports that both the required move or resize and a whole-frame update are unsupported.</li>
-</ul>
-<p>Winch stops and keeps the entry for retry if a required attribute is read-only, a restore fails, or the display layout is uncertain. A desktop on another display or a disconnected display alone does not invalidate a reachable frame.</p>
+<p>If Winch cannot restore a change, it reports the failure and clears the undo history for that window. Other windows keep their history. If Winch cannot identify the focused window, acquire the lock or access history, it leaves history untouched.</p>
 <p>Shared memory holds the last 50 frame and desktop changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.</p>
 <h2 id="global-hotkeys"><a href="#global-hotkeys">Global hotkeys</a></h2>
 <p>New login agents restart automatically after exit and wait for missing permissions or a corrected config at startup. Use <strong>Manage startup</strong> in Winch.app to stop shortcuts.</p>

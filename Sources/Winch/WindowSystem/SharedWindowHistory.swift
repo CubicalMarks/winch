@@ -19,10 +19,10 @@ final class SharedWindowHistory {
         (try? record.load(WindowHistory.self)) ?? WindowHistory()
     }
 
-    func update<T>(_ change: (inout WindowHistory) throws(WinchError) -> T) throws(WinchError) -> T {
+    func update(_ change: (inout WindowHistory) throws(WinchError) -> Void) throws(WinchError) {
         let original = load()
         var history = original
-        let result = try change(&history)
+        try change(&history)
         if history != original {
             do {
                 try save(history)
@@ -30,21 +30,6 @@ final class SharedWindowHistory {
                 throw WinchError("Could not save Winch history: \(error.localizedDescription)")
             }
         }
-        return result
-    }
-
-    func undo(for window: WindowIdentity, restore: (WindowHistory.FrameChange) throws(WinchError) -> WindowHistory.RestoreOutcome)
-        throws(WinchError) -> Int
-    {
-        // Commit skipped entries before reporting an exhausted history or a retryable failure.
-        let result: Result<Int, WinchError> = try update { history in
-            do throws(WinchError) {
-                return .success(try history.undo(for: window, restore: restore))
-            } catch {
-                return .failure(error)
-            }
-        }
-        return try result.get()
     }
 
     func save(_ history: WindowHistory) throws {

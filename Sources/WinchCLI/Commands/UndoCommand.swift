@@ -9,9 +9,6 @@ struct UndoCommand: Equatable {
 
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
-        let skipped = try desktop.undoFocusedWindow()
-        if skipped > 0 {
-            print("Skipped \(skipped) obsolete undo \(skipped == 1 ? "entry" : "entries").")
-        }
+        try desktop.undoFocusedWindow()
     }
 }
