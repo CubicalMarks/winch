@@ -1,7 +1,7 @@
 import Winch
 
 struct DesktopCommand {
-    static let usage = "winch desktop prev|next|<number>"
+    static let usage = "winch desktop prev|next|last|<number>"
 
     let selection: SpaceSelection
 
@@ -10,6 +10,7 @@ struct DesktopCommand {
         switch argument {
         case "prev": selection = .previous
         case "next": selection = .next
+        case "last": selection = .last
         default:
             guard let number = Int(argument), number > 0 else { return nil }
             selection = .number(number)

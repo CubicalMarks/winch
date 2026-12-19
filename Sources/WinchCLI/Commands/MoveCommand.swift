@@ -113,7 +113,7 @@ extension MoveCommand {
             return
         }
         if value == "desktop" {
-            guard let command = DesktopCommand(arguments: arguments.dropFirst()) else { return nil }
+            guard let command = DesktopCommand(arguments: arguments.dropFirst()), command.selection != .last else { return nil }
             self = .desktop(command.selection)
             return
         }

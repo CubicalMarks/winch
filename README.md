@@ -163,15 +163,20 @@ Hold the modifier, tap Tab to cycle and release to focus. To restore the macOS a
 
 ### Switch desktops instantly
 
-Jump to an adjacent or numbered Space on the pointer’s display, even if it’s empty.
+Jump to an adjacent, numbered or last-used Space on the pointer’s display, even if it’s empty.
 
 ```sh
 winch desktop prev
 winch desktop next
+winch desktop last
 winch desktop 1
 ```
 
 `prev` moves to the previous Space and `next` moves to the next one. At the first Space, `prev` exits silently with success. At the last Space, `next` does the same. An out-of-range Space number still returns an error.
+
+`last` returns to the Space Winch last left on the pointer’s display. Repeat to toggle between two Spaces, even if they’re far apart or Mission Control reorders them. If there’s no previous Space or it was deleted, nothing happens.
+
+Winch remembers one previous Space per display for the login session. Switches through `winch desktop`, `winch move desktop`, `winch undo` and `winch-switch` update it. Native gestures and Mission Control switches don’t.
 
 Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
 

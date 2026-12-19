@@ -6,6 +6,7 @@ import ObjectiveC
 package enum SpaceSelection: Equatable {
     case previous
     case next
+    case last
     case number(Int)
 }
 
@@ -80,10 +81,14 @@ package final class Spaces {
     package func reveal(_ identity: WindowIdentity) -> Bool {
         do {
             try Self.withTransitionLock { () throws(WinchError) in
-                guard let destination = Self.destination(for: desktopIDs(for: identity.id), in: displays()) else {
+                let snapshot = displays()
+                guard let destination = Self.destination(for: desktopIDs(for: identity.id), in: snapshot),
+                    let display = snapshot.first(where: { $0["Display Identifier"] as? String == destination.display }),
+                    let source = Self.currentDesktop(in: display)
+                else {
                     throw WinchError("Could not find the selected window’s Space.")
                 }
-                try transition(to: destination)
+                try transition(from: source, to: destination)
             }
             return true
         } catch {
@@ -102,16 +107,25 @@ package final class Spaces {
                     guard let name = entry["Display Identifier"] as? String, let screen = Self.displayID(named: name) else { return false }
                     return CGDisplayBounds(screen).contains(pointer)
                 } ?? (displays.count == 1 ? displays.first : nil)
-            guard let display else { throw WinchError("Could not find Spaces for the display under the pointer.") }
-            guard let destination = Self.destination(for: selection, on: display) else {
+            guard let display, let source = Self.currentDesktop(in: display) else {
+                throw WinchError("Could not find Spaces for the display under the pointer.")
+            }
+            let history = selection == .last ? DesktopHistory.open()?.load() ?? [:] : [:]
+            guard let destination = Self.destination(for: selection, on: display, history: history) else {
                 throw WinchError("No matching Space on this display.")
             }
-            try transition(to: destination)
+            try transition(from: source, to: destination)
         }
     }
 
-    private func transition(to destination: Destination, pollInterval: TimeInterval = 0.02) throws(WinchError) {
-        if destination.steps == 0 { return }
+    private func transition(from source: UInt64, to destination: Destination, pollInterval: TimeInterval = 0.02) throws(WinchError) {
+        // A window transfer can switch Spaces itself. In that case the refreshed
+        // destination has zero steps but the original source still belongs in history.
+        if destination.steps != 0 { try swipe(to: destination, pollInterval: pollInterval) }
+        if source != destination.id { DesktopHistory.open()?.record(source, on: destination.display) }
+    }
+
+    private func swipe(to destination: Destination, pollInterval: TimeInterval) throws(WinchError) {
         guard CGPreflightPostEventAccess() else { throw WinchError("Permission to post events is required to switch Spaces.") }
         guard let screen = Self.displayID(named: destination.display), let pointer = CGEvent(source: nil)?.location else {
             throw WinchError("Could not locate the target display.")
@@ -184,7 +198,7 @@ package final class Spaces {
         return candidates.min { abs($0.steps) < abs($1.steps) }
     }
 
-    static func destination(for selection: SpaceSelection, on display: [String: Any]) -> Destination? {
+    static func destination(for selection: SpaceSelection, on display: [String: Any], history: [String: UInt64] = [:]) -> Destination? {
         guard let name = display["Display Identifier"] as? String, let current = currentDesktop(in: display) else { return nil }
         let order = desktopOrder(in: display)
         guard let start = order.firstIndex(of: current) else { return nil }
@@ -193,6 +207,7 @@ package final class Spaces {
         switch selection {
         case .previous: target = max(0, start - 1)
         case .next: target = min(order.count - 1, start + 1)
+        case .last: target = history[name].flatMap { order.firstIndex(of: $0) } ?? start
         case .number(let number):
             guard number > 0 else { return nil }
             target = number - 1
@@ -267,6 +282,7 @@ extension Spaces {
             var candidate = start + step
             while list.indices.contains(candidate), list[candidate]["type"] as? Int != 0 { candidate += step }
             index = list.indices.contains(candidate) ? candidate : start
+        case .selection(.last): throw WinchError("Last is only available for desktop switching.")
         case .selection(.number(let number)):
             guard number > 0, number <= list.count else { throw WinchError("No matching Space on this display.") }
             index = number - 1
@@ -328,7 +344,7 @@ extension Spaces {
         guard let arrival = Self.destination(for: [destination.id], in: displays()) else {
             throw WinchError("The window moved, but its destination desktop disappeared.")
         }
-        try transition(to: arrival, pollInterval: movePollInterval)
+        try transition(from: source, to: arrival, pollInterval: movePollInterval)
         guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(300), visibleTarget: identity) else {
             throw WinchError("The window moved, but macOS did not restore focus.")
         }
