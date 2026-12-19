@@ -6,10 +6,14 @@ enum MoveCommand: Equatable {
         winch move left|right|up|down [-step POINTS] [-force]
                winch move center
                winch move edge left|right|up|down
+               winch move display left|right|up|down
+               winch move desktop prev|next|<number>
         """
 
     case directional(Direction, step: Int, force: Bool)
     case edge(Direction)
+    case display(Direction)
+    case desktop(SpaceSelection)
     case center
     case summon
 
@@ -19,6 +23,14 @@ enum MoveCommand: Equatable {
 
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
+        if case .desktop(let selection) = self {
+            try desktop.moveToDesktop(selection)
+            return
+        }
+        if case .display(let direction) = self {
+            try desktop.moveToDisplay(direction)
+            return
+        }
         try desktop.updateFocusedWindow(
             missingWindow: "No focused window to move.",
             confirmationTimeout: self == .summon ? WindowFrameConfirmation.animatedTimeout : WindowFrameConfirmation.standardTimeout
@@ -46,6 +58,7 @@ enum MoveCommand: Equatable {
 
     func position(from frame: CGRect, within bounds: CGRect? = nil, pointer: CGPoint? = nil) -> CGPoint? {
         switch self {
+        case .desktop, .display: return nil
         case .center, .summon:
             let center = self == .summon ? pointer : bounds.map { CGPoint(x: $0.midX, y: $0.midY) }
             return center.map { CGPoint(x: $0.x - frame.width / 2, y: $0.y - frame.height / 2) }
@@ -99,11 +112,16 @@ extension MoveCommand {
             self = .center
             return
         }
-        if value == "edge" {
+        if value == "desktop" {
+            guard let command = DesktopCommand(arguments: arguments.dropFirst()), command.selection != .last else { return nil }
+            self = .desktop(command.selection)
+            return
+        }
+        if value == "edge" || value == "display" {
             guard arguments.count == 2, let direction = arguments.last.flatMap(Direction.init(rawValue:)) else {
                 return nil
             }
-            self = .edge(direction)
+            self = value == "edge" ? .edge(direction) : .display(direction)
             return
         }
         guard let direction = Direction(rawValue: value) else { return nil }

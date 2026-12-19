@@ -22,6 +22,15 @@ extension Desktop {
         skipIfBusy: Bool = false,
         _ update: (inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
+        try withHistoryStorage(skipIfBusy: skipIfBusy) { (storage) throws(WinchError) in
+            try storage.update(update)
+        }
+    }
+
+    func withHistoryStorage(
+        skipIfBusy: Bool = false,
+        _ run: (SharedWindowHistory) throws(WinchError) -> Void
+    ) throws(WinchError) {
         try withWindowLock(skipIfBusy: skipIfBusy) { () throws(WinchError) in
             let storage: SharedWindowHistory
             do {
@@ -30,16 +39,7 @@ extension Desktop {
                 throw WinchError("Could not read Winch history: \(error.localizedDescription)")
             }
 
-            let original = storage.load()
-            var history = original
-            try update(&history)
-            if history != original {
-                do {
-                    try storage.save(history)
-                } catch {
-                    throw WinchError("Could not save Winch history: \(error.localizedDescription)")
-                }
-            }
+            try run(storage)
         }
     }
 

@@ -163,15 +163,20 @@ Hold the modifier, tap Tab to cycle and release to focus. To restore the macOS a
 
 ### Switch desktops instantly
 
-Jump to an adjacent or numbered Space on the pointer’s display, even if it’s empty.
+Jump to an adjacent, numbered or last-used Space on the pointer’s display, even if it’s empty.
 
 ```sh
 winch desktop prev
 winch desktop next
+winch desktop last
 winch desktop 1
 ```
 
 `prev` moves to the previous Space and `next` moves to the next one. At the first Space, `prev` exits silently with success. At the last Space, `next` does the same. An out-of-range Space number still returns an error.
+
+`last` returns to the Space Winch last left on the pointer’s display. Repeat to toggle between two Spaces, even if they’re far apart or Mission Control reorders them. If there’s no previous Space or it was deleted, nothing happens.
+
+Winch remembers one previous Space per display for the login session. Switches through `winch desktop`, `winch move desktop`, `winch undo` and `winch-switch` update it. Native gestures and Mission Control switches don’t.
 
 Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. [Apple’s Spaces guide](https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac)
 
@@ -186,14 +191,20 @@ winch move right
 winch move right -step 40 -force
 winch move center
 winch move edge right
+winch move display left
+winch move desktop next
+winch move desktop 3
 winch summon
 ```
 
-Moves preserve window size. Use `winch undo` to restore the previous position.
+Use `winch undo` to return the window to its previous desktop, position and size. Only display moves resize the window.
 
 - **Direction** — Move by `-step` up to the usable display edge. `-force` lets you go farther where macOS and the app allow.
 - `move center` centers the window in the usable area.
 - `move edge left|right|up|down` aligns one edge and preserves the other axis.
+- `move display left|right|up|down` scales the window’s position and size proportionally between usable display areas. Winch prefers a display straight ahead and does nothing if there’s no display in that direction.
+- `move desktop prev|next|<number>` moves the window on its own display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop.
+- `prev` and `next` skip full-screen Spaces and stop silently at the ends. Numbers use the same Mission Control order as `winch desktop`, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.
 - `summon` centers the window under the pointer. macOS or the app may adjust placement near edges.
 
 ### Resize the focused window
@@ -252,9 +263,11 @@ Winch matches the current frame to a step or starts at the first step. It rememb
 winch undo
 ```
 
-Restore the focused window’s position and size before its last move, summon, resize or snap. Repeat to step back through that window’s history.
+Restore the focused window’s position and size before its last move, summon, resize or snap. For a desktop move, Winch also returns to the original Space by ID, even if its number changed. Repeat to step back through that window’s history.
 
-Shared memory holds the last 50 frame changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.
+If Winch cannot restore a change, it reports the failure and clears the undo history for that window. Other windows keep their history. If Winch cannot identify the focused window, acquire the lock or access history, it leaves history untouched.
+
+Shared memory holds the last 50 frame and desktop changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.
 
 ## Global hotkeys
 

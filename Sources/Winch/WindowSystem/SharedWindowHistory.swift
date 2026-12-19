@@ -19,6 +19,19 @@ final class SharedWindowHistory {
         (try? record.load(WindowHistory.self)) ?? WindowHistory()
     }
 
+    func update(_ change: (inout WindowHistory) throws(WinchError) -> Void) throws(WinchError) {
+        let original = load()
+        var history = original
+        try change(&history)
+        if history != original {
+            do {
+                try save(history)
+            } catch {
+                throw WinchError("Could not save Winch history: \(error.localizedDescription)")
+            }
+        }
+    }
+
     func save(_ history: WindowHistory) throws {
         try record.save(history)
     }

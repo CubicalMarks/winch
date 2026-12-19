@@ -117,18 +117,17 @@ package struct AccessibleWindow {
         return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value) == .success
     }
 
-    package func setFrame(_ frame: CGRect, from original: CGRect) -> Bool {
-        let name = "AXFrame"
-        guard isSettable(name), let current: AXValue = accessibilityAttribute(element, name) else {
-            return false
-        }
-
+    func canSetFrame(from original: CGRect) -> Bool {
+        guard isSettable("AXFrame"), let current: AXValue = accessibilityAttribute(element, "AXFrame") else { return false }
         var reported = CGRect.zero
-        guard AXValueGetValue(current, .cgRect, &reported), reported == original else { return false }
+        return AXValueGetValue(current, .cgRect, &reported) && reported == original
+    }
 
+    package func setFrame(_ frame: CGRect, from original: CGRect) -> Bool {
+        guard canSetFrame(from: original) else { return false }
         var frame = frame
         guard let value = AXValueCreate(.cgRect, &frame) else { return false }
-        return AXUIElementSetAttributeValue(element, name as CFString, value) == .success
+        return AXUIElementSetAttributeValue(element, "AXFrame" as CFString, value) == .success
     }
 
     func raise() {

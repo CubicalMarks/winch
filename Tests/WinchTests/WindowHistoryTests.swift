@@ -48,19 +48,17 @@ import Testing
     #expect(resumed.previousFocus == second)
     #expect(resumed.recentWindows == [first, second])
     #expect(resumed.lastSnapCycle == progress)
-    #expect(resumed.previousFrame(for: relaunched) == nil)
-    #expect(resumed.previousFrame(for: first) == intermediate)
-    resumed.discardPreviousFrame(for: first)
+    #expect(resumed.popChange(for: relaunched) == nil)
+    #expect(resumed.popChange(for: first)?.frame == intermediate)
     #expect(resumed.lastSnapCycle == nil)
-    #expect(resumed.previousFrame(for: first) == original)
-    resumed.discardPreviousFrame(for: first)
-    #expect(resumed.previousFrame(for: first) == nil)
-    #expect(resumed.previousFrame(for: second) == intermediate)
+    #expect(resumed.popChange(for: first)?.frame == original)
+    #expect(resumed.popChange(for: first) == nil)
     try reopened.save(resumed)
     #expect(storage.load() == resumed)
+    #expect(resumed.popChange(for: second)?.frame == intermediate)
 }
 
-@Test func historyKeepsOnlyTheLatestFiftyFrameChanges() {
+@Test func historyKeepsOnlyTheLatestFiftyFrameChanges() throws {
     var history = WindowHistory()
     let window = WindowIdentity(pid: 100, id: 1, launchedAt: Date(timeIntervalSince1970: 12345))
     let frame = CGRect(x: 0, y: 0, width: 500, height: 300)
@@ -69,10 +67,9 @@ import Testing
         history.recordFrame(frame.offsetBy(dx: CGFloat(index), dy: 0), for: window)
     }
     for index in (1...50).reversed() {
-        #expect(history.previousFrame(for: window)?.minX == CGFloat(index))
-        history.discardPreviousFrame(for: window)
+        #expect(history.popChange(for: window)?.frame.minX == CGFloat(index))
     }
-    #expect(history.previousFrame(for: window) == nil)
+    #expect(history.popChange(for: window) == nil)
 }
 
 @Test func unreadableSnapCyclePreservesTheRestOfWindowHistory() throws {
@@ -102,7 +99,6 @@ import Testing
     let newer = try JSONSerialization.data(withJSONObject: record)
     let recovered = try JSONDecoder().decode(WindowHistory.self, from: newer)
     #expect(recovered == expected)
-    #expect(recovered.previousFrame(for: first) == frame)
     #expect(recovered.lastSnapCycle == nil)
 
     record["lastSnapCycle"] = "malformed"
@@ -134,9 +130,8 @@ import Testing
     #expect(recovered.focusStackTraversal == nil)
     #expect(recovered.previewAccessRequestPID == nil)
     #expect(recovered.recentWindows == [b, a])
-    #expect(recovered.previousFrame(for: a) == second)
-    recovered.discardPreviousFrame(for: a)
-    #expect(recovered.previousFrame(for: a) == first)
+    #expect(recovered.popChange(for: a)?.frame == second)
+    #expect(recovered.popChange(for: a)?.frame == first)
 }
 
 @Test func unreadableHistoryStartsEmptyAndCanBeSavedAgain() throws {
@@ -150,4 +145,16 @@ import Testing
     history.previewAccessRequestPID = 123
     try storage.save(history)
     #expect(storage.load() == history)
+}
+
+@Test func desktopUndoInterleavesWithOrdinaryFrameChanges() throws {
+    let window = WindowIdentity(pid: 100, id: 1, launchedAt: Date())
+    let frame = CGRect(x: 20, y: 30, width: 400, height: 500)
+    var history = WindowHistory()
+    history.recordFrame(frame, desktopID: 42, for: window)
+    history.recordFrame(frame, for: window)
+    history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
+    #expect(history.popChange(for: window) == WindowHistory.FrameChange(window: window, frame: frame, desktopID: nil))
+    #expect(history.popChange(for: window) == WindowHistory.FrameChange(window: window, frame: frame, desktopID: 42))
+    #expect(history.popChange(for: window) == nil)
 }

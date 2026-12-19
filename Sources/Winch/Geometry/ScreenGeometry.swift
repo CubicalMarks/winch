@@ -59,3 +59,32 @@ package func framesMatch(_ first: CGRect, _ second: CGRect) -> Bool {
     abs(first.minX - second.minX) <= frameRoundingTolerance && abs(first.maxX - second.maxX) <= frameRoundingTolerance
         && abs(first.minY - second.minY) <= frameRoundingTolerance && abs(first.maxY - second.maxY) <= frameRoundingTolerance
 }
+
+// Prefer displays straight ahead, then the closest edge and the window's row or column.
+package func adjacentDisplay(to frame: CGRect, toward direction: Direction, in displays: [CGRect]) -> Int? {
+    guard let index = displayIndex(for: frame, in: displays) else { return nil }
+    let source = displays[index]
+    let axis: Direction = direction == .left || direction == .right ? .down : .right
+    let center = axis.centerPosition(of: frame)
+    func rank(_ display: CGRect) -> (Int, CGFloat, CGFloat, CGFloat) {
+        let start = axis.edgePosition(of: display)
+        let end = axis.farEdgePosition(of: display)
+        let overlaps = start < axis.farEdgePosition(of: source) && end > axis.edgePosition(of: source)
+        return (
+            overlaps ? 0 : 1, direction.edgePosition(of: display), max(0, start - center, center - end),
+            abs(axis.centerPosition(of: display) - center)
+        )
+    }
+    return displays.indices.filter {
+        direction.edgePosition(of: displays[$0]) >= direction.farEdgePosition(of: source)
+    }.min { rank(displays[$0]) < rank(displays[$1]) }
+}
+
+package func scaledFrame(_ frame: CGRect, from source: CGRect, to target: CGRect) -> CGRect {
+    // Scale edges independently so adjacent snapped windows share a rounded boundary.
+    func x(_ value: CGFloat) -> CGFloat { target.minX + ((value - source.minX) * target.width / source.width).rounded() }
+    func y(_ value: CGFloat) -> CGFloat { target.minY + ((value - source.minY) * target.height / source.height).rounded() }
+    let left = x(frame.minX)
+    let top = y(frame.minY)
+    return CGRect(x: left, y: top, width: max(1, x(frame.maxX) - left), height: max(1, y(frame.maxY) - top))
+}

@@ -78,3 +78,53 @@ import Testing
         #expect(Spaces.destination(for: direction, on: display) == nil)
     }
 }
+
+@Test func desktopMovesUseWindowSpaceAndSkipFullscreenWithoutRenumbering() throws {
+    func display(_ current: UInt64, _ order: [UInt64]) -> [String: Any] {
+        [
+            "Display Identifier": "second", "Current Space": ["id64": current],
+            "Spaces": order.map { ["id64": $0 as Any, "type": $0 == 99 ? 4 : 0] as [String: Any] },
+        ]
+    }
+    let displays = [display(1, [1, 2]), display(10, [10, 99, 20])]
+    #expect(try Spaces.moveDestination(.selection(.next), from: 10, in: displays) == .init(id: 20, display: "second", steps: 2))
+    #expect(try Spaces.moveDestination(.selection(.previous), from: 10, in: displays).steps == 0)
+    #expect(try Spaces.moveDestination(.selection(.number(3)), from: 10, in: displays).id == 20)
+    #expect(throws: WinchError.self) { try Spaces.moveDestination(.selection(.number(2)), from: 10, in: displays) }
+    #expect(throws: WinchError.self) { try Spaces.moveDestination(.selection(.number(4)), from: 10, in: displays) }
+    #expect(throws: WinchError.self) { try Spaces.moveDestination(.selection(.next), from: 99, in: [display(99, [99, 20])]) }
+    let last = [display(20, [10, 99, 20, 99])]
+    #expect(try Spaces.moveDestination(.selection(.previous), from: 20, in: last).steps == -2)
+    #expect(try Spaces.moveDestination(.selection(.next), from: 20, in: last).steps == 0)
+    #expect(try Spaces.moveDestination(.restore(10), from: 20, in: [display(20, [20, 10])]).steps == 1)
+    #expect(throws: WinchError.self) { try Spaces.moveDestination(.restore(10), from: 20, in: [display(20, [20])]) }
+}
+
+@Test func desktopLastTogglesBySpaceIDAcrossInvocationsAndReordering() throws {
+    #expect(DesktopCommand(arguments: ["last"])?.selection == .last)
+    #expect(WindowCommand(arguments: ["move", "desktop", "last"]) == nil)
+    let name = "/winch-test-\(UUID().uuidString.prefix(16))"
+    defer { _ = shm_unlink(name) }
+    func open() throws -> DesktopHistory {
+        DesktopHistory(store: try SharedSessionRecord(name: name))
+    }
+    func display(_ current: UInt64, _ order: [UInt64]) -> [String: Any] {
+        [
+            "Display Identifier": "A", "Current Space": ["id64": current],
+            "Spaces": order.map { ["id64": $0 as Any, "type": $0 == 99 ? 4 : 0] as [String: Any] },
+        ]
+    }
+    let right = display(30, [99, 10, 20, 30])
+    let history = try open()
+    #expect(Spaces.destination(for: .last, on: right, history: history.load())?.steps == 0)
+    history.record(99, on: "A")
+    history.record(20, on: "B")
+    let previous = try open().load()
+    #expect(Spaces.destination(for: .last, on: right, history: previous) == .init(id: 99, display: "A", steps: -3))
+    #expect(Spaces.destination(for: .last, on: display(30, [10, 20, 30]), history: previous)?.steps == 0)
+    #expect(Spaces.destination(for: .last, on: display(99, [99, 10, 20, 30]), history: previous)?.steps == 0)
+    try open().record(30, on: "A")
+    let reordered = display(99, [10, 99, 20, 30])
+    #expect(Spaces.destination(for: .last, on: reordered, history: history.load()) == .init(id: 30, display: "A", steps: 2))
+    #expect(history.load()["B"] == 20)
+}

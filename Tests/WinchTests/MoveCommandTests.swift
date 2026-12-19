@@ -129,3 +129,48 @@ func summonsTheWindowToThePointer(_ pointer: CGPoint) {
     #expect(MoveCommand.center.position(from: original, within: bounds, pointer: pointer) == CGPoint(x: 520, y: 324))
     #expect(MoveCommand.summon.position(from: original, within: bounds) == nil)
 }
+
+@Test func parsesMoveDestinations() {
+    #expect(WindowCommand(arguments: ["move", "desktop", "prev"]) == .move(.desktop(.previous)))
+    #expect(WindowCommand(arguments: ["move", "desktop", "next"]) == .move(.desktop(.next)))
+    #expect(WindowCommand(arguments: ["move", "desktop", "4"]) == .move(.desktop(.number(4))))
+    for direction in [Direction.left, .right, .up, .down] {
+        #expect(WindowCommand(arguments: ["move", "display", direction.rawValue]) == .move(.display(direction)))
+    }
+    for args in [
+        ["desktop"], ["desktop", "0"], ["desktop", "left"], ["desktop", "2", "-force"],
+        ["display"], ["display", "prev"], ["display", "left", "-step", "20"],
+    ] {
+        #expect(WindowCommand(arguments: ["move"] + args) == nil)
+    }
+}
+
+@Test(arguments: [Direction.left, .right, .up, .down])
+func displayMovePrefersNearestAlignedDisplay(_ direction: Direction) {
+    let source = CGRect(x: 0, y: 0, width: 1000, height: 1000)
+    let window = CGRect(x: 100, y: 100, width: 300, height: 300)
+    func screen(_ distance: CGFloat, _ offset: CGFloat) -> CGRect {
+        switch direction {
+        case .left: source.offsetBy(dx: -distance, dy: offset)
+        case .right: source.offsetBy(dx: distance, dy: offset)
+        case .up: source.offsetBy(dx: offset, dy: -distance)
+        case .down: source.offsetBy(dx: offset, dy: distance)
+        }
+    }
+    let displays = [source, screen(-1000, 0), screen(1000, 1000), screen(2000, 0), screen(1000, 0)]
+    #expect(adjacentDisplay(to: window, toward: direction, in: displays) == 4)
+    #expect(adjacentDisplay(to: window, toward: direction, in: Array(displays.prefix(2))) == nil)
+    #expect(adjacentDisplay(to: window, toward: direction, in: Array(displays.prefix(3))) == 2)
+    #expect(adjacentDisplay(to: window, toward: direction, in: [source, screen(1000, 500), screen(1000, -500)]) == 2)
+}
+
+@Test func displayMoveScalesUsableEdgesAndRoundsSharedBoundaries() {
+    let source = CGRect(x: -1200, y: 30, width: 1200, height: 800)
+    let target = CGRect(x: 0, y: -200, width: 901, height: 600)
+    let left = CGRect(x: -1200, y: 230, width: 600, height: 400)
+    let right = left.offsetBy(dx: 600, dy: 0)
+    let moved = scaledFrame(left, from: source, to: target)
+    #expect(moved == CGRect(x: 0, y: -50, width: 451, height: 300))
+    #expect(moved.maxX == scaledFrame(right, from: source, to: target).minX)
+    #expect(scaledFrame(target, from: target, to: source) == source)
+}
