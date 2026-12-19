@@ -151,3 +151,18 @@ import Testing
     try storage.save(history)
     #expect(storage.load() == history)
 }
+
+@Test func desktopUndoInterleavesWithOrdinaryFrameChanges() throws {
+    let window = WindowIdentity(pid: 100, id: 1, launchedAt: Date())
+    let frame = CGRect(x: 20, y: 30, width: 400, height: 500)
+    var history = WindowHistory()
+    history.recordFrame(frame, desktopID: 42, for: window)
+    history.recordFrame(frame, for: window)
+    history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
+    #expect(history.previousDesktop(for: window) == nil)
+    history.discardPreviousFrame(for: window)
+    #expect(history.previousDesktop(for: window) == 42)
+    #expect(history.previousFrame(for: window) == frame)
+    history.discardPreviousFrame(for: window)
+    #expect(history.previousDesktop(for: window) == nil)
+}

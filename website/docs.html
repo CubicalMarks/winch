@@ -185,12 +185,18 @@ winch move right
 winch move right -step 40 -force
 winch move center
 winch move edge right
+winch move display left
+winch move desktop next
+winch move desktop 3
 winch summon</code></pre></div>
-<p>Moves preserve window size. Use <code>winch undo</code> to restore the previous position.</p>
+<p>Use <code>winch undo</code> to return the window to its previous desktop, position and size. Only display moves resize the window.</p>
 <ul>
 <li><strong>Direction</strong> — Move by <code>-step</code> up to the usable display edge. <code>-force</code> lets you go farther where macOS and the app allow.</li>
 <li><code>move center</code> centers the window in the usable area.</li>
 <li><code>move edge left|right|up|down</code> aligns one edge and preserves the other axis.</li>
+<li><code>move display left|right|up|down</code> scales the window’s position and size proportionally between usable display areas. Winch prefers a display straight ahead and does nothing if there’s no display in that direction.</li>
+<li><code>move desktop prev|next|&lt;number&gt;</code> moves the window on its own display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop.</li>
+<li><code>prev</code> and <code>next</code> skip full-screen Spaces and stop silently at the ends. Numbers use the same Mission Control order as <code>winch desktop</code>, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.</li>
 <li><code>summon</code> centers the window under the pointer. macOS or the app may adjust placement near edges.</li>
 </ul>
 <h3 id="resize-the-focused-window"><a href="#resize-the-focused-window">Resize the focused window</a></h3>
@@ -231,8 +237,8 @@ winch snap topLeft -gap 12</code></pre></div>
 <p><code>-gap</code> sets spacing in whole screen points and defaults to 0. <code>-gap 12</code> leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For <code>up</code> and <code>down</code>, the gap applies only vertically unless you add <code>-fill</code>, which also applies the left and right margins.</p>
 <h3 id="undo-a-window-change"><a href="#undo-a-window-change">Undo a window change</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch undo</code></pre></div>
-<p>Restore the focused window’s position and size before its last move, summon, resize or snap. Repeat to step back through that window’s history.</p>
-<p>Shared memory holds the last 50 frame changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.</p>
+<p>Restore the focused window’s position and size before its last move, summon, resize or snap. For a desktop move, Winch also returns to the original Space by ID, even if its number changed. Repeat to step back through that window’s history.</p>
+<p>Shared memory holds the last 50 frame and desktop changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.</p>
 <h2 id="global-hotkeys"><a href="#global-hotkeys">Global hotkeys</a></h2>
 <p>New login agents restart automatically after exit and wait for missing permissions or a corrected config at startup. Use <strong>Manage startup</strong> in Winch.app to stop shortcuts.</p>
 <p>Use <code>winch-hotkey -status</code> to check the login listener and <code>winch-hotkey -config-path</code> to find its shortcuts. To validate a LaunchAgent before registering it, run <code>winch-hotkey -check-agent PLIST</code>.</p>

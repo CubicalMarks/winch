@@ -169,7 +169,11 @@ package struct Desktop {
             return nil
         }
 
-        let (bounds, screen) = screens[index]
+        return usableBounds(for: screens[index])
+    }
+
+    private func usableBounds(for display: (bounds: CGRect, screen: NSScreen)) -> CGRect {
+        let (bounds, screen) = display
         let visible = screen.visibleFrame
         // AppKit places the screen origin at the bottom, while Accessibility puts it at the top.
         return CGRect(
@@ -178,6 +182,34 @@ package struct Desktop {
             width: visible.width,
             height: visible.height
         )
+    }
+
+    package func moveToDisplay(_ direction: Direction) throws(WinchError) {
+        var failed = false
+        try withFocusedWindow(missingWindow: "No focused window to move.") {
+            (window, original, bounds, identity, history) throws(WinchError) in
+            guard let bounds, !bounds.isEmpty else { throw WinchError("Could not locate the focused window’s display.") }
+            let screens = screenDisplays()
+            let displays = screens.map { $0.bounds }
+            guard let index = adjacentDisplay(to: original, toward: direction, in: displays) else { return }
+            let target = usableBounds(for: screens[index])
+            guard !target.isEmpty else { throw WinchError("Could not locate the destination display.") }
+            let frame = scaledFrame(original, from: bounds, to: target)
+            guard applyFrame(frame, from: original, to: window) else {
+                throw WinchError("Could not move the focused window to the requested display.")
+            }
+            // Apps can enforce a minimum size. Verify the display, allowing size adjustments.
+            var applied: CGRect?
+            failed = !confirmAccessibilityChange(timeout: WindowFrameConfirmation.animatedTimeout) {
+                guard let current = window.frame else { return false }
+                applied = current
+                return displayIndex(for: current, in: displays) == index
+            }
+            if let identity, let applied, applied != original {
+                history.recordFrame(original, for: identity)
+            }
+        }
+        if failed { throw WinchError("macOS did not confirm the requested display move.") }
     }
 
     package func visibleWindows() -> [Window] {

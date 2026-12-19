@@ -17,6 +17,7 @@ package struct WindowHistory: Codable, Equatable {
     private struct FrameChange: Codable, Equatable {
         let window: WindowIdentity
         let frame: CGRect
+        let desktopID: UInt64?
     }
 
     package struct FocusStackTraversal: Codable, Equatable {
@@ -69,12 +70,16 @@ package struct WindowHistory: Codable, Equatable {
         recentFocus = Array((observed + older).prefix(Self.recentFocusLimit))
     }
 
-    package mutating func recordFrame(_ frame: CGRect, for window: WindowIdentity) {
+    package mutating func recordFrame(_ frame: CGRect, desktopID: UInt64? = nil, for window: WindowIdentity) {
         clearSnapCycle(for: window)
-        frameChanges.append(FrameChange(window: window, frame: frame))
+        frameChanges.append(FrameChange(window: window, frame: frame, desktopID: desktopID))
         if frameChanges.count > Self.frameLimit {
             frameChanges.removeFirst(frameChanges.count - Self.frameLimit)
         }
+    }
+
+    package func previousDesktop(for window: WindowIdentity) -> UInt64? {
+        frameChanges.last { $0.window == window }?.desktopID
     }
 
     package func previousFrame(for window: WindowIdentity) -> CGRect? {

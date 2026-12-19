@@ -15,7 +15,10 @@ struct UndoCommand: Equatable {
 
         try desktop.withWindowHistory { (history) throws(WinchError) in
             guard let identity = desktop.focusedWindowIdentity, let target = history.previousFrame(for: identity) else {
-                throw WinchError("No Winch geometry changes to undo for the focused window.")
+                throw WinchError("No Winch changes to undo for the focused window.")
+            }
+            if let id = history.previousDesktop(for: identity) {
+                try desktop.restoreDesktop(id, for: identity)
             }
             guard let original = window.frame else {
                 throw WinchError("Could not read the focused window's bounds.")

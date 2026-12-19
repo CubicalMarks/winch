@@ -78,3 +78,24 @@ import Testing
         #expect(Spaces.destination(for: direction, on: display) == nil)
     }
 }
+
+@Test func desktopMovesUseWindowSpaceAndSkipFullscreenWithoutRenumbering() throws {
+    func display(_ current: UInt64, _ order: [UInt64]) -> [String: Any] {
+        [
+            "Display Identifier": "second", "Current Space": ["id64": current],
+            "Spaces": order.map { ["id64": $0 as Any, "type": $0 == 99 ? 4 : 0] as [String: Any] },
+        ]
+    }
+    let displays = [display(1, [1, 2]), display(10, [10, 99, 20])]
+    #expect(try Spaces.moveDestination(.selection(.next), from: 10, in: displays) == .init(id: 20, display: "second", steps: 2))
+    #expect(try Spaces.moveDestination(.selection(.previous), from: 10, in: displays).steps == 0)
+    #expect(try Spaces.moveDestination(.selection(.number(3)), from: 10, in: displays).id == 20)
+    #expect(throws: WinchError.self) { try Spaces.moveDestination(.selection(.number(2)), from: 10, in: displays) }
+    #expect(throws: WinchError.self) { try Spaces.moveDestination(.selection(.number(4)), from: 10, in: displays) }
+    #expect(throws: WinchError.self) { try Spaces.moveDestination(.selection(.next), from: 99, in: [display(99, [99, 20])]) }
+    let last = [display(20, [10, 99, 20, 99])]
+    #expect(try Spaces.moveDestination(.selection(.previous), from: 20, in: last).steps == -2)
+    #expect(try Spaces.moveDestination(.selection(.next), from: 20, in: last).steps == 0)
+    #expect(try Spaces.moveDestination(.restore(10), from: 20, in: [display(20, [20, 10])]).steps == 1)
+    #expect(throws: WinchError.self) { try Spaces.moveDestination(.restore(10), from: 20, in: [display(20, [20])]) }
+}
