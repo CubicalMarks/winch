@@ -22,6 +22,7 @@ enum WindowCommand: Equatable {
 
         -check-accessibility exits with 0 if access is granted or 1 otherwise, without prompting.
         Desktop prev and next exit silently with success when there is no adjacent Space.
+        Undo skips deleted desktops, unreachable frames and unsupported changes. Failed restores stay available for retry.
         Snap up and down keep the current column. Add -fill to use the full width (up and down only).
         Snap -cycle (left, center, right): 1/3 → 1/2 → 2/3 → 3/4 → 1/4.
         Snap -cycle (up, down): 1/2 → 2/3 → 3/4 → 1/4 → 1/3.

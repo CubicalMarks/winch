@@ -260,6 +260,14 @@ winch undo
 
 Restore the focused window’s position and size before its last move, summon, resize or snap. For a desktop move, Winch also returns to the original Space by ID, even if its number changed. Repeat to step back through that window’s history.
 
+One `winch undo` skips obsolete entries for the focused window and restores the first usable change. Winch reports how many entries it skipped or returns an error if no changes remain. It discards an entry when any of these conditions holds.
+
+- The original desktop was deleted.
+- The saved frame lies entirely outside all active displays. Partial overlap still counts as reachable.
+- macOS explicitly reports that both the required move or resize and a whole-frame update are unsupported.
+
+Winch stops and keeps the entry for retry if a required attribute is read-only, a restore fails, or the display layout is uncertain. A desktop on another display or a disconnected display alone does not invalidate a reachable frame.
+
 Shared memory holds the last 50 frame and desktop changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.
 
 ## Global hotkeys

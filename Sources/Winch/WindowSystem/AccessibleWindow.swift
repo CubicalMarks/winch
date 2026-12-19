@@ -99,10 +99,21 @@ package struct AccessibleWindow {
         CFEqual(element, other.element)
     }
 
-    private func isSettable(_ name: String) -> Bool {
+    struct WriteAccess {
+        let status: AXError
+        let settable: Bool
+
+        var canWrite: Bool { status == .success && settable }
+    }
+
+    func writeAccess(_ name: String) -> WriteAccess {
         var settable = DarwinBoolean(false)
-        return AXUIElementIsAttributeSettable(element, name as CFString, &settable) == .success
-            && settable.boolValue
+        let status = AXUIElementIsAttributeSettable(element, name as CFString, &settable)
+        return WriteAccess(status: status, settable: settable.boolValue)
+    }
+
+    private func isSettable(_ name: String) -> Bool {
+        writeAccess(name).canWrite
     }
 
     package func setSize(_ size: CGSize) -> Bool {
