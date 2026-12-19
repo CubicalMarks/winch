@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://winch.terminal.se/sitemap.xml
