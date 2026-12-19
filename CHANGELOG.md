@@ -2,21 +2,15 @@
 
 ## Unreleased
 
-### Added
-
-- Keep the current column and snap to the top or bottom half with `winch snap up` and `winch snap down`. Add `-fill` for full width or `-cycle` to cycle heights starting at ½. You can combine both options.
-
-### Fixed
-
-- Unrecognized window history entries no longer block commands. Winch keeps the entries it can read.
-- `winch desktop prev` and `next` now exit successfully without logging an error when there’s no adjacent Space.
-
-## 0.1.0 - 2026-12-18
+## 0.1.0 - 2026-12-19
 
 ### Added
 
-- Focus, move, resize and snap windows from the command line. Undo a window change or toggle Zen to clear the current Space.
-- Switch between Spaces and search windows by app or title with `winch-switch`.
-- Bind global shortcuts to shell commands with `winch-hotkey` and reload them without logging out.
+- Focus, move and resize windows from the command line. Undo window changes or toggle Zen to clear the current Space.
+- Snap windows to columns, corners or the full display. Use `winch snap up` and `winch snap down` to keep the current column, or add `-fill` for full width. With `-cycle`, widths start at ⅓ and heights at ½.
+- Move between Spaces with `winch desktop prev` and `winch desktop next`. Both exit silently when there’s no adjacent Space. Jump directly to a numbered Space with `winch desktop 2`.
+- Search windows across Spaces by app or title with `winch-switch`.
+- Bind global shortcuts to shell commands with `winch-hotkey` and reload them without logging out. The login agent restarts automatically and waits for missing permissions or a corrected config.
+- Keep readable undo and focus history when Winch encounters unfamiliar entries.
 - Install Winch.app from a disk image or Terminal on Apple Silicon Macs running macOS 26 or later. Guided setup offers command links, starter shortcuts and login startup.
 - Check the installed version of any of the three tools with `-version`.
