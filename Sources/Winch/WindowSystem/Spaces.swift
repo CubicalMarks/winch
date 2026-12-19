@@ -148,19 +148,25 @@ package final class Spaces {
         }
 
         var moved = window == nil
+        var recordedMove = false
         var arrived = false
         _ = confirmAccessibilityChange(timeout: .milliseconds(700), interval: window == nil ? 0.02 : 0.001, processEvents: true) {
-            if let window { moved = desktopIDs(for: window) == [destination.id] }
+            if let window {
+                moved = desktopIDs(for: window) == [destination.id]
+                // Record undo once, even if a later membership read fails while waiting for the switch.
+                if moved && !recordedMove {
+                    onMove(source)
+                    recordedMove = true
+                }
+            }
             arrived = displays().contains {
                 $0["Display Identifier"] as? String == destination.display
                     && Self.currentDesktop(in: $0) == destination.id
             }
             return moved && arrived
         }
-        // Preserve each confirmed change even when the other request failed.
         if arrived { DesktopHistory.open()?.record(source, on: destination.display) }
         guard moved else { throw WinchError("macOS did not confirm the window’s desktop move.") }
-        if window != nil { onMove(source) }
         guard arrived else { throw WinchError("macOS did not confirm the requested Space.") }
     }
 
