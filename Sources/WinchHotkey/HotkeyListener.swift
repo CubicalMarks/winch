@@ -168,6 +168,7 @@ final class HotkeyListener {
         }
 
         let keyCode = CGKeyCode(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        let isRepeat = type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let decision: HotkeyPresses.Decision
         switch type {
         case .flagsChanged:
@@ -175,7 +176,7 @@ final class HotkeyListener {
             return Unmanaged.passUnretained(event)
         case .keyDown:
             let key = presses.eventKey(keyCode: keyCode, flags: event.flags)
-            decision = presses.keyDown(key, isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+            decision = presses.keyDown(key, isRepeat: isRepeat)
         case .keyUp:
             decision = presses.keyUp(keyCode)
         default:
@@ -187,24 +188,25 @@ final class HotkeyListener {
         case .consume:
             return nil
         case .run(let command):
-            commandQueue.async { Self.launch(command) }
+            commandQueue.async { Self.launch(command, isRepeat: isRepeat) }
             return nil
         }
     }
 
-    static func commandEnvironment(_ environment: [String: String]) -> [String: String] {
+    static func commandEnvironment(_ environment: [String: String], isRepeat: Bool = false) -> [String: String] {
         var child = environment
+        child["WINCH_HOTKEY_REPEAT"] = isRepeat ? "1" : nil
         if child.removeValue(forKey: "WINCH_READY_FILE") != nil {
             child["WINCH_HOTKEY_LOG"] = "1"
         }
         return child
     }
 
-    private static func launch(_ command: String) {
+    private static func launch(_ command: String, isRepeat: Bool) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", command]
-        process.environment = commandEnvironment(ProcessInfo.processInfo.environment)
+        process.environment = commandEnvironment(ProcessInfo.processInfo.environment, isRepeat: isRepeat)
         process.standardInput = FileHandle.nullDevice
         do {
             try process.run()

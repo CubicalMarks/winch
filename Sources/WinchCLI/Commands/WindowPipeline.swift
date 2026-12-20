@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Winch
 import WinchOutput
 
@@ -60,13 +60,24 @@ struct WindowPipeline {
     }
     let action: Action
     let ids: [UInt32]?
+    let smoothMilliseconds: Int
 
     init(arguments: [String], fd: Int32 = STDIN_FILENO) throws(WinchError) {
         var input = WindowInput.automatic
+        var smooth: Int?
         var command: [String] = []
         var args = arguments[...]
         while let arg = args.popFirst() {
             switch arg {
+            case "-smooth":
+                guard !command.isEmpty, smooth == nil else { throw WinchError(CommandHelp.usageError(arguments.first)) }
+                smooth = WindowMotion.defaultMilliseconds
+                if let value = args.first, !value.hasPrefix("-") {
+                    guard value.utf8.allSatisfy({ (48...57).contains($0) }), let ms = Int(value), (0...500).contains(ms)
+                    else { throw WinchError("Expected 0 to 500 milliseconds after -smooth.") }
+                    smooth = ms
+                    args.removeFirst()
+                }
             case "-id":
                 guard input == .automatic, let value = args.popFirst(), let id = WindowInput.parseID(value)
                 else { throw WinchError("Expected one positive decimal window ID after -id and no other selector.") }
@@ -78,23 +89,26 @@ struct WindowPipeline {
             }
         }
 
+        smoothMilliseconds = smooth ?? 0
         if command == ["inspect"] || command == ["inspect", "-json"] {
             action = .inspect(json: command.count == 2)
         } else if command == ["focus"] {
             action = .focus
         } else if let parsed = WindowCommand(arguments: command) {
-            switch parsed {
-            case .focus, .zen:
-                guard input == .automatic else { throw WinchError(CommandHelp.usageError(command.first)) }
-                action = .command(parsed)
-                ids = nil
-                return
-            default: action = .command(parsed)
-            }
+            action = .command(parsed)
         } else {
             throw WinchError(CommandHelp.usageError(command.first))
         }
 
+        switch action {
+        case .command(.focus), .command(.zen):
+            guard input == .automatic, smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
+            ids = nil
+            return
+        case .inspect, .focus, .command(.move(.desktop)):
+            guard smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
+        case .command: break
+        }
         ids = try input.resolve(fd: fd)
         if case .focus = action, ids?.count != 1 {
             throw WinchError("Focus requires exactly one window ID or a direction or last.")
@@ -110,11 +124,18 @@ struct WindowPipeline {
         case .focus:
             perform = { target throws(WinchError) in try target.focusTarget() }
         case .command(let command):
+            let motion: WindowMotion =
+                smoothMilliseconds == 0
+                ? .instant
+                : WindowMotion(
+                    milliseconds: smoothMilliseconds,
+                    repeating: ProcessInfo.processInfo.environment["WINCH_HOTKEY_REPEAT"] == "1",
+                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             if ids == nil {
-                try command.run()
+                try command.run(motion: motion)
                 return 0
             }
-            perform = { target throws(WinchError) in try command.run(target: target) }
+            perform = { target throws(WinchError) in try command.run(target: target, motion: motion) }
         }
         guard let ids, !ids.isEmpty else { return 0 }
         let desktop = try Desktop.current()

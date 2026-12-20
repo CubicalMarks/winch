@@ -164,12 +164,9 @@ struct ResizeCommand: Equatable {
         within bounds: CGRect?, on window: AccessibleWindow, in desktop: Desktop
     ) -> Bool {
         // Anchored resizing uses the applied size to account for app rounding.
-        if anchor == nil, window.setFrame(planned, from: original) { return true }
-        guard window.canResize, window.canMove else {
-            return false
-        }
-
-        return desktop.withoutEnhancedUI { suspended in
+        lazy var canAdjust = window.canResize && window.canMove
+        return desktop.writeFrames(from: original, to: planned, on: window, allowDirect: anchor == nil) { planned, suspended in
+            guard canAdjust else { return false }
             // Make room before growing if the current origin would put the new size off-screen.
             var origin = original.origin
             if operation == .increase, let bounds {
@@ -183,24 +180,16 @@ struct ResizeCommand: Equatable {
                 }
             }
 
-            if window.setSize(planned.size) {
-                let applied = window.size ?? planned.size
-                // An animated app may still report its old size while applying the request.
-                let result =
-                    applied == original.size && !suspended
-                    ? planned
-                    : positionedFrame(
-                        from: original, applying: applied, within: bounds
-                    )
-                // Some apps reposition themselves when AXSize changes.
-                if let result, (anchor == nil && result.origin == origin) || window.setPosition(result.origin) {
-                    return true
-                }
-            }
-
-            _ = window.setSize(original.size)
-            _ = window.setPosition(original.origin)
-            return false
+            guard window.setSize(planned.size) else { return false }
+            let applied = window.size ?? planned.size
+            // An animated app may still report its old size while applying the request.
+            let result =
+                applied == original.size && !suspended
+                ? planned
+                : positionedFrame(from: original, applying: applied, within: bounds)
+            guard let result else { return false }
+            // Some apps reposition themselves when AXSize changes.
+            return (anchor == nil && result.origin == origin) || window.setPosition(result.origin)
         }
     }
 }

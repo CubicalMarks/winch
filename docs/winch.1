@@ -173,6 +173,18 @@ Directions are
 and
 .Cm down .
 Distances are whole screen points.
+.Pp
+Append
+.Fl smooth Op Ar ms
+to move, summon, snap, increase, decrease or undo to animate the frame.
+The default duration with this flag is 80 ms.
+Specify 0 to 500 ms.
+Without the flag, with zero, or with Reduce Motion enabled, changes are instant.
+Held-key repeats from
+.Sy winch-hotkey
+skip animation.
+.Cm move desktop
+does not accept this option.
 .Bl -tag -width Ds
 .It Cm move Ar direction Oo Fl step Ar points Oc Op Fl force
 Move by 10 points by default.

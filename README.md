@@ -258,6 +258,19 @@ Numbers start at 1 and follow Mission Control’s left-to-right order, including
 
 Winch sends a completed swipe to the Dock for a near-instant switch, then verifies arrival. `winch-switch -desktop=all` uses the same gesture. Each command waits for the last switch before choosing its destination, so two quick presses can move two desktops.
 
+### Smooth window changes
+
+Window changes are instant by default. Add `-smooth` to animate a move, snap, resize, summon or undo over 80 ms. Give a duration from 0 to 500 ms to adjust the timing. Zero disables animation. Space changes use their own transition, so `move desktop` does not accept `-smooth`.
+
+```sh
+winch snap left -smooth
+winch move center -smooth 120
+winch increase horizontal -step 100 -anchor left -smooth
+winch undo -smooth
+```
+
+The window slows as it approaches its destination. Each change takes one undo step. With Reduce Motion enabled, changes stay instant. When you hold a shortcut in `winch-hotkey`, only the first press animates. Repeats skip the animation and overlapping steps do not queue.
+
 ### Move the focused window
 
 ```sh

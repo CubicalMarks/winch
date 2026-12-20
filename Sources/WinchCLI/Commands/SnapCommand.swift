@@ -4,7 +4,7 @@ import Winch
 struct SnapCommand: Equatable {
     static let usage = """
         winch snap POSITION [-fill] [-gap POINTS]
-                            [-cycle [all|thirds|fourths]]
+                            [-cycle [all|thirds|fourths]] [-smooth [MS]]
         """
 
     private static let cycleFrameTolerance: CGFloat = 16

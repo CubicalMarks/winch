@@ -1,0 +1,66 @@
+import CoreGraphics
+import Foundation
+
+package struct WindowMotion {
+    package static let defaultMilliseconds = 80
+    package static let instant = WindowMotion(milliseconds: 0)
+    let lockWait: Duration
+    private let seconds: TimeInterval
+    var animated: Bool { seconds > 0 }
+
+    package init(milliseconds: Int, repeating: Bool = false, reduceMotion: Bool = false) {
+        lockWait = repeating ? .milliseconds(16) : .zero
+        seconds = repeating || reduceMotion ? 0 : Double(milliseconds) / 1000
+    }
+
+    // Sample elapsed time rather than queuing frames when an app answers slowly.
+    package func apply(
+        from start: CGRect, to target: CGRect,
+        now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        sleep: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:),
+        setFrame: ((CGRect) -> Bool)? = nil,
+        write: (CGRect) -> Bool
+    ) -> Bool {
+        // Switch to separate size and position writes on the first rejected frame.
+        var direct = setFrame
+        func applyFrame(_ frame: CGRect) -> Bool {
+            if direct?(frame) == true { return true }
+            direct = nil
+            return write(frame)
+        }
+
+        guard start != target else { return applyFrame(target) }
+        let distance = max(
+            abs(target.minX - start.minX), abs(target.minY - start.minY),
+            abs(target.width - start.width), abs(target.height - start.height))
+        if animated && distance > 1 {
+            let began = now()
+            let interval = 1.0 / 60
+            var previous = start
+            while true {
+                let elapsed = now() - began
+                guard elapsed < seconds else { break }
+                let remaining = 1 - elapsed / seconds
+                let eased = 1 - remaining * remaining * remaining
+                func point(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+                    let step = ((b - a) * eased).rounded()
+                    return abs(step) >= abs(b - a) ? b : a + step
+                }
+                let frame = CGRect(
+                    x: point(start.minX, target.minX), y: point(start.minY, target.minY),
+                    width: point(start.width, target.width), height: point(start.height, target.height))
+                if frame == target { break }
+                if frame != previous {
+                    guard applyFrame(frame) else { break }
+                    previous = frame
+                }
+                let delay = began + min(seconds, elapsed + interval) - now()
+                if delay > 0 { sleep(delay) }
+            }
+        }
+        if applyFrame(target) { return true }
+        // A separate size or position write may already have changed the window.
+        if setFrame?(start) != true { _ = write(start) }
+        return false
+    }
+}
