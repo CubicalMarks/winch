@@ -71,6 +71,8 @@ func run(arguments: [String]) throws {
     }
 
     let marker = check ? nil : ProcessInfo.processInfo.environment["WINCH_READY_FILE"]
+    let logTimer = marker == nil ? nil : HotkeyLog.start()
+    defer { logTimer?.cancel() }
     try HotkeySession(marker: marker).run(
         snapshot: { HotkeyConfiguration.snapshot(explicitPath: configPath) },
         listen: { config in

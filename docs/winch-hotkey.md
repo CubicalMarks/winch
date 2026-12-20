@@ -71,7 +71,9 @@ The installer restarts a registered agent on updates. After editing an active li
 winch-hotkey -reload
 ```
 
-Check `~/.local/state/winch/hotkey.log` for configuration errors or missing permissions. To unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After editing the plist, unload it and run the bootstrap command again.
+Check `~/.local/state/winch/hotkey.log` for configuration errors or missing permissions. The login agent checks the log at startup and once an hour. If the file exceeds 128 KiB, Winch clears it and continues logging to the same file.
+
+To unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After editing the plist, unload it and run the bootstrap command again.
 
 ## skhd compatibility
 
