@@ -105,7 +105,9 @@ enum CommandHelp: String, CaseIterable {
                 """
         case .focus:
             details = """
-                Focus a neighbour or return to the last Winch-focused window.
+                Focus a neighbour or a window by ID.
+                last returns to the window you left with winch focus or winch-switch.
+                That window must still be visible. Repeat to switch back.
                 Direct focus takes exactly one distinct ID.
 
                 Example

@@ -33,11 +33,10 @@ enum FocusCommand: Equatable {
                     throw WinchError("No previous Winch-focused window is available.")
                 }
 
-                guard desktop.focus(window, for: candidate.pid) else {
+                guard desktop.focus(window, for: candidate.pid, timeout: Desktop.directFocusTimeout, visibleTarget: previous) else {
                     throw WinchError("The previous window could not be focused.")
                 }
                 history.recordFocus(from: source, to: previous)
-                history.focusStackTraversal = nil
             }
         }
     }
@@ -67,14 +66,14 @@ enum FocusCommand: Equatable {
             let destination = desktop.identity(for: candidate)
             guard desktop.focus(window, for: candidate.pid, visibleTarget: destination) else { continue }
 
-            history.focusStackTraversal = nextStackTraversal(
-                toward: direction, from: focusedID, to: candidate, in: windows, continuing: traversal
-            )
             if let destination {
                 history.recordFocus(from: source, to: destination)
             } else {
                 history.previousFocus = source
             }
+            history.focusStackTraversal = nextStackTraversal(
+                toward: direction, from: focusedID, to: candidate, in: windows, continuing: traversal
+            )
             return
         }
     }

@@ -19,19 +19,19 @@ package enum WindowFrameConfirmation {
 
 extension Desktop {
     package static func withWindowHistory(
-        skipIfBusy: Bool = false,
+        skipIfBusy: Bool = false, waitForLock: Duration = .zero,
         _ update: (inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
-        try withHistoryStorage(skipIfBusy: skipIfBusy) { (storage) throws(WinchError) in
+        try withHistoryStorage(skipIfBusy: skipIfBusy, waitForLock: waitForLock) { (storage) throws(WinchError) in
             try storage.update(update)
         }
     }
 
     static func withHistoryStorage(
-        skipIfBusy: Bool = false,
+        skipIfBusy: Bool = false, waitForLock: Duration = .zero,
         _ run: (SharedWindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
-        try withWindowLock(skipIfBusy: skipIfBusy) { () throws(WinchError) in
+        try withWindowLock(skipIfBusy: skipIfBusy, waitForLock: waitForLock) { () throws(WinchError) in
             let storage: SharedWindowHistory
             do {
                 storage = try SharedWindowHistory.openForLoginSession()
@@ -44,7 +44,7 @@ extension Desktop {
     }
 
     static func withWindowLock(
-        at path: String? = lockPath(named: "window-focus-resize.lock"), skipIfBusy: Bool = false,
+        at path: String? = lockPath(named: "window-focus-resize.lock"), skipIfBusy: Bool = false, waitForLock: Duration = .zero,
         _ run: () throws(WinchError) -> Void
     ) throws(WinchError) {
         guard let path else {
@@ -53,12 +53,14 @@ extension Desktop {
         let lock = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
         guard lock >= 0 else { throw WinchError("Could not open the window geometry lock.") }
         defer { close(lock) }
-        if flock(lock, LOCK_EX | LOCK_NB) != 0 {
-            if errno == EWOULDBLOCK {
+        let deadline = ContinuousClock.now + waitForLock
+        while flock(lock, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK else { throw WinchError("Could not acquire the window geometry lock.") }
+            if ContinuousClock.now >= deadline {
                 if skipIfBusy { return }
                 throw WinchError("Another Winch command is in progress.")
             }
-            throw WinchError("Could not acquire the window geometry lock.")
+            Thread.sleep(forTimeInterval: 0.002)
         }
         try run()
     }

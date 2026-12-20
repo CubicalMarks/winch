@@ -149,11 +149,10 @@ extension Desktop {
             let spaces = Spaces()
             let other = spaces?.isWindowOnInactiveDesktop(identity.id) == true
             let window = try windowForFocus(identity, app: target.app, onOtherSpace: other, spaces: spaces)
-            guard focus(window, for: identity.pid, timeout: .milliseconds(300), visibleTarget: identity) else {
+            guard focus(window, for: identity.pid, timeout: Desktop.directFocusTimeout, visibleTarget: identity) else {
                 throw WinchError("Could not focus the window.")
             }
             history.recordFocus(from: source, to: identity)
-            history.focusStackTraversal = nil
         }
     }
 }

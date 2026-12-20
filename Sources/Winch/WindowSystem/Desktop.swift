@@ -3,7 +3,7 @@ import ApplicationServices
 import CoreGraphics
 import Darwin
 
-package struct Window {
+package struct Window: Sendable {
     package let pid: pid_t
     package let frame: CGRect
     package let id: CGWindowID
@@ -145,6 +145,8 @@ package struct Desktop {
         return WindowIdentity(pid: window.pid, id: window.id, launchedAt: launchedAt)
     }
 
+    package static let directFocusTimeout: Duration = .milliseconds(300)
+
     package func focus(
         _ window: AccessibleWindow, for pid: pid_t, timeout: Duration = .milliseconds(20), visibleTarget: WindowIdentity? = nil
     ) -> Bool {
@@ -264,14 +266,15 @@ package struct Desktop {
     }
 
     package func visibleWindows(forNavigation: Bool = false) -> [Window] {
-        windowList(options: [.optionOnScreenOnly, .excludeDesktopElements], forNavigation: forNavigation)
+        Self.windowList(onScreenOnly: true, forNavigation: forNavigation)
     }
 
     package func allWindows(forNavigation: Bool = false) -> [Window] {
-        windowList(options: [.optionAll, .excludeDesktopElements], forNavigation: forNavigation)
+        Self.windowList(onScreenOnly: false, forNavigation: forNavigation)
     }
 
-    private func windowList(options: CGWindowListOption, forNavigation: Bool) -> [Window] {
+    package nonisolated static func windowList(onScreenOnly: Bool, forNavigation: Bool) -> [Window] {
+        let options: CGWindowListOption = [onScreenOnly ? .optionOnScreenOnly : .optionAll, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
         return list.compactMap { Window(info: $0, forNavigation: forNavigation) }
     }

@@ -7,6 +7,15 @@ import Testing
 @testable import Winch
 @testable import WinchSwitcher
 
+@Test(arguments: [true, false])
+func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
+    var budget = AccessibilityReadBudget(duration: .zero)
+    #expect(budget.isExpired)
+    let available = SwitchCommand.requestPreviewPermission(budget: &budget) { granted }
+    #expect(available == granted)
+    #expect(!budget.isExpired)
+}
+
 @Test func previewPermissionRetriesAfterRevocationOrLauncherRestart() throws {
     let command = try #require(SwitchCommand(arguments: []))
     var history = WindowHistory()
@@ -419,7 +428,35 @@ private func identity(_ id: UInt32, pid: pid_t = 100) -> WindowIdentity {
     let pointer = CGPoint(x: 200, y: 200)
     let spanning = CGRect(x: -340, y: 80, width: 400, height: 190)
     let offScreen = CGRect(x: 1400, y: 100, width: 200, height: 200)
-    #expect(switchDisplayIndex(focusedFrame: spanning, pointer: pointer, displays: displays) == 1)
-    #expect(switchDisplayIndex(focusedFrame: offScreen, pointer: pointer, displays: displays) == 0)
+    var reads = 0
+    func readPointer() -> CGPoint {
+        reads += 1
+        return pointer
+    }
+    #expect(switchDisplayIndex(focusedFrame: spanning, pointer: readPointer(), displays: displays) == 1)
+    #expect(reads == 0)
+    #expect(switchDisplayIndex(focusedFrame: offScreen, pointer: readPointer(), displays: displays) == 0)
+    #expect(reads == 1)
     #expect(switchDisplayIndex(focusedFrame: nil, pointer: pointer, displays: displays) == 0)
+}
+
+@Test @MainActor func releasingBeforePresentationCommitsQueuedCyclesOnce() throws {
+    let path = "/tmp/winch-switch-\(UUID().uuidString)"
+    let socket = try SwitchCycleSocket(path: path, hold: .command)
+    defer { socket.finish() }
+    let candidates = (1...3).map { id in
+        SwitchCandidate(identity: identity(UInt32(id)), title: "Test", applicationName: "Test", icon: nil, size: .zero)
+    }
+    let picker = SwitchPanel(
+        candidates: candidates, initialIndex: 1, area: CGRect(x: 0, y: 0, width: 1200, height: 900),
+        hold: .command, showPreviews: false, cycles: socket)
+    try #require(SwitchCycleSocket.send(.command, to: path))
+    var handoffs: [CGWindowID] = []
+    let selection = try picker.pick(
+        modifierFlags: { [] }, showPanel: false,
+        onSelection: { candidate in
+            handoffs.append(candidate.identity.id)
+        })
+    #expect(selection?.identity.id == 3)
+    #expect(handoffs == [3])
 }

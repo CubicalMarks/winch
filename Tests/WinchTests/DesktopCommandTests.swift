@@ -27,6 +27,29 @@ import Testing
     #expect(reads == 1)
 }
 
+@MainActor
+@Test func historyWriteRetriesBriefContentionAndTimesOutIfStillBusy() throws {
+    let path = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString).path
+    let lock = open(path, O_CREAT | O_EXCL | O_RDWR, S_IRUSR | S_IWUSR)
+    try #require(lock >= 0)
+    defer {
+        close(lock)
+        unlink(path)
+    }
+    try #require(flock(lock, LOCK_EX) == 0)
+    var writes = 0
+    #expect(throws: WinchError.self) {
+        try Desktop.withWindowLock(at: path, waitForLock: .milliseconds(5)) { writes += 1 }
+    }
+    #expect(writes == 0)
+
+    DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(10)) {
+        _ = flock(lock, LOCK_UN)
+    }
+    try Desktop.withWindowLock(at: path, waitForLock: .seconds(1)) { writes += 1 }
+    #expect(writes == 1)
+}
+
 @Test func overlappingDesktopCommandsWaitForTheTransitionLock() throws {
     let path = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString).path
     let lock = open(path, O_CREAT | O_EXCL | O_RDWR, S_IRUSR | S_IWUSR)
