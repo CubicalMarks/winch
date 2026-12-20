@@ -113,6 +113,8 @@ Combine filters on `list` or `find` to require every condition.
 | `-visible` | On screen, even if covered |
 | `-hidden`, `-minimized` | App hidden or window minimized, respectively |
 
+If macOS Space information is unavailable, queries with `-desktop` fail.
+
 By default Winch looks on active Spaces across displays, including hidden and minimized windows reported by regular apps. The focused window comes first, then on-screen windows from front to back, then remaining windows by ID. Apps that respond slowly may return incomplete results. On inactive Spaces, macOS may withhold titles or Accessibility controls. Use `focus` to switch to a window before changing its geometry if needed.
 
 **Pipelines**

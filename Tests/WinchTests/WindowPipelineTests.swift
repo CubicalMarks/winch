@@ -201,3 +201,13 @@ func multipleTargetsAreAccepted(_ args: [String]) throws {
             } == error)
     }
 }
+
+@Test @MainActor func explicitDesktopQueriesFailWhenSpacesAreUnavailable() {
+    for selector in ["all", "2"] {
+        func run(_ command: String) -> Int32 {
+            WinchEntryPoint.run(arguments: [command, "-desktop", selector], accessibility: { _ in true }, loadSpaces: { nil })
+        }
+        #expect(run("find") == 2)
+        #expect(run("list") == 1)
+    }
+}

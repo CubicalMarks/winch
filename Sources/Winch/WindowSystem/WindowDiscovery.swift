@@ -47,12 +47,11 @@ extension Desktop {
     }
 
     package func windowInfo(
-        ids: Set<CGWindowID>? = nil, includeInactive: Bool = false, pid: pid_t? = nil,
+        ids: Set<CGWindowID>? = nil, spaces: Spaces? = Spaces(), includeInactive: Bool = false, pid: pid_t? = nil,
         matchesApplication: (String, String?) -> Bool = { _, _ in true }
     ) -> [WindowInfo] {
         let focused = focusedWindow?.id
         let displays = activeDisplayBounds()
-        let spaces = Spaces()
         let visible = visibleWindows()
         let order = Dictionary(uniqueKeysWithValues: visible.enumerated().map { ($1.id, $0) })
         let includeOtherSpaces = includeInactive || ids != nil

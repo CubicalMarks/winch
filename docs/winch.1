@@ -75,6 +75,9 @@ and
 require every supplied filter to match.
 By default they search active Spaces across displays, including hidden
 and minimized windows reported by regular applications.
+If macOS Space information is unavailable, queries with
+.Fl desktop
+fail.
 The focused window comes first, followed by on-screen windows from front
 to back and remaining windows in ID order.
 .Bl -tag -width "-desktop number"

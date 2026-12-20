@@ -7,7 +7,9 @@ enum WinchEntryPoint {
         "Allow your terminal or shortcut runner in System Settings → Privacy & Security → Accessibility, then run the command again."
 
     @MainActor
-    static func run(arguments: [String], accessibility: (Bool) -> Bool = hasAccessibilityAccess) -> Int32 {
+    static func run(arguments: [String], accessibility: (Bool) -> Bool = hasAccessibilityAccess, loadSpaces: () -> Spaces? = Spaces.init)
+        -> Int32
+    {
         if arguments == ["-version"] {
             print(WinchVersion.banner("winch"))
             return 0
@@ -42,8 +44,12 @@ enum WinchEntryPoint {
             if arguments.first == "list" || arguments.first == "find" {
                 guard let query = WindowQuery(arguments: arguments) else { throw WinchError(CommandHelp.usageError(arguments.first)) }
                 guard accessibility(true) else { throw WinchError(permissionMessage) }
+                let spaces = loadSpaces()
+                guard !query.includeInactive || spaces != nil else {
+                    throw WinchError("Cannot use -desktop because macOS Space information is unavailable.")
+                }
                 let windows = try Desktop.current().windowInfo(
-                    includeInactive: query.includeInactive, pid: query.pid, matchesApplication: query.matchesApplication)
+                    spaces: spaces, includeInactive: query.includeInactive, pid: query.pid, matchesApplication: query.matchesApplication)
                 return try query.run(windows)
             }
             if arguments == ["focused"] {

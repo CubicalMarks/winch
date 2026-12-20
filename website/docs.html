@@ -164,6 +164,7 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 <td>App hidden or window minimized, respectively</td>
 </tr>
 </tbody></table>
+<p>If macOS Space information is unavailable, queries with <code>-desktop</code> fail.</p>
 <p>By default Winch looks on active Spaces across displays, including hidden and minimized windows reported by regular apps. The focused window comes first, then on-screen windows from front to back, then remaining windows by ID. Apps that respond slowly may return incomplete results. On inactive Spaces, macOS may withhold titles or Accessibility controls. Use <code>focus</code> to switch to a window before changing its geometry if needed.</p>
 <p><strong>Pipelines</strong></p>
 <p>Pipe IDs into <code>inspect</code>, <code>move</code>, <code>summon</code>, <code>increase</code>, <code>decrease</code>, <code>snap</code> or <code>undo</code>. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. When given IDs, <code>move desktop</code> sends windows without following them. Ordinary desktop moves still follow the focused window.</p>
