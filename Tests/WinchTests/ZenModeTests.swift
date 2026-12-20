@@ -6,13 +6,13 @@ import Testing
 @testable import Winch
 @testable import WinchCLI
 
-@Test func zenOverlayUsesTheWindowRadiusWhenAvailable() {
-    #expect(zenCornerRadius([26, 26, 26, 26]) == 26)
-    #expect(zenCornerRadius([0, 0, 0, 0]) == 0)
-    #expect(zenCornerRadius(nil) == 16)
-    #expect(zenCornerRadius([12, 12, 0, 0]) == 16)
-    #expect(zenCornerRadius([12]) == 16)
-    #expect(zenCornerRadius([.infinity, .infinity, .infinity, .infinity]) == 16)
+@Test func snapshotUsesTheWindowRadiusWhenAvailable() {
+    #expect(snapshotCornerRadius([26, 26, 26, 26]) == 26)
+    #expect(snapshotCornerRadius([0, 0, 0, 0]) == 0)
+    #expect(snapshotCornerRadius(nil) == 16)
+    #expect(snapshotCornerRadius([12, 12, 0, 0]) == 16)
+    #expect(snapshotCornerRadius([12]) == 16)
+    #expect(snapshotCornerRadius([.infinity, .infinity, .infinity, .infinity]) == 16)
 }
 
 @Test func parsesZenAsAStandaloneToggle() {

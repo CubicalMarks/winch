@@ -23,6 +23,7 @@ enum WindowCommand: Equatable {
         -check-accessibility exits with 0 if access is granted or 1 otherwise, without prompting.
         Desktop last returns to the Space Winch last left on the pointer’s display. Repeat to toggle.
         Desktop prev and next exit silently with success when there is no adjacent Space.
+        Desktop moves and Zen restores use snapshots to reduce flicker when Screen Recording access is available.
         If a restore fails, undo clears the remaining history for that window.
         Snap up and down keep the current column. Add -fill to use the full width (up and down only).
         Snap -cycle (left, center, right): 1/3 → 1/2 → 2/3 → 3/4 → 1/4.

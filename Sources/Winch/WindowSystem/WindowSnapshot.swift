@@ -2,7 +2,7 @@ import AppKit
 import ScreenCaptureKit
 
 // CALayer uses one radius for all corners. Keep square windows square.
-func zenCornerRadius(_ radii: [Double]?) -> CGFloat {
+func snapshotCornerRadius(_ radii: [Double]?) -> CGFloat {
     guard let radii, radii.count == 4, let radius = radii.first,
         radius.isFinite, radius >= 0, radii.allSatisfy({ $0 == radius })
     else { return 16 }
@@ -32,38 +32,30 @@ private func windowCornerRadii(_ id: CGWindowID) -> [Double]? {
     return radii(iterator)?.takeRetainedValue() as? [Double]
 }
 
-extension Desktop {
-    func showZenOverlay(over target: WindowIdentity) -> NSPanel? {
-        guard CGPreflightScreenCaptureAccess() else { return nil }
-        // A fresh CLI process needs a WindowServer connection before capturing the screen.
-        _ = NSApplication.shared
+@MainActor
+struct WindowSnapshot {
+    private let bounds: CGRect
+    private let capture: Task<CGImage?, Never>
 
-        func targetFrame() -> CGRect? {
-            onScreenWindows(includeSmallWindows: true).first(where: {
-                $0.id == target.id && $0.pid == target.pid
-            })?.frame
-        }
-        guard let bounds = targetFrame() else { return nil }
-
-        // Zen holds the session lock synchronously. Pump the main run loop only
-        // while waiting for the snapshot, then fall back to a normal restore.
-        var snapshot: CGImage?
-        var finished = false
-        let capture = Task { @MainActor in
-            defer { finished = true }
-            // Capture the composited pixels so translucent windows retain their original backdrop.
+    init?(bounds: CGRect) {
+        guard !bounds.isEmpty else { return nil }
+        self.bounds = bounds
+        // Initialise the WindowServer connection before ScreenCaptureKit queries displays.
+        _ = CGMainDisplayID()
+        capture = Task.detached(priority: .userInitiated) {
+            guard CGPreflightScreenCaptureAccess(), !Task.isCancelled else { return nil }
+            // Capture composited pixels, including translucent backgrounds and the inner border.
             let config = SCScreenshotConfiguration()
             config.showsCursor = false
-            // ScreenCaptureKit strips the window's inner border along with its shadow.
             config.ignoreShadows = false
-            snapshot = try? await SCScreenshotManager.captureScreenshot(rect: bounds, configuration: config).sdrImage
+            return try? await SCScreenshotManager.captureScreenshot(rect: bounds, configuration: config).sdrImage
         }
-        defer { capture.cancel() }
-        guard confirmAccessibilityChange(timeout: .milliseconds(250), processEvents: true, { finished }),
-            let image = snapshot, let primary = NSScreen.screens.first,
-            Desktop()?.focusedWindowIdentity == target, targetFrame() == bounds
-        else { return nil }
+    }
 
+    func show(over target: WindowIdentity, acrossSpaces: Bool = false) -> NSPanel? {
+        defer { capture.cancel() }
+        _ = NSApplication.shared
+        guard let primary = NSScreen.screens.first else { return nil }
         var frame = bounds
         frame.origin.y = primary.frame.maxY - bounds.maxY
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -73,19 +65,47 @@ extension Desktop {
         panel.hidesOnDeactivate = false
         panel.animationBehavior = .none
         panel.level = .floating
+        if acrossSpaces { panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle] }
         let view = NSImageView(frame: CGRect(origin: .zero, size: bounds.size))
-        view.image = NSImage(cgImage: image, size: bounds.size)
         // Clip the backdrop caught in the corners of the rectangular screen capture.
         view.wantsLayer = true
         view.layer?.cornerCurve = .continuous
-        view.layer?.cornerRadius = zenCornerRadius(windowCornerRadii(target.id))
+        view.layer?.cornerRadius = snapshotCornerRadius(windowCornerRadii(target.id))
         view.layer?.masksToBounds = true
         panel.contentView = view
+
+        // Capture runs alongside panel setup. Never hold the window lock indefinitely for it.
+        var image: CGImage?
+        var finished = false
+        Task { @MainActor in
+            image = await capture.value
+            finished = true
+        }
+        guard confirmAccessibilityChange(timeout: .milliseconds(250), interval: 0.001, processEvents: true, { finished }),
+            let image, let desktop = Desktop(), desktop.focusedWindowIdentity == target
+        else { return nil }
+
+        // Recheck the frame using the same source that supplied the capture bounds.
+        let current = acrossSpaces ? desktop.focusedWindow?.frame : desktop.onScreenFrame(of: target)
+        guard current == bounds else { return nil }
+
+        view.image = NSImage(cgImage: image, size: bounds.size)
         panel.orderFrontRegardless()
         panel.display()
         // The next Accessibility call can block the main thread through the entire animation.
         CATransaction.flush()
         return panel
+    }
+}
+
+extension Desktop {
+    fileprivate func onScreenFrame(of target: WindowIdentity) -> CGRect? {
+        onScreenWindows(includeSmallWindows: true).first { $0.id == target.id && $0.pid == target.pid }?.frame
+    }
+
+    func showZenOverlay(over target: WindowIdentity) -> NSPanel? {
+        guard let bounds = onScreenFrame(of: target) else { return nil }
+        return WindowSnapshot(bounds: bounds)?.show(over: target)
     }
 
     func dismissZenOverlay(_ panel: NSPanel) {
