@@ -30,19 +30,27 @@ struct SwitchCommand: Equatable {
     var fadeMilliseconds = 0
 
     static let usage = """
-        Usage: winch-switch [-app] [-desktop=all|current|screen] [-hold=cmd|option] [-style=thumbnails|icons|list] [-thumbnail-size \(thumbnailWidths.lowerBound)–\(thumbnailWidths.upperBound)] [-no-previews] [-fade [MILLISECONDS]]
-               winch-switch -request-preview-access
-               winch-switch -version | -help
+        Usage: winch-switch [OPTIONS] | -help | -version
 
-        Tab or arrows to select, Return to switch, Escape to cancel.
-        Type to filter by application or window title when opened without -hold.
-        Selecting a minimized window restores it.
-        With -hold, run the shortcut again to cycle and release the modifier to switch.
-        Press S while holding the modifier to keep the picker open for search. Release, type, and press Return.
-        The first thumbnail invocation requests Screen Recording before opening the picker.
-        Thumbnail width defaults to \(defaultThumbnailWidth) screen points.
-        -fade animates the panel in and out in \(defaultFadeMilliseconds) ms per direction.
-        Pass \(fadeMillisecondsRange.lowerBound)–\(fadeMillisecondsRange.upperBound) ms to set the duration. 0 or Reduce Motion disables the panel fade.
+        Selection
+          -app                     Show one window per application.
+          -desktop=current         Active Spaces on all displays (default).
+          -desktop=screen          Active Space on the picker’s display.
+          -desktop=all             Include inactive Spaces.
+          -hold=cmd|option         Cycle on repeat and switch on release.
+
+        Appearance
+          -style=STYLE             thumbnails (default), icons or list
+          -thumbnail-size POINTS   Width from \(thumbnailWidths.lowerBound) to \(thumbnailWidths.upperBound) points (default \(defaultThumbnailWidth)).
+          -no-previews             Use app icons instead of previews.
+          -request-preview-access  Request Screen Recording access and exit.
+          -fade [MS]               Fade in and out over \(defaultFadeMilliseconds) ms each way, or set
+                                   \(fadeMillisecondsRange.lowerBound) to \(fadeMillisecondsRange.upperBound) ms. Reduce Motion disables fades.
+
+        Keys
+          Tab or arrows to select, Return to switch, Escape to cancel.
+          Type to search by app or title. With -hold, press S first, then
+          release the modifier and type. Selecting a minimized window restores it.
         """
 
     init?(arguments: [String]) {

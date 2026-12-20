@@ -2,9 +2,10 @@ import CoreGraphics
 import Winch
 
 struct SnapCommand: Equatable {
-    static let usage =
-        "winch snap left|center|right|up|down|topLeft|topRight|bottomLeft|bottomRight|fill"
-        + " [-fill] [-cycle [all|thirds|fourths]] [-gap POINTS]"
+    static let usage = """
+        winch snap POSITION [-fill] [-gap POINTS]
+                            [-cycle [all|thirds|fourths]]
+        """
 
     private static let cycleFrameTolerance: CGFloat = 16
 

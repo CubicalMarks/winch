@@ -78,14 +78,14 @@ struct WindowPipeline {
         } else if let parsed = WindowCommand(arguments: command) {
             switch parsed {
             case .focus, .zen:
-                guard input == .automatic else { throw WinchError(WindowCommand.usage) }
+                guard input == .automatic else { throw WinchError(CommandHelp.usageError(command.first)) }
                 action = .command(parsed)
                 ids = nil
                 return
             default: action = .command(parsed)
             }
         } else {
-            throw WinchError(WindowCommand.usage)
+            throw WinchError(CommandHelp.usageError(command.first))
         }
 
         ids = try input.resolve(fd: fd)

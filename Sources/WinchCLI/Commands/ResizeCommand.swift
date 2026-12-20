@@ -2,8 +2,6 @@ import CoreGraphics
 import Winch
 
 struct ResizeCommand: Equatable {
-    static let usage = "winch increase|decrease horizontal|vertical [-step POINTS] [-anchor ANCHOR]"
-
     enum Operation: String {
         case increase, decrease
     }

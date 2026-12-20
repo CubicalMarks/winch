@@ -69,7 +69,9 @@ Winch asks macOS to prompt for **Accessibility** access when a window or desktop
 
 Run `winch -version`, `winch-switch -version` or `winch-hotkey -version` to check the installed version. Each tool also shows its version with `-help`. Neither option requires macOS permissions. [Changelog](https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md)
 
-Use `winch -help` for the command list. `winch -check-accessibility` checks access silently and exits with status 0 if granted or 1 otherwise.
+Use `winch -help` for an overview or `winch find -help` for a command’s options and examples. Run `man winch` for the full manual after linking the terminal commands or running `make install`. From a checkout, use `man ./docs/winch.1`.
+
+`winch -check-accessibility` checks access silently and exits with status 0 if granted or 1 otherwise.
 
 For shortcuts managed by Winch, use `winch` with the arguments below. Move and resize default to `-step 10` in whole screen points. A window belongs to the display containing most of its area.
 

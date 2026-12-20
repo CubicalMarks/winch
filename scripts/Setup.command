@@ -4,6 +4,7 @@ resources=$(cd "$(dirname "$0")" && pwd -P)
 app=$(cd "$resources/../.." && pwd -P)
 tools="$app/Contents/MacOS"
 dest="${HOME:?}/.local/bin"
+manual="$HOME/.local/share/man/man1/winch.1"
 label=io.github.cubicalmarks.winch-hotkey
 agent="$HOME/Library/LaunchAgents/$label.plist"
 service="gui/$(id -u)/$label"
@@ -92,6 +93,19 @@ linked() {
 
 all_linked() {
     for product in $products; do linked "$product" || return 1; done
+}
+
+manual_linked() {
+    [ -L "$manual" ] && [ "$(readlink "$manual")" = "$resources/winch.1" ]
+}
+
+link_manual() {
+    manual_linked && return 0
+    if [ -e "$manual" ] || [ -L "$manual" ]; then
+        echo "Keeping existing manual at $manual." >&2
+    elif ! mkdir -p "${manual%/*}" || ! ln -sh "$resources/winch.1" "$manual"; then
+        echo "Could not link the Winch manual at $manual." >&2
+    fi
 }
 
 check_links() {
@@ -195,6 +209,7 @@ missing_shortcuts() {
 }
 
 refresh_install() {
+    if linked winch; then link_manual; fi
     if ! select_config; then
         if "$interactive"; then return 0; fi
         return 1
@@ -284,6 +299,7 @@ uninstall() {
             echo "  ✓ Removed $product link."
         fi
     done
+    if manual_linked; then unlink "$manual"; fi
     if [ -f "$state/setup" ]; then unlink "$state/setup"; fi
     echo "  ✓ Kept your config and shell profile."
     if open -R "$app" 2>/dev/null; then
@@ -360,6 +376,7 @@ echo "Press Return to accept a suggested answer."
 heading "Command-line tools"
 echo "The shortcuts work with or without terminal commands."
 if all_linked || { ask "Link winch, winch-switch and winch-hotkey in ~/.local/bin?" '[Y/n]' && link_tools; }; then
+    link_manual
     configure_path
     echo "When using window commands from Terminal, allow it Accessibility access if prompted."
 fi

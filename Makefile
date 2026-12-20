@@ -48,6 +48,8 @@ format:
 install: build
 	bin_dir="$$($(SWIFT) build -c release --show-bin-path)" && \
 	    /bin/sh scripts/install-binaries.sh "$$bin_dir" "$(PREFIX)/bin"
+	install -d "$(PREFIX)/share/man/man1"
+	install -C -m 644 docs/winch.1 "$(PREFIX)/share/man/man1/winch.1"
 
 install-agent: install
 	/bin/sh scripts/install-agent.sh "$(PREFIX)"

@@ -8,40 +8,6 @@ enum WindowCommand: Equatable {
     case undo(UndoCommand)
     case zen
 
-    static let usage = """
-        Usage: winch list [-json] [FILTERS]
-               winch find [FILTERS]
-               winch focused
-               winch inspect [-json] [-id ID | -focused]
-               winch focus -id ID
-               \(FocusCommand.usage)
-               \(MoveCommand.usage)
-               winch summon
-               \(ResizeCommand.usage)
-               \(SnapCommand.usage)
-               \(UndoCommand.usage)
-               winch zen
-               \(DesktopCommand.usage)
-               winch -check-accessibility
-               winch -version | -help
-
-        Filters combine with AND: -app NAME -bundle ID -title TEXT -pid PID -desktop N -display N -visible -hidden -minimized
-        Pipe one decimal window ID per line into inspect, focus, move, summon, increase, decrease, snap or undo.
-        Direct focus takes one ID. For other targets use -id ID or -focused to override stdin.
-        List prints ID, app and title as TSV. Find prints IDs and exits 1 for no matches.
-        Empty pipes do nothing. Targeted desktop moves leave the current Space active.
-        Example: winch find -app Safari | winch snap left
-
-        -check-accessibility exits with 0 if access is granted or 1 otherwise, without prompting.
-        Desktop last returns to the Space Winch last left on the pointer’s display. Repeat to toggle.
-        Desktop prev and next exit silently with success when there is no adjacent Space.
-        Desktop moves and Zen restores use snapshots to reduce flicker when Screen Recording access is available.
-        If a restore fails, undo clears the remaining history for that window.
-        Snap up and down keep the current column. Add -fill to use the full width (up and down only).
-        Snap -cycle (left, center, right): 1/3 → 1/2 → 2/3 → 3/4 → 1/4.
-        Snap -cycle (up, down): 1/2 → 2/3 → 3/4 → 1/4 → 1/3.
-        """
-
     init?(arguments: [String]) {
         switch arguments.first {
         case "focus":

@@ -106,7 +106,8 @@ make install</code></pre></div>
 <h2 id="use"><a href="#use">Window commands</a></h2>
 <p>Winch asks macOS to prompt for <strong>Accessibility</strong> access when a window or desktop command needs it. Enable your terminal or hotkey runner under <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, then repeat the command. <a href="https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac">Apple’s guide</a></p>
 <p>Run <code>winch -version</code>, <code>winch-switch -version</code> or <code>winch-hotkey -version</code> to check the installed version. Each tool also shows its version with <code>-help</code>. Neither option requires macOS permissions. <a href="https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md">Changelog</a></p>
-<p>Use <code>winch -help</code> for the command list. <code>winch -check-accessibility</code> checks access silently and exits with status 0 if granted or 1 otherwise.</p>
+<p>Use <code>winch -help</code> for an overview or <code>winch find -help</code> for a command’s options and examples. Run <code>man winch</code> for the full manual after linking the terminal commands or running <code>make install</code>. From a checkout, use <code>man ./docs/winch.1</code>.</p>
+<p><code>winch -check-accessibility</code> checks access silently and exits with status 0 if granted or 1 otherwise.</p>
 <p>For shortcuts managed by Winch, use <code>winch</code> with the arguments below. Move and resize default to <code>-step 10</code> in whole screen points. A window belongs to the display containing most of its area.</p>
 <h3 id="find-and-target-windows"><a href="#find-and-target-windows">Find and target windows</a></h3>
 <p><code>winch list</code> shows the window ID, app and title. <code>winch find</code> prints just the IDs, one per line. Try the search on its own first, then pipe it into a command to act on every match.</p>
