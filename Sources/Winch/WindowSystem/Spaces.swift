@@ -358,8 +358,6 @@ extension Spaces {
         let destination = try Self.moveDestination(target, from: source, in: displays())
         guard destination.id != source else { return }
         try transition(from: source, to: destination, moving: identity.id, onMove: onMove)
-        // Let the Space transition settle before restoring focus.
-        usleep(20_000)
         guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(300), visibleTarget: identity) else {
             throw WinchError("The window moved, but macOS did not restore focus.")
         }
