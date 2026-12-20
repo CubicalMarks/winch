@@ -33,7 +33,16 @@ final class SharedWindowHistory {
     }
 
     func save(_ history: WindowHistory) throws {
-        try record.save(history)
+        // Preserve undo and focus history if the fixed-size slot fills up.
+        var history = history
+        while true {
+            do {
+                try record.save(history)
+                return
+            } catch CocoaError.fileWriteOutOfSpace where !history.snapCycles.isEmpty {
+                history.discardOlderCycles()
+            }
+        }
     }
 }
 

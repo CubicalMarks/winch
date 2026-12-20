@@ -31,6 +31,7 @@ package final class Spaces {
     private let windowDesktops: CopyWindowDesktops
     private let readWindowOrdering: ReadWindowOrdering?
     private let inactive: Set<UInt64>
+    private let numbers: [UInt64: Int]
 
     package init?() {
         guard let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_LAZY | RTLD_LOCAL)
@@ -54,6 +55,7 @@ package final class Spaces {
         windowDesktops = unsafeBitCast(membershipSymbol, to: CopyWindowDesktops.self)
         readWindowOrdering = dlsym(skyLight, "SLSWindowIsOrderedIn").map { unsafeBitCast($0, to: ReadWindowOrdering.self) }
         inactive = Self.inactiveDesktops(from: displays)
+        numbers = Self.desktopNumbers(from: displays)
     }
 
     deinit {
@@ -67,10 +69,24 @@ package final class Spaces {
         }
     }
 
+    static func desktopNumbers(from displays: [[String: Any]]) -> [UInt64: Int] {
+        var numbers: [UInt64: Int] = [:]
+        for display in displays {
+            for (index, id) in desktopOrder(in: display).enumerated() {
+                numbers[id] = index + 1
+            }
+        }
+        return numbers
+    }
+
+    func location(of window: CGWindowID) -> (number: Int?, inactive: Bool) {
+        let ids = desktopIDs(for: window)
+        let number = ids.count == 1 ? ids.first.flatMap { numbers[$0] } : nil
+        return (number, !ids.isEmpty && ids.allSatisfy(inactive.contains))
+    }
+
     package func isWindowOnInactiveDesktop(_ id: CGWindowID) -> Bool {
-        guard !inactive.isEmpty else { return false }
-        let spaces = desktopIDs(for: id)
-        return !spaces.isEmpty && spaces.allSatisfy(inactive.contains)
+        !inactive.isEmpty && location(of: id).inactive
     }
 
     package func isWindowOrderedIn(_ id: CGWindowID) -> Bool? {
@@ -425,16 +441,5 @@ extension Desktop {
             }
         }
         if let followError { throw followError }
-    }
-}
-
-extension Spaces {
-    func desktopNumber(for window: CGWindowID) -> Int? {
-        let membership = desktopIDs(for: window)
-        guard membership.count == 1, let id = membership.first else { return nil }
-        for display in displays() {
-            if let index = Self.desktopOrder(in: display).firstIndex(of: id) { return index + 1 }
-        }
-        return nil
     }
 }

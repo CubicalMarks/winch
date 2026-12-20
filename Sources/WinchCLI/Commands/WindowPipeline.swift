@@ -20,11 +20,18 @@ enum WindowInput: Equatable {
         }
         var info = stat()
         guard fstat(fd, &info) == 0 else { throw WinchError("Could not check standard input.") }
-        guard info.st_mode & S_IFMT == S_IFIFO else {
-            if info.st_mode & S_IFMT == S_IFREG {
-                throw WinchError("Pipe window IDs with cat or use -focused to ignore redirected input.")
+        switch info.st_mode & S_IFMT {
+        case S_IFCHR: return nil
+        case S_IFIFO: break
+        case S_IFSOCK:
+            // Some process launchers, including Node, use a socket pair for stdin.
+            var type: Int32 = 0
+            var size = socklen_t(MemoryLayout.size(ofValue: type))
+            guard getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) == 0, type == SOCK_STREAM else {
+                throw WinchError("Expected a stream socket for window IDs. Use -focused to ignore stdin.")
             }
-            return nil
+        default:
+            throw WinchError("Pipe window IDs with cat or use -focused to ignore redirected input.")
         }
         let data: Data
         do { data = try FileHandle(fileDescriptor: fd, closeOnDealloc: false).readToEnd() ?? Data() } catch {
@@ -96,47 +103,25 @@ struct WindowPipeline {
 
     @MainActor
     func run() throws(WinchError) -> Int32 {
-        if case .inspect(let json) = action {
-            let desktop = try Desktop.current()
-            let requested: [UInt32]
-            if let ids {
-                requested = ids
-            } else if let id = desktop.focusedWindow?.id {
-                requested = [id]
-            } else {
-                throw WinchError("No focused window to inspect.")
+        let perform: (Desktop) throws(WinchError) -> Void
+        switch action {
+        case .inspect(let json):
+            return try WindowQuery.inspect(ids: ids, asJSON: json)
+        case .focus:
+            perform = { target throws(WinchError) in try target.focusTarget() }
+        case .command(let command):
+            if ids == nil {
+                try command.run()
+                return 0
             }
-            let windows = Dictionary(uniqueKeysWithValues: desktop.windowInfo(ids: Set(requested)).map { ($0.id, $0) })
-            var rows: [WindowInfo] = []
-            let status = Self.batch(requested) { id throws(WinchError) in
-                guard let row = windows[id] else { throw WinchError("Window unavailable.") }
-                rows.append(row)
-            }
-            if json {
-                if requested.count != 1 {
-                    print(try WindowQuery.json(rows))
-                } else if let row = rows.first {
-                    print(try WindowQuery.json(row))
-                }
-            } else {
-                for row in rows { print(WindowQuery.describe(row)) }
-            }
-            return status
+            perform = { target throws(WinchError) in try command.run(target: target) }
         }
-        guard let ids else {
-            if case .command(let command) = action { try command.run() }
-            return 0
-        }
+        guard let ids, !ids.isEmpty else { return 0 }
         let desktop = try Desktop.current()
         let identities = desktop.windowIdentities(for: Set(ids))
         return Self.batch(ids) { id throws(WinchError) in
             guard let identity = identities[id] else { throw WinchError("Window unavailable.") }
-            let target = try desktop.targeting(identity)
-            switch action {
-            case .focus: try target.focusTarget()
-            case .command(let command): try command.run(target: target)
-            case .inspect: break
-            }
+            try perform(desktop.targeting(identity))
         }
     }
 

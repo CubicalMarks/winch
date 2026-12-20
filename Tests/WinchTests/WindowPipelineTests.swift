@@ -71,15 +71,22 @@ func invalidLineRejectsWholeSelection(_ line: String) {
             "find", "-app", "editor", "-title", "b", "-pid", "55", "-bundle", "org.editor", "-display", "2", "-desktop", "3", "-visible",
         ]))
     #expect(query.matches(row))
+    #expect(query.pid == 55)
+    #expect(query.includeInactive)
     #expect(WindowQuery.tsv(row) == "12\tEditor\tA\\tB\\nC\\\\D\\r\"")
     let data = Data(try WindowQuery.json([row]).utf8)
     let rows = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
     #expect(rows.first?["title"] as? String == row.title)
     #expect((rows.first?["frame"] as? [String: Int])?["x"] == -10)
-    for args in [["-app", "Edit"], ["-title", "X"], ["-bundle", "org.Editor"], ["-app", "Editor", "-hidden"], ["-minimized"]] {
+    for args in [
+        ["-app", "Edit"], ["-title", "X"], ["-bundle", "org.Editor"], ["-app", "Editor", "-hidden"], ["-minimized"], ["-pid", "56"],
+        ["-desktop", "4"], ["-display", "1"],
+    ] {
         #expect(WindowQuery(arguments: ["list"] + args)?.matches(row) == false)
     }
-    for args in [["-pid", "0"], ["-display", "abc"], ["-app"], ["-json"], ["-title", ""]] {
+    for args in [
+        ["-pid", "0"], ["-display", "abc"], ["-app"], ["-json"], ["-title", ""], ["-app", "A", "-app", "B"], ["-hidden", "-hidden"],
+    ] {
         #expect(WindowQuery(arguments: ["find"] + args) == nil)
     }
     let untitled = WindowInfo(
@@ -118,4 +125,27 @@ func invalidLineRejectsWholeSelection(_ line: String) {
 ])
 func multipleTargetsAreAccepted(_ args: [String]) throws {
     #expect(try pipeline(args, "12\n7\n12").ids == [12, 7])
+}
+
+@Test func streamSocketSuppliesIDsAndNeverDefaultsToFocus() throws {
+    var pair = [Int32](repeating: -1, count: 2)
+    try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0)
+    defer {
+        close(pair[0])
+        close(pair[1])
+    }
+    try #require(write(pair[1], "42\n7\n", 5) == 5)
+    try #require(shutdown(pair[1], SHUT_WR) == 0)
+    #expect(try WindowInput.automatic.resolve(fd: pair[0]) == [42, 7])
+    #expect(try WindowInput.automatic.resolve(fd: pair[0]) == [])
+}
+
+@Test func datagramSocketCannotTargetFocus() throws {
+    var pair = [Int32](repeating: -1, count: 2)
+    try #require(socketpair(AF_UNIX, SOCK_DGRAM, 0, &pair) == 0)
+    defer {
+        close(pair[0])
+        close(pair[1])
+    }
+    #expect(throws: WinchError.self) { try WindowInput.automatic.resolve(fd: pair[0]) }
 }

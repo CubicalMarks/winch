@@ -51,11 +51,7 @@ enum WinchEntryPoint {
                 return 0
             }
             let pipeline = try WindowPipeline(arguments: arguments)
-            if pipeline.ids == [] {
-                if case .inspect(json: true) = pipeline.action { print("[]") }
-                return 0
-            }
-            guard accessibility(true) else { return fail(permissionMessage) }
+            if pipeline.ids != [], !accessibility(true) { return fail(permissionMessage) }
             return try pipeline.run()
         } catch {
             return fail(error.message)

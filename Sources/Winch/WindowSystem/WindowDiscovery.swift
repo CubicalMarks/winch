@@ -23,8 +23,12 @@ package struct WindowInfo: Encodable {
 extension Desktop {
     // Capture identities once per batch. Re-resolve the AX element before each write.
     package func windowIdentities(for ids: Set<CGWindowID>) -> [CGWindowID: WindowIdentity] {
+        windowIdentities(for: ids, in: allWindows())
+    }
+
+    private func windowIdentities(for ids: Set<CGWindowID>, in windows: [Window]) -> [CGWindowID: WindowIdentity] {
         var result: [CGWindowID: WindowIdentity] = [:]
-        for window in allWindows() where ids.contains(window.id) {
+        for window in windows where ids.contains(window.id) {
             result[window.id] = identity(for: window)
         }
         // Minimized windows may only be listed by their owning application.
@@ -48,8 +52,10 @@ extension Desktop {
         let spaces = Spaces()
         let visible = visibleWindows()
         let order = Dictionary(uniqueKeysWithValues: visible.enumerated().map { ($1.id, $0) })
-        let owners = ids.map { Set(windowIdentities(for: $0).values.map(\.pid)) }
-        let inactive = includeInactive || ids != nil ? spaces?.windowsOnOtherDesktops(in: allWindows(), excluding: visible) ?? [] : []
+        let includeOtherSpaces = includeInactive || ids != nil
+        let all = includeOtherSpaces ? allWindows() : []
+        let owners = ids.map { Set(windowIdentities(for: $0, in: all).values.map(\.pid)) }
+        let offscreen = Dictionary(grouping: all.filter { order[$0.id] == nil }, by: \.pid)
         var rows: [WindowInfo] = []
         var seen = Set<CGWindowID>()
         for app in NSWorkspace.shared.runningApplications {
@@ -59,8 +65,13 @@ extension Desktop {
                 guard id != 0, ids?.contains(id) != false, seen.insert(id).inserted else { return }
                 let minimized = window?.minimizedState
                 let onScreen = order[id] != nil
-                let other = onScreen ? false : spaces?.isWindowOnInactiveDesktop(id) == true
-                guard !other || includeInactive || ids != nil else { return }
+                let location = spaces?.location(of: id)
+                let other = !onScreen && location?.inactive == true
+                if window == nil {
+                    guard other else { return }
+                    if !app.isHidden, spaces?.isWindowOrderedIn(id) == false { return }
+                }
+                guard !other || includeOtherSpaces else { return }
                 guard onScreen || app.isHidden || minimized == true || other || id == focused || ids != nil else { return }
                 let frame = window?.frame ?? fallback?.frame
                 rows.append(
@@ -69,17 +80,15 @@ extension Desktop {
                         title: window?.title ?? fallback?.title,
                         frame: frame.map { .init(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) },
                         display: frame.flatMap { displayIndex(for: $0, in: displays) }.map { $0 + 1 },
-                        desktop: spaces?.desktopNumber(for: id), focused: id == focused,
+                        desktop: location?.number, focused: id == focused,
                         visible: onScreen && !app.isHidden && minimized != true,
                         hidden: app.isHidden, minimized: minimized, fullscreen: window?.fullscreenState))
             }
             for window in accessibleWindows(for: owner, budget: .init(duration: .milliseconds(150))) {
                 if let id = window.id { append(id, window) }
             }
-            for window in inactive where window.pid == owner && !seen.contains(window.id) {
-                if app.isHidden || spaces?.isWindowOrderedIn(window.id) != false {
-                    append(window.id, nil, fallback: window)
-                }
+            for window in offscreen[owner] ?? [] {
+                append(window.id, nil, fallback: window)
             }
         }
         return rows.sorted {
@@ -87,25 +96,53 @@ extension Desktop {
             return (order[$0.id] ?? Int.max, $0.id) < (order[$1.id] ?? Int.max, $1.id)
         }
     }
+}
+
+extension Desktop {
+    package func windowForFocus(_ identity: WindowIdentity, app: NSRunningApplication, onOtherSpace: Bool, spaces: Spaces?)
+        throws(WinchError) -> AccessibleWindow
+    {
+        if onOtherSpace {
+            guard let spaces, spaces.reveal(identity) else { throw WinchError("Could not switch to the selected desktop.") }
+        }
+        if app.isHidden { app.unhide() }
+
+        func isVisible() -> Bool {
+            visibleWindows().contains { $0.id == identity.id && $0.pid == identity.pid }
+        }
+
+        var target: AccessibleWindow?
+        if onOtherSpace {
+            let ready = confirmAccessibilityChange(timeout: .milliseconds(300), interval: 0.02, processEvents: true) {
+                if target == nil { target = findWindow(id: identity.id, pid: identity.pid) }
+                guard let target else { return false }
+                return target.isMinimized || isVisible()
+            }
+            guard ready else { throw WinchError("The selected window is no longer available.") }
+        } else {
+            target = findWindow(id: identity.id, pid: identity.pid)
+        }
+        guard let target else { throw WinchError("The selected window is no longer available.") }
+
+        if target.isMinimized {
+            guard target.restore(),
+                confirmAccessibilityChange(timeout: .milliseconds(500), interval: 0.02, processEvents: true, isVisible)
+            else {
+                throw WinchError("The selected window could not be restored.")
+            }
+        }
+        guard !app.isTerminated else { throw WinchError("The selected window is no longer available.") }
+        return target
+    }
 
     package func focusTarget() throws(WinchError) {
         try Self.withWindowHistory { (history) throws(WinchError) in
             guard let target = selection, targetIsCurrent(target.identity) else { throw WinchError("Window unavailable.") }
             let source = focusedWindowIdentity
             let identity = target.identity
-            if let spaces = Spaces(), spaces.isWindowOnInactiveDesktop(identity.id), !spaces.reveal(identity) {
-                throw WinchError("Could not switch to the window’s Space.")
-            }
-            if target.app.isHidden { target.app.unhide() }
-            var resolved = target.window
-            if resolved == nil {
-                _ = confirmAccessibilityChange(timeout: .milliseconds(400), processEvents: true) {
-                    resolved = findWindow(id: identity.id, pid: identity.pid)
-                    return resolved != nil
-                }
-            }
-            guard let window = resolved, !target.app.isTerminated else { throw WinchError("Window unavailable.") }
-            if window.isMinimized && !window.restore() { throw WinchError("Could not restore the window.") }
+            let spaces = Spaces()
+            let other = spaces?.isWindowOnInactiveDesktop(identity.id) == true
+            let window = try windowForFocus(identity, app: target.app, onOtherSpace: other, spaces: spaces)
             guard focus(window, for: identity.pid, timeout: .milliseconds(300), visibleTarget: identity) else {
                 throw WinchError("Could not focus the window.")
             }

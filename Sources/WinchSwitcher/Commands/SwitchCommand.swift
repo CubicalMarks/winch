@@ -201,11 +201,7 @@ struct SwitchCommand: Equatable {
             )
         else { throw WinchError("The selected window is no longer available.") }
 
-        if selection.otherDesktop {
-            guard let desktops, desktops.reveal(identity) else { throw WinchError("Could not switch to the selected desktop.") }
-        }
-        if application.isHidden { application.unhide() }
-        let window = try desktop.windowForSwitch(identity, afterSpaceChange: selection.otherDesktop)
+        let window = try desktop.windowForFocus(identity, app: application, onOtherSpace: selection.otherDesktop, spaces: desktops)
 
         // The Space can become current before its windows appear. Hand off activation
         // only after the selected window is ready on the destination Space.

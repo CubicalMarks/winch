@@ -118,7 +118,7 @@ By default Winch looks on active Spaces across displays, including hidden and mi
 
 Pipe IDs into `inspect`, `move`, `summon`, `increase`, `decrease`, `snap` or `undo`. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
 
-Winch reads a pipe to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.
+Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.
 
 With a terminal or `/dev/null`, window operations default to focus. Use `-focused` to ignore an inherited pipe or `-id ID` to select one window explicitly. For a file, use `cat ids | winch inspect`. Direct file redirection is rejected to avoid accidentally acting on the focused window.
 

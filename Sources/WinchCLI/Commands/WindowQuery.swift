@@ -3,50 +3,86 @@ import Winch
 
 struct WindowQuery {
     enum Output { case ids, tsv, json }
-    var output: Output
-    private var filters: [String: String] = [:]
+    private var output: Output
+    private var app, bundle, title: String?
+    private(set) var pid: pid_t?
+    private var desktop, display: Int?
+    private var visible = false
+    private var hidden = false
+    private var minimized = false
+
+    var includeInactive: Bool { desktop != nil }
 
     init?(arguments: [String]) {
         output = arguments.first == "find" ? .ids : .tsv
         var options = arguments.dropFirst()
+        var seen = Set<String>()
         while let option = options.popFirst() {
-            guard filters[option] == nil else { return nil }
+            guard seen.insert(option).inserted else { return nil }
             switch option {
-            case "-json":
-                guard output == .tsv else { return nil }
-                output = .json
-            case "-visible", "-hidden", "-minimized": filters[option] = ""
-            case "-app", "-bundle", "-title", "-pid", "-desktop", "-display":
+            case "-json" where output == .tsv: output = .json
+            case "-visible": visible = true
+            case "-hidden": hidden = true
+            case "-minimized": minimized = true
+            default:
                 guard let value = options.popFirst(), !value.isEmpty else { return nil }
-                if ["-pid", "-desktop", "-display"].contains(option) {
-                    guard let number = Int32(value), number > 0 else { return nil }
-                    filters[option] = String(number)
-                } else {
-                    filters[option] = value
+                switch option {
+                case "-app": app = value
+                case "-bundle": bundle = value
+                case "-title": title = value
+                case "-pid":
+                    guard let number = pid_t(value), number > 0 else { return nil }
+                    pid = number
+                case "-desktop", "-display":
+                    guard let number = Int(value), number > 0 else { return nil }
+                    if option == "-desktop" { desktop = number } else { display = number }
+                default: return nil
                 }
-            default: return nil
             }
         }
     }
 
-    var includeInactive: Bool { filters["-desktop"] != nil }
-    var pid: Int32? { filters["-pid"].flatMap(Int32.init) }
-
     func matches(_ row: WindowInfo) -> Bool {
-        filters.allSatisfy { option, value in
-            switch option {
-            case "-app": row.app.caseInsensitiveCompare(value) == .orderedSame
-            case "-bundle": row.bundle == value
-            case "-title": row.title?.range(of: value, options: .caseInsensitive) != nil
-            case "-pid": row.pid == Int32(value)
-            case "-display": row.display == Int(value)
-            case "-desktop": row.desktop == Int(value)
-            case "-visible": row.visible
-            case "-hidden": row.hidden
-            case "-minimized": row.minimized == true
-            default: false
-            }
+        if let app, row.app.caseInsensitiveCompare(app) != .orderedSame { return false }
+        if let bundle, row.bundle != bundle { return false }
+        if let title, row.title?.range(of: title, options: .caseInsensitive) == nil { return false }
+        if let pid, row.pid != pid { return false }
+        if let display, row.display != display { return false }
+        if let desktop, row.desktop != desktop { return false }
+        if visible && !row.visible { return false }
+        if hidden && !row.hidden { return false }
+        if minimized && row.minimized != true { return false }
+        return true
+    }
+
+    @MainActor
+    static func inspect(ids: [UInt32]?, asJSON: Bool) throws(WinchError) -> Int32 {
+        if ids == [] {
+            if asJSON { print("[]") }
+            return 0
         }
+        let desktop = try Desktop.current()
+        let requested: [UInt32]
+        if let ids {
+            requested = ids
+        } else if let id = desktop.focusedWindow?.id {
+            requested = [id]
+        } else {
+            throw WinchError("No focused window to inspect.")
+        }
+
+        let windows = Dictionary(uniqueKeysWithValues: desktop.windowInfo(ids: Set(requested)).map { ($0.id, $0) })
+        var rows: [WindowInfo] = []
+        let status = WindowPipeline.batch(requested) { id throws(WinchError) in
+            guard let row = windows[id] else { throw WinchError("Window unavailable.") }
+            rows.append(row)
+        }
+        if asJSON {
+            if requested.count != 1 { print(try json(rows)) } else if let row = rows.first { print(try json(row)) }
+        } else {
+            for row in rows { print(describe(row)) }
+        }
+        return status
     }
 
     func run(_ windows: [WindowInfo]) throws(WinchError) -> Int32 {

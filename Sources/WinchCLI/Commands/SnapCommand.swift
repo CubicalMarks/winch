@@ -159,7 +159,8 @@ struct SnapCommand: Equatable {
             missingWindow: "No focused window to snap."
         ) { (window, original, bounds, identity, history) throws(WinchError) in
             guard let bounds else { throw WinchError("Could not find a display for the window.") }
-            guard let target = frame(in: bounds, from: original, for: identity, continuing: history.lastSnapCycle) else {
+            guard let target = frame(in: bounds, from: original, for: identity, continuing: identity.flatMap { history.snapCycle(for: $0) })
+            else {
                 throw WinchError("The gap leaves no room for one or more snap regions on this display.")
             }
             guard desktop.applyFrame(target, from: original, to: window) else {
@@ -176,9 +177,10 @@ struct SnapCommand: Equatable {
             }
             if settings.cycle != nil {
                 // A step can advance even if the app left the window at its minimum size.
-                history.lastSnapCycle = SnapCycleProgress(
-                    window: identity, command: settings, bounds: bounds, requested: target, applied: applied
-                )
+                history.recordSnapCycle(
+                    SnapCycleProgress(
+                        window: identity, command: settings, bounds: bounds, requested: target, applied: applied
+                    ))
             } else {
                 history.clearSnapCycle(for: identity)
             }

@@ -41,10 +41,11 @@ func failedUndoClearsOnlyThatWindowsHistory(desktop: Bool) throws {
     history.recordFrame(frame, for: first)
     history.recordFrame(frame, desktopID: 11, for: first)
     history.recordFrame(frame, desktopID: desktop ? 10 : nil, for: first)
-    history.lastSnapCycle = SnapCycleProgress(
-        window: first, command: .init(placement: .left, cycle: .all, gap: 0),
-        bounds: screen, requested: frame, applied: frame
-    )
+    history.recordSnapCycle(
+        SnapCycleProgress(
+            window: first, command: .init(placement: .left, cycle: .all, gap: 0),
+            bounds: screen, requested: frame, applied: frame
+        ))
     try storage.save(history)
 
     var attempts = 0

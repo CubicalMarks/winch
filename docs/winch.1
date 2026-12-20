@@ -118,7 +118,7 @@ Use the focused window even when standard input is a pipe.
 Without an override, a terminal or
 .Pa /dev/null
 selects the focused window.
-A pipe supplies one ID per line.
+A pipe or stream socket supplies one ID per line.
 For a regular file, pipe the output of
 .Xr cat 1 .
 .Nm
@@ -195,7 +195,8 @@ on sides or center to change size on repeated invocations.
 The default
 .Cm all
 cycles through thirds, halves, two thirds, three quarters and quarters.
-For up and down, the first two sizes are reversed.
+For up and down, the order is one half, two thirds, three quarters,
+one quarter and one third.
 .Cm thirds
 cycles through halves, two thirds and thirds.
 .Cm fourths
