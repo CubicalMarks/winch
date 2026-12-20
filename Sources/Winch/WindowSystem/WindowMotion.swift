@@ -43,8 +43,9 @@ package struct WindowMotion {
                 let remaining = 1 - elapsed / seconds
                 let eased = 1 - remaining * remaining * remaining
                 func point(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
-                    let step = ((b - a) * eased).rounded()
-                    return abs(step) >= abs(b - a) ? b : a + step
+                    let delta = b - a
+                    let step = delta * eased
+                    return abs(delta - step) < 0.5 ? b : a + step.rounded()
                 }
                 let frame = CGRect(
                     x: point(start.minX, target.minX), y: point(start.minY, target.minY),

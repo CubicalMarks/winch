@@ -122,6 +122,23 @@ func smallMovesFinishOnTheFirstFrameThatRoundsToTheTarget(direction: Double) {
     #expect(frames.count == 10)
 }
 
+@Test(arguments: [-10.5, 10.5])
+func fractionalMovesFinishWithoutWaitingForTheTimer(offset: Double) {
+    let start = CGRect(x: 0, y: 0, width: 400, height: 300)
+    let target = start.offsetBy(dx: offset, dy: 0)
+    var time = 0.0
+    var last = start
+    let success = WindowMotion(milliseconds: 500).apply(
+        from: start, to: target, now: { time }, sleep: { time += $0 },
+        write: {
+            last = $0
+            return true
+        })
+    #expect(success)
+    #expect(last == target)
+    #expect(time > 0.3 && time < 0.35)
+}
+
 @Test func rejectedFinalFrameUsesFallbackWithoutReplayingMotion() {
     let start = CGRect(x: 0, y: 0, width: 400, height: 300)
     let target = start.offsetBy(dx: 100, dy: 0)
