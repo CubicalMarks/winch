@@ -105,6 +105,8 @@ Press **Control–Option–Z** with the default shortcuts or run `winch zen` to 
 
 Run it again from any Space to restore the windows, keeping your current focus. Winch tries to restore visible windows’ stacking order, skips closed or restored items and retries unreadable windows or unconfirmed hides on the next press.
 
+When restoring minimized windows, Winch briefly places a snapshot over the focused window to reduce flicker. This uses the same Screen Recording permission as `winch-switch` thumbnails. Zen works without it, but the transition may be less smooth.
+
 One dedicated shared-memory record per login lets each invocation exit when done.
 
 ### Pick a window visually
@@ -140,7 +142,7 @@ winch-switch -style=list
 - `-thumbnail-size` sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.
 - `-fade` takes 250 ms each way. Specify 0–500 ms with `-fade 180`, for example. Focus starts on confirmation, during fade-out. The panel appears and disappears instantly by default, with `-fade 0` or under Reduce Motion.
 - **Accessibility** — Grant access when prompted, then reopen the picker.
-- **Screen Recording** — Without access, thumbnails fall back to icons. `winch-switch` requests access on the first thumbnail invocation, before the picker opens. If you release the modifier during the prompt, press the shortcut again. macOS may attribute the request to your terminal or shortcut runner. Grant access to the app macOS shows. For the Winch login agent, run `winch-hotkey -reload` after granting access. From a terminal, use `winch-switch -request-preview-access`.
+- **Screen Recording** — Without access, `winch-switch` shows icons instead of thumbnails and Zen skips the snapshot during restore. Zen never prompts for access. `winch-switch` requests access the first time you use thumbnails, before the picker opens. If you release the modifier during the prompt, press the shortcut again. macOS may attribute the request to your terminal or shortcut runner. Grant access to the app macOS shows. For the Winch login agent, run `winch-hotkey -reload` after granting access. From a terminal, use `winch-switch -request-preview-access`.
 
 **Preview cache**
 
