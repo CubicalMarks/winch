@@ -316,6 +316,68 @@ func zenUnhidesApplicationsByTheirBackmostWindow(_ interleaved: Bool) throws {
     #expect(readsAfterRequest >= 2)
 }
 
+@Test func zenChecksOffscreenWindowsOncePerIncompleteRestore() {
+    let minimized: CGWindowID = 5
+    let closed: CGWindowID = 6
+    var reads = 0
+    let exists = zenWindowLookup { options, relativeTo in
+        reads += 1
+        #expect(options == .optionAll)
+        #expect(relativeTo == kCGNullWindowID)
+        return [[kCGWindowNumber as String: minimized, kCGWindowIsOnscreen as String: false]]
+    }
+    let snapshot = ZenWindowSnapshot<CGWindowID?>([nil], id: { $0 })
+    func restore(_ id: CGWindowID) -> ZenChangeResult {
+        restoreZenWindow(
+            id, in: snapshot, windowExists: exists, isMinimized: { _ in nil },
+            restore: { _ in Issue.record("Unexpected restore") })
+    }
+    #expect(reads == 0)
+    #expect(restore(minimized) == .failed)
+    #expect(restore(closed) == .unavailable)
+    #expect(reads == 1)
+}
+
+@Test func zenTreatsFailedOrIncompleteWindowListsAsUnknown() {
+    var reads = 0
+    let failed = zenWindowLookup { _, _ in
+        reads += 1
+        return nil
+    }
+    #expect(failed(5) == nil)
+    #expect(failed(6) == nil)
+    #expect(reads == 1)
+    let incomplete = zenWindowLookup { _, _ in [[:]] }
+    #expect(incomplete(5) == nil)
+}
+
+@Test func zenDiscardsOnlyConfirmedClosedWindowsWhenAccessibilityIncludesAnUnreadableElement() throws {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let closed = WindowIdentity(pid: 100, id: 4, launchedAt: launch)
+    let unknown = WindowIdentity(pid: 100, id: 5, launchedAt: launch)
+    var record = ZenRestoreRecord(entries: [.init(change: .minimizeWindow(closed)), .init(change: .minimizeWindow(unknown))])
+    let snapshot = ZenWindowSnapshot<CGWindowID?>([nil], id: { $0 })
+    var saved = record
+    var queried: [CGWindowID] = []
+
+    #expect(throws: WinchError.self) {
+        try record.leave(
+            restore: { entry in
+                guard case .minimizeWindow(let window) = entry.change else { return .unavailable }
+                return restoreZenWindow(
+                    window.id, in: snapshot,
+                    windowExists: { id in
+                        queried.append(id)
+                        return id == closed.id ? false : nil
+                    },
+                    isMinimized: { _ in nil }, restore: { _ in Issue.record("Unexpected restore") })
+            }, checkpoint: { saved = $0 })
+    }
+    #expect(queried.sorted() == [closed.id, unknown.id])
+    #expect(saved.entries.map(\.change) == [.minimizeWindow(unknown)])
+    #expect(record == saved)
+}
+
 @Test func zenRestoresReadableWindowsAndRetriesMissingIDsFromAnIncompleteSnapshot() throws {
     let launch = Date(timeIntervalSince1970: 12345)
     let first = WindowIdentity(pid: 100, id: 4, launchedAt: launch)
@@ -327,7 +389,11 @@ func zenUnhidesApplicationsByTheirBackmostWindow(_ interleaved: Bool) throws {
     func restore(_ entry: ZenRestoreRecord.Entry) -> ZenChangeResult {
         guard case .minimizeWindow(let window) = entry.change else { return .unavailable }
         return restoreZenWindow(
-            window.id, in: snapshot, isMinimized: { _ in !restored.contains(window.id) },
+            window.id, in: snapshot,
+            windowExists: { id in
+                #expect(id == second.id)
+                return true
+            }, isMinimized: { _ in !restored.contains(window.id) },
             restore: { _ in restored.append(window.id) })
     }
 

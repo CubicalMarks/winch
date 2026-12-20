@@ -49,12 +49,35 @@ struct ZenWindowSnapshot<T> {
     subscript(id: CGWindowID) -> T? { byID[id] }
 }
 
+func zenWindowLookup(
+    read: @escaping (CGWindowListOption, CGWindowID) -> [[String: Any]]? = {
+        CGWindowListCopyWindowInfo($0, $1) as? [[String: Any]]
+    }
+) -> (CGWindowID) -> Bool? {
+    // A single-window query can omit minimized windows. Share one full list per restore.
+    lazy var ids: Set<CGWindowID>? = {
+        guard let list = read(.optionAll, kCGNullWindowID) else { return nil }
+        var result = Set<CGWindowID>()
+        for info in list {
+            guard let id = info[kCGWindowNumber as String] as? CGWindowID else { return nil }
+            result.insert(id)
+        }
+        return result
+    }()
+    return { ids?.contains($0) }
+}
+
 func restoreZenWindow<T>(
     _ id: CGWindowID, in windows: ZenWindowSnapshot<T>?, pendingThrough: Date? = nil,
+    windowExists: (CGWindowID) -> Bool? = { _ in nil },
     isMinimized: (T) -> Bool?, restore: (T) -> Void
 ) -> ZenChangeResult {
     guard let windows else { return .failed }
-    guard let window = windows[id] else { return windows.hasUnreadableIDs ? .failed : .unavailable }
+    guard let window = windows[id] else {
+        // An unrelated element without a window ID can outlive the window being restored.
+        if windows.hasUnreadableIDs && windowExists(id) != false { return .failed }
+        return .unavailable
+    }
     guard let minimized = isMinimized(window) else { return .failed }
     if !minimized && !ZenRestoreRecord.waitForPendingChange(through: pendingThrough, observed: { isMinimized(window) == true }) {
         return isMinimized(window) == false ? .unavailable : .failed
@@ -190,12 +213,13 @@ extension Desktop {
         let overlay = minimizedApp == nil ? nil : focusBeforeRestore.flatMap { showZenOverlay(over: $0) }
         defer { if let overlay { dismissZenOverlay(overlay) } }
 
+        let windowExists = zenWindowLookup()
         var restored: Set<ZenChange> = []
         try completeZenRestore(
             { () throws(WinchError) in
                 try record.leave(
                     restore: { entry in
-                        let result = restoreZenVisibility(entry, windows: windows)
+                        let result = restoreZenVisibility(entry, windows: windows, windowExists: windowExists)
                         if result == .changed { restored.insert(entry.change) }
                         return result
                     }, checkpoint: checkpoint)
@@ -210,7 +234,7 @@ extension Desktop {
     }
 
     private func restoreZenVisibility(
-        _ entry: ZenRestoreRecord.Entry, windows: ZenWindowSnapshot<AccessibleWindow>?
+        _ entry: ZenRestoreRecord.Entry, windows: ZenWindowSnapshot<AccessibleWindow>?, windowExists: (CGWindowID) -> Bool?
     ) -> ZenChangeResult {
         switch entry.change {
         case .hideApplication(let pid, let launchedAt):
@@ -222,7 +246,7 @@ extension Desktop {
         case .minimizeWindow(let identity):
             guard zenApplication(identity.pid, launchedAt: identity.launchedAt) != nil else { return .unavailable }
             return restoreZenWindow(
-                identity.id, in: windows, pendingThrough: entry.pendingThrough,
+                identity.id, in: windows, pendingThrough: entry.pendingThrough, windowExists: windowExists,
                 isMinimized: { $0.minimizedState }, restore: { _ = $0.restore() })
         }
     }
