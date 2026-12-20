@@ -6,7 +6,7 @@
 
 ### Added
 
-- Focus, move and resize windows from the command line. Undo window changes or toggle Zen to clear the current Space.
+- Focus, move and resize windows from the command line. Undo window changes or toggle Zen to clear the current Space. Closing a window while Zen is active no longer blocks restoration when Accessibility returns an incomplete window list.
 - Snap windows to columns, corners or the full display. Use `winch snap up` and `winch snap down` to keep the current column, or add `-fill` for full width. With `-cycle`, widths start at ⅓ and heights at ½.
 - Move between Spaces with `winch desktop prev` and `winch desktop next`. Both exit silently when there’s no adjacent Space. Jump directly to a numbered Space with `winch desktop 2`.
 - Return to the previous Space with `winch desktop last`. Winch tracks its own Space changes separately for each display during the login session.
