@@ -94,7 +94,8 @@ func zenTargets(
             applications.append(window.pid)
         }
     }
-    return (applications, siblingWindows, frontToBack)
+    // Hide from the back so removing a front window doesn't briefly reveal another app.
+    return (applications.reversed(), siblingWindows, frontToBack)
 }
 
 extension Desktop {

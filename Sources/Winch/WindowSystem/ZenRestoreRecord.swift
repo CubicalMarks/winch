@@ -96,6 +96,15 @@ struct ZenRestoreRecord: Codable, Equatable {
     mutating func leave(
         restore: (Entry) -> ZenChangeResult, checkpoint: (ZenRestoreRecord) throws(WinchError) -> Void
     ) throws(WinchError) {
+        if let windowOrder {
+            // Unhide brings an app's windows back as a group. Restore the deepest group
+            // first so interleaved stacks need fewer raises. The loop below runs in reverse.
+            func depth(_ entry: Entry) -> Int {
+                guard case .hideApplication(let pid, _) = entry.change else { return .max }
+                return windowOrder.frontToBack.lastIndex { $0.pid == pid } ?? windowOrder.frontToBack.endIndex
+            }
+            entries.sort { depth($0) < depth($1) }
+        }
         for index in entries.indices.reversed() {
             if case .failed = restore(entries[index]) { continue }
             entries.remove(at: index)

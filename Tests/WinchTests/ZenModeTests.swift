@@ -34,10 +34,30 @@ func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpace
     ]
 
     let targets = try #require(zenTargets(onScreen: windows, focused: focused, separateSpaces: separateSpaces, displays: displays))
-    #expect(targets.applications == (separateSpaces ? [200] : [200, 300]))
+    #expect(targets.applications == (separateSpaces ? [200] : [300, 200]))
     #expect(targets.siblingWindows == (separateSpaces ? [2] : [2, 3]))
     #expect(targets.frontToBack.map(\.id) == (separateSpaces ? [1, 2, 4, 5] : [1, 2, 3, 4, 5, 6]))
     #expect(zenTargets(onScreen: Array(windows.dropFirst()), focused: focused, separateSpaces: separateSpaces, displays: displays) == nil)
+}
+
+@Test(arguments: [true, false])
+func zenUnhidesApplicationsByTheirBackmostWindow(_ interleaved: Bool) throws {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let front = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
+    let green = WindowIdentity(pid: 200, id: 2, launchedAt: launch)
+    let red = WindowIdentity(pid: 300, id: 3, launchedAt: launch)
+    let yellow = WindowIdentity(pid: 200, id: 4, launchedAt: launch)
+    let order = ZenWindowOrder(frontToBack: interleaved ? [front, green, red, yellow] : [front, green, yellow, red])
+    let first = ZenChange.hideApplication(pid: green.pid, launchedAt: launch)
+    let second = ZenChange.hideApplication(pid: red.pid, launchedAt: launch)
+    var record = ZenRestoreRecord(entries: [.init(change: second), .init(change: first)], windowOrder: order)
+    var restored: [ZenChange] = []
+    try record.leave(
+        restore: { entry in
+            restored.append(entry.change)
+            return .changed
+        }, checkpoint: { _ in })
+    #expect(restored == (interleaved ? [first, second] : [second, first]))
 }
 
 @Test func zenOrderRaisesOnlyTheWindowsNeededToRestoreTheRecordedStack() {

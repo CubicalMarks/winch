@@ -38,11 +38,12 @@ extension Desktop {
         // A fresh CLI process needs a WindowServer connection before capturing the screen.
         _ = NSApplication.shared
 
-        guard
-            let bounds = onScreenWindows(includeSmallWindows: true).first(where: {
+        func targetFrame() -> CGRect? {
+            onScreenWindows(includeSmallWindows: true).first(where: {
                 $0.id == target.id && $0.pid == target.pid
             })?.frame
-        else { return nil }
+        }
+        guard let bounds = targetFrame() else { return nil }
 
         // Zen holds the session lock synchronously. Pump the main run loop only
         // while waiting for the snapshot, then fall back to a normal restore.
@@ -60,7 +61,7 @@ extension Desktop {
         defer { capture.cancel() }
         guard confirmAccessibilityChange(timeout: .milliseconds(250), processEvents: true, { finished }),
             let image = snapshot, let primary = NSScreen.screens.first,
-            NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid
+            Desktop()?.focusedWindowIdentity == target, targetFrame() == bounds
         else { return nil }
 
         var frame = bounds
@@ -69,7 +70,6 @@ extension Desktop {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.animationBehavior = .none
         panel.level = .floating
