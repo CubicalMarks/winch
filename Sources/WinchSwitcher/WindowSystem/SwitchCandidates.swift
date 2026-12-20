@@ -47,11 +47,11 @@ func orderedSwitchWindows(
     return ranked.filter { seenApplications.insert($0.pid).inserted }
 }
 
-func switchDisplayIndex(focusedFrame: CGRect?, pointer: CGPoint?, displays: [CGRect]) -> Int? {
+func switchDisplayIndex(focusedFrame: CGRect?, pointer: @autoclosure () -> CGPoint?, displays: [CGRect]) -> Int? {
     if let focusedFrame, !focusedFrame.isEmpty, let index = displayIndex(for: focusedFrame, in: displays) {
         return index
     }
-    guard let pointer else { return nil }
+    guard let pointer = pointer() else { return nil }
     return displayIndex(for: CGRect(origin: pointer, size: .zero), in: displays)
 }
 
@@ -69,6 +69,35 @@ func includesUnverifiedOtherDesktopWindow(appHidden: Bool, orderedIn: @autoclosu
     // Hidden apps can have genuine ordered-out windows. For visible apps,
     // a known ordered-out WindowServer record can outlive its closed window.
     appHidden || orderedIn() != false
+}
+
+// Start a WindowServer or Accessibility read while the main thread does
+// independent AppKit work. No main-thread callbacks are needed to finish it.
+final class SwitchRead<Value: Sendable>: Sendable {
+    private let group = DispatchGroup()
+    private let result = Mutex<Value?>(nil)
+
+    init(_ read: @escaping @Sendable () -> Value) {
+        DispatchQueue.global(qos: .userInitiated).async(group: group) { [self] in
+            let value = read()
+            result.withLock { $0 = value }
+        }
+    }
+
+    func wait() -> Value {
+        group.wait()
+        return result.withLock { $0! }
+    }
+}
+
+struct SwitchWindowList: Sendable {
+    let visible: [Window]
+    let all: [Window]
+
+    init(scope: SwitchDesktopScope) {
+        visible = Desktop.windowList(onScreenOnly: true, forNavigation: true)
+        all = scope == .all ? Desktop.windowList(onScreenOnly: false, forNavigation: true) : []
+    }
 }
 
 final class SwitchDiscoveryTiming {
@@ -183,7 +212,7 @@ private func readSwitchAppSnapshots(_ requests: [SwitchAppRequest], budget: Acce
 
 extension Desktop {
     func switchCandidates(
-        windows: [Window],
+        windows: SwitchWindowList,
         desktops: Spaces?,
         scope: SwitchDesktopScope,
         focused: WindowIdentity?,
@@ -194,8 +223,8 @@ extension Desktop {
         whileReadingApps: (@MainActor () -> Void)?,
         includesFrame: (CGRect) -> Bool
     ) -> [SwitchCandidate] {
-        let visible = windows.filter { includesFrame($0.frame) }
-        let inactive = scope == .all ? desktops?.windowsOnOtherDesktops(in: allWindows(forNavigation: true), excluding: windows) ?? [] : []
+        let visible = windows.visible.filter { includesFrame($0.frame) }
+        let inactive = scope == .all ? desktops?.windowsOnOtherDesktops(in: windows.all, excluding: windows.visible) ?? [] : []
         timing?.mark("space_membership")
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         let hidden = Dictionary(regularApps.map { ($0.processIdentifier, $0.isHidden) }, uniquingKeysWith: { first, _ in first })
@@ -211,16 +240,9 @@ extension Desktop {
         timing?.mark("app_plan")
         let snapshots: [pid_t: SwitchAppSnapshot]
         if let whileReadingApps {
-            let result = Mutex([pid_t: SwitchAppSnapshot]())
-            let reads = DispatchGroup()
-            DispatchQueue.global(qos: .userInitiated).async(group: reads) {
-                let snapshots = readSwitchAppSnapshots(requests, budget: budget)
-                result.withLock { $0 = snapshots }
-            }
-            // Screen enumeration stays on the main thread while workers read Accessibility.
+            let reads = SwitchRead { readSwitchAppSnapshots(requests, budget: budget) }
             whileReadingApps()
-            reads.wait()
-            snapshots = result.withLock { $0 }
+            snapshots = reads.wait()
             timing?.mark("app_reads_and_display")
         } else {
             snapshots = readSwitchAppSnapshots(requests, budget: budget)

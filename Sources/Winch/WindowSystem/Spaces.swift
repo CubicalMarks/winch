@@ -409,7 +409,7 @@ extension Spaces {
                     throw WinchError.focusChangedBeforeMove
                 }
             }, onMove: onMove)
-        guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(300), visibleTarget: identity) else {
+        guard desktop.focus(window, for: identity.pid, timeout: Desktop.directFocusTimeout, visibleTarget: identity) else {
             throw WinchError("The window moved, but macOS did not restore focus.")
         }
     }

@@ -112,20 +112,31 @@ struct SwitchCommand: Equatable {
         return true
     }
 
+    private static let discoveryTimeout: Duration = .milliseconds(180)
+
+    static func requestPreviewPermission(
+        budget: inout AccessibilityReadBudget, request: () -> Bool = CGRequestScreenCaptureAccess
+    ) -> Bool {
+        let granted = request()
+        // Time spent answering the system prompt must not exhaust window discovery.
+        budget = AccessibilityReadBudget(duration: discoveryTimeout)
+        return granted
+    }
+
     @MainActor
     func run(cycles: SwitchCycleSocket?) throws(WinchError) {
         let timing = ProcessInfo.processInfo.environment["WINCH_SWITCH_DISCOVERY_TIMING"] == "1" ? SwitchDiscoveryTiming() : nil
+        let windowRead = SwitchRead { SwitchWindowList(scope: desktopScope) }
         let startingApplication = NSWorkspace.shared.frontmostApplication
-        let discoveryBudget = AccessibilityReadBudget(duration: .milliseconds(180))
+        var discoveryBudget = AccessibilityReadBudget(duration: Self.discoveryTimeout)
         guard let desktop = Desktop(budget: discoveryBudget) else { throw WinchError("Could not read the active desktop.") }
         timing?.mark("focused_window")
         let focusedFrame = desktop.focusedWindow?.frame
-        let pointer = desktop.pointerLocation
         var display: (bounds: [CGRect], index: Int, screen: NSScreen)?
         let selectDisplay: @MainActor () -> Void = {
             let displays = desktop.screenDisplays()
             let bounds = displays.map(\.bounds)
-            let index = switchDisplayIndex(focusedFrame: focusedFrame, pointer: pointer, displays: bounds)
+            let index = switchDisplayIndex(focusedFrame: focusedFrame, pointer: desktop.pointerLocation, displays: bounds)
             if let active = index ?? displays.firstIndex(where: { $0.screen == NSScreen.main }) ?? displays.indices.first {
                 display = (bounds, active, displays[active].screen)
             }
@@ -148,7 +159,7 @@ struct SwitchCommand: Equatable {
         timing?.mark("history")
         // Request outside the history lock and before presenting or committing a selection.
         if requestPermission {
-            previewsAvailable = CGRequestScreenCaptureAccess()
+            previewsAvailable = Self.requestPreviewPermission(budget: &discoveryBudget)
             // A release during the permission dialog must not switch windows.
             if let hold, !NSEvent.modifierFlags.contains(hold.modifier) { return }
         }
@@ -157,11 +168,12 @@ struct SwitchCommand: Equatable {
         if desktopScope == .all && desktops == nil {
             throw WinchError("All-desktops switching is unavailable on this macOS version.")
         }
-        let visible = desktop.visibleWindows(forNavigation: true)
+        // The permission dialog can outlive the snapshot taken at launch.
+        let windows = requestPermission ? SwitchWindowList(scope: desktopScope) : windowRead.wait()
         timing?.mark("window_server")
         let whileReadingApps = desktopScope == .screen ? nil : selectDisplay
         let candidates = desktop.switchCandidates(
-            windows: visible, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
+            windows: windows, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
             byApplication: byApplication, budget: discoveryBudget, timing: timing, whileReadingApps: whileReadingApps
         ) { frame in
             guard desktopScope == .screen, let display else { return true }
@@ -209,8 +221,8 @@ struct SwitchCommand: Equatable {
         guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(350), visibleTarget: identity) else {
             throw WinchError("The selected window could not be focused.")
         }
-        try? Desktop.withWindowHistory(skipIfBusy: true) { history in
-            history.recordSwitcherFocus(from: source, to: identity)
+        try? Desktop.withWindowHistory(waitForLock: .milliseconds(50)) { history in
+            history.recordFocus(from: source, to: identity)
         }
     }
 }

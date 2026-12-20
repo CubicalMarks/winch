@@ -6,16 +6,23 @@ import Testing
 @testable import Winch
 @testable import WinchCLI
 
-@Test func pickerFocusUpdatesRecencyWithoutReplacingTheFocusLastTarget() {
+@Test func focusLastTogglesAfterSwitchingAndIgnoresReselection() {
     let launch = Date(timeIntervalSince1970: 12345)
     let previous = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
     let source = WindowIdentity(pid: 100, id: 2, launchedAt: launch)
     let destination = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
     var history = WindowHistory()
     history.recordFocus(from: previous, to: source)
-    history.recordSwitcherFocus(from: source, to: destination)
-    #expect(history.previousFocus == previous)
+    history.focusStackTraversal = .init(direction: .right, entryID: previous.id, focusedID: source.id)
+    history.recordFocus(from: source, to: destination)
+    history.recordFocus(from: destination, to: destination)
+    #expect(history.previousFocus == source)
+    #expect(history.focusStackTraversal == nil)
     #expect(history.recentWindows == [destination, source, previous])
+
+    history.recordFocus(from: destination, to: source)
+    #expect(history.previousFocus == destination)
+    #expect(history.recentWindows == [source, destination, previous])
 }
 
 @Test func historySurvivesReopeningSharedMemoryAndRestoresEachWindowInOrder() throws {

@@ -144,7 +144,12 @@ A saved number cannot prove that the window still has its original owner.
 .It Cm focus Ar direction Ns | Ns Cm last
 Focus a window to the left, right, up or down.
 .Cm last
-returns to the previous visible window left by a Winch focus command.
+returns to the window you left with
+.Nm Cm focus
+or
+.Sy winch-switch .
+That window must still be visible.
+Repeat to switch back.
 .It Cm focus Op Fl id Ar id
 Focus one window by ID or read exactly one distinct ID from a pipe.
 This can switch Spaces, unhide an application or restore a minimized window.

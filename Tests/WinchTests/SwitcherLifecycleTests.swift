@@ -21,6 +21,7 @@ enum SwitcherDismissal: String, CaseIterable {
     case optionSearch
     case releaseEvent
     case releasePoll
+    case releaseDuringStartup
     case releaseEventDuringHandoff
 
     var hold: SwitchHold? {
@@ -84,6 +85,13 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
         if dismissal.hold != nil {
             try #require(!fixtures.contains { $0.exists("opened") })
             try fixtures[0].write("present")
+        }
+        if dismissal == .releaseDuringStartup {
+            try waitFor("The startup release must commit without presenting.") { !pids.contains(where: isRunning) }
+            let winner = try #require(fixtures.first { $0.exists("dismissed") })
+            #expect(try winner.read("dismissed") == String(2 + fixtureCount - 1))
+            #expect(!files.fileExists(atPath: directory.appendingPathComponent("picker.lock.sock").path))
+            return
         }
         try waitFor("Exactly one picker must open.") { fixtures.filter { $0.exists("opened") }.count == 1 }
         let winner = try #require(fixtures.first { $0.exists("opened") })
@@ -224,7 +232,23 @@ private struct PickerFixture: Sendable {
             candidates: candidates, initialIndex: dismissal.hold == nil ? 0 : 1, area: screen.visibleFrame,
             hold: dismissal.hold, showPreviews: false, fadeDuration: fadeDuration, cycles: socket, style: style
         )
-        let panel = try #require(app.windows.first { $0 is NSPanel })
+        if dismissal == .releaseDuringStartup {
+            var held = true
+            var handoffs: [CGWindowID] = []
+            let result = try picker.pick(
+                modifierFlags: {
+                    defer { held = false }
+                    return held ? [.command] : []
+                },
+                showPanel: true,
+                onSelection: { handoffs.append($0.identity.id) }
+            )
+            try #require(picker.panel.contentView?.subviews.isEmpty == true)
+            try #require(handoffs == (result.map { [$0.identity.id] } ?? []))
+            try write("dismissed", contents: String(result?.identity.id ?? 0))
+            return
+        }
+        let panel = picker.panel
         let expectedFrame = SwitchPanelLayout(
             area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil, style: style
         ).frame
@@ -233,21 +257,23 @@ private struct PickerFixture: Sendable {
         var sentSearchTrigger = false
         var releasedSearchModifier = false
         var initialScrollY: CGFloat?
-        func scrollView(in view: NSView) -> NSScrollView? {
-            if let scroll = view as? NSScrollView { return scroll }
-            return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
-        }
-        func post(_ key: Int, characters: String, type: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []) {
-            guard
-                let event = NSEvent.keyEvent(
-                    with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
-                    characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(key)
-                )
-            else { return }
-            app.postEvent(event, atStart: false)
-        }
         let timer = Timer(timeInterval: 0.02, repeats: true) { timer in
             let sentDismissal = MainActor.assumeIsolated {
+                @MainActor func scrollView(in view: NSView) -> NSScrollView? {
+                    if let scroll = view as? NSScrollView { return scroll }
+                    return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+                }
+                @MainActor func post(
+                    _ key: Int, characters: String, type: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []
+                ) {
+                    guard
+                        let event = NSEvent.keyEvent(
+                            with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(key)
+                        )
+                    else { return }
+                    app.postEvent(event, atStart: false)
+                }
                 let visible = app.windows.filter(\.isVisible)
                 guard app.isRunning, !showPanel || panel.isKeyWindow else { return false }
                 if !exists("opened") {

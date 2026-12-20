@@ -9,7 +9,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private static let modifierReleasePollTolerance: TimeInterval = 0.02
     private static let keyboardFocusTimeout: DispatchTimeInterval = .milliseconds(650)
 
-    private let panel: PickerWindow
+    // A quick modifier release can commit the selection without creating a window.
+    private(set) lazy var panel: NSPanel = makePanel()
     private let model: PickerModel
     private let hold: SwitchHold?
     private let cycles: SwitchCycleSocket?
@@ -49,12 +50,14 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         self.backingScale = backingScale
         self.fadeDuration = fadeDuration
         layout = initialLayout
-        panel = PickerWindow(
+        super.init()
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = PickerWindow(
             contentRect: layout.frame,
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
         )
-        super.init()
-
         panel.delegate = self
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.backgroundColor = .clear
@@ -65,6 +68,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         panel.level = .modalPanel
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
         panel.setAccessibilityLabel("Winch window switcher")
+        return panel
     }
 
     private func installContent() {
@@ -141,6 +145,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             model.advance(cycles?.drain() ?? 0)
         }
 
+        let panel = self.panel
         let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             let key = Int(event.keyCode)
             let flags = event.modifierFlags
@@ -203,6 +208,11 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         // Present inside the event loop so losing focus during launch can stop it.
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.finished else { return }
+            // The modifier can be released while AppKit creates the panel.
+            if let hold = self.hold, !self.model.isSearching, !modifierFlags().contains(hold.modifier) {
+                self.finishHeldSelection()
+                return
+            }
             self.preparePreviews()
             self.previewSession?.start()
             if showPanel {
@@ -470,6 +480,26 @@ final class PickerModel: ObservableObject {
     }
 }
 
+private struct CardHighlight: ViewModifier {
+    let selected: Bool
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 9)
+        let accent = Color(nsColor: .controlAccentColor)
+        content
+            .background {
+                shape.fill(accent.opacity(selected ? 0.14 : 0))
+                shape.fill(.white.opacity(hovered ? 0.08 : 0))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: hovered)
+                shape.strokeBorder(selected ? accent : .clear, lineWidth: 2)
+            }
+            .contentShape(shape)
+            .onHover { hovered = $0 }
+    }
+}
+
 private struct PickerGrid: View {
     private struct ScrollSelection: Equatable {
         let position: Int?
@@ -478,8 +508,6 @@ private struct PickerGrid: View {
 
     private static let panelCornerRadius: CGFloat = 19
     private static let panelBorderOpacity = 0.15
-    private static let cardCornerRadius: CGFloat = 9
-    private static let selectedCardBackgroundOpacity = 0.14
     private static let thumbnailCornerRadius: CGFloat = 4
     private static let thumbnailBackgroundOpacity = 0.32
     private static let previewFadeDuration: TimeInterval = 0.12
@@ -584,14 +612,7 @@ private struct PickerGrid: View {
             }
             .padding(layout.cardInset)
             .frame(width: card.width, height: card.height)
-            .background(
-                selected ? Color.mint.opacity(Self.selectedCardBackgroundOpacity) : Color.clear,
-                in: RoundedRectangle(cornerRadius: Self.cardCornerRadius)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: Self.cardCornerRadius).strokeBorder(selected ? Color.mint : Color.clear, lineWidth: 2)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: Self.cardCornerRadius))
+            .modifier(CardHighlight(selected: selected))
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
