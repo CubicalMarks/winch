@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Darwin
 import Foundation
@@ -125,10 +126,12 @@ package final class Spaces {
     }
 
     private func transition(
-        from source: UInt64, to destination: Destination, moving window: CGWindowID? = nil, onMove: (UInt64) -> Void = { _ in }
+        from source: UInt64, to destination: Destination, moving window: CGWindowID? = nil,
+        beforeSwitch: () throws(WinchError) -> Void = {}, onMove: (UInt64) -> Void = { _ in }
     ) throws(WinchError) {
         guard destination.steps != 0 else { return }
         guard CGPreflightPostEventAccess() else { throw WinchError("Permission to post events is required to switch Spaces.") }
+        try beforeSwitch()
         guard let screen = Self.displayID(named: destination.display), let pointer = CGEvent(source: nil)?.location else {
             throw WinchError("Could not locate the target display.")
         }
@@ -357,7 +360,20 @@ extension Spaces {
         }
         let destination = try Self.moveDestination(target, from: source, in: displays())
         guard destination.id != source else { return }
-        try transition(from: source, to: destination, moving: identity.id, onMove: onMove)
+        // Start capture before the event permission check. Keep the snapshot stationary
+        // across Spaces until the real window has moved and regained focus.
+        let snapshot = window.frame.flatMap { WindowSnapshot(bounds: $0) }
+        var overlay: NSPanel?
+        defer { overlay?.orderOut(nil) }
+        try transition(
+            from: source, to: destination, moving: identity.id,
+            beforeSwitch: { () throws(WinchError) in
+                overlay = snapshot?.show(over: identity, acrossSpaces: true)
+                // A displayed snapshot has already verified focus after capture.
+                if overlay == nil, Desktop()?.focusedWindowIdentity != identity {
+                    throw WinchError.focusChangedBeforeMove
+                }
+            }, onMove: onMove)
         guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(300), visibleTarget: identity) else {
             throw WinchError("The window moved, but macOS did not restore focus.")
         }
@@ -378,7 +394,7 @@ extension Desktop {
             do throws(WinchError) {
                 try Spaces.withTransitionLock { () throws(WinchError) in
                     guard let desktop = Desktop(), desktop.focusedWindowIdentity == identity else {
-                        throw WinchError("The focused window changed before the move.")
+                        throw WinchError.focusChangedBeforeMove
                     }
                     try spaces.moveLocked(identity, in: desktop, to: .selection(selection)) { source in
                         history.recordFrame(frame, desktopID: source, for: identity)

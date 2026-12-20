@@ -80,16 +80,25 @@ func failedUndoClearsOnlyThatWindowsHistory(desktop: Bool) throws {
     #expect(reopened.load() == expected)
 }
 
-@Test func lostFocusBeforeUndoLeavesHistoryIntact() throws {
+@Test(arguments: [true, false])
+func lostFocusBeforeUndoLeavesHistoryIntact(duringSnapshot: Bool) throws {
     let name = "/winch-test-\(UUID().uuidString.prefix(16))"
     defer { _ = shm_unlink(name) }
     let storage = try SharedWindowHistory(name: name)
     var history = WindowHistory()
+    history.recordFrame(frame, for: first)
     history.recordFrame(frame, desktopID: 10, for: first)
     try storage.save(history)
+    var started = false
     #expect(throws: WinchError.self) {
-        try storage.undo(for: first, isFocused: { false }, restore: { _ in Issue.record("Unexpected restore.") })
+        try storage.undo(
+            for: first, isFocused: { duringSnapshot },
+            restore: { (_) throws(WinchError) in
+                started = true
+                throw .focusChangedBeforeMove
+            })
     }
+    #expect(started == duringSnapshot)
     #expect(storage.load() == history)
 }
 

@@ -142,7 +142,7 @@ winch-switch -style=list
 - `-thumbnail-size` sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.
 - `-fade` takes 250 ms each way. Specify 0–500 ms with `-fade 180`, for example. Focus starts on confirmation, during fade-out. The panel appears and disappears instantly by default, with `-fade 0` or under Reduce Motion.
 - **Accessibility** — Grant access when prompted, then reopen the picker.
-- **Screen Recording** — Without access, `winch-switch` shows icons instead of thumbnails and Zen skips the snapshot during restore. Zen never prompts for access. `winch-switch` requests access the first time you use thumbnails, before the picker opens. If you release the modifier during the prompt, press the shortcut again. macOS may attribute the request to your terminal or shortcut runner. Grant access to the app macOS shows. For the Winch login agent, run `winch-hotkey -reload` after granting access. From a terminal, use `winch-switch -request-preview-access`.
+- **Screen Recording** — Without access, `winch-switch` shows icons instead of thumbnails and Winch skips snapshots during Zen restores and desktop moves. Zen and desktop moves never request access. `winch-switch` requests access the first time you use thumbnails, before the picker opens. If you release the modifier during the prompt, press the shortcut again. macOS may attribute the request to your terminal or shortcut runner. Grant access to the app macOS shows. For the Winch login agent, run `winch-hotkey -reload` after granting access. From a terminal, use `winch-switch -request-preview-access`.
 
 **Preview cache**
 
@@ -205,7 +205,7 @@ Use `winch undo` to return the window to its previous desktop, position and size
 - `move center` centers the window in the usable area.
 - `move edge left|right|up|down` aligns one edge and preserves the other axis.
 - `move display left|right|up|down` scales the window’s position and size proportionally between usable display areas. Winch prefers a display straight ahead and does nothing if there’s no display in that direction.
-- `move desktop prev|next|<number>` moves the window on its own display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop.
+- `move desktop prev|next|<number>` moves the window on its own display, follows it and keeps it focused. Undo follows it back. Moving between desktops uses private macOS Spaces APIs and requires a window on a single regular desktop. With Screen Recording access, Winch briefly overlays a snapshot of the window during the move to reduce flicker.
 - `prev` and `next` skip full-screen Spaces and stop silently at the ends. Numbers use the same Mission Control order as `winch desktop`, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.
 - `summon` centers the window under the pointer. macOS or the app may adjust placement near edges.
 

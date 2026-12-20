@@ -34,6 +34,8 @@ extension SharedWindowHistory {
                 do throws(WinchError) {
                     try restore(change)
                 } catch {
+                    // Focus can change while the snapshot is being prepared, before any move.
+                    if case .focusChangedBeforeMove = error { throw error }
                     failure = error
                 }
             }
