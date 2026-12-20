@@ -15,6 +15,23 @@ package struct Window {
         self.id = id
         self.title = title
     }
+
+    init?(info: [String: Any], forNavigation: Bool = false) {
+        guard
+            info[kCGWindowLayer as String] as? Int == 0,
+            let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+            let id = info[kCGWindowNumber as String] as? CGWindowID,
+            let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+            let rect = CGRect(dictionaryRepresentation: bounds), !rect.isEmpty
+        else { return nil }
+
+        if forNavigation && !rect.isNavigationSize { return nil }
+        self.init(pid: pid, frame: rect, id: id, title: info[kCGWindowName as String] as? String)
+    }
+}
+
+extension CGRect {
+    package var isNavigationSize: Bool { width > 50 && height > 50 }
 }
 
 extension NSRunningApplication {
@@ -246,39 +263,17 @@ package struct Desktop {
         if failed { throw WinchError("macOS did not confirm the requested display move.") }
     }
 
-    package func visibleWindows() -> [Window] {
-        onScreenWindows(includeSmallWindows: false)
+    package func visibleWindows(forNavigation: Bool = false) -> [Window] {
+        windowList(options: [.optionOnScreenOnly, .excludeDesktopElements], forNavigation: forNavigation)
     }
 
-    func onScreenWindows(includeSmallWindows: Bool) -> [Window] {
-        windowList(options: [.optionOnScreenOnly, .excludeDesktopElements], includeSmallWindows: includeSmallWindows)
+    package func allWindows(forNavigation: Bool = false) -> [Window] {
+        windowList(options: [.optionAll, .excludeDesktopElements], forNavigation: forNavigation)
     }
 
-    package func allWindows() -> [Window] {
-        windowList(options: [.optionAll, .excludeDesktopElements])
-    }
-
-    private func windowList(options: CGWindowListOption, includeSmallWindows: Bool = false) -> [Window] {
-        guard
-            let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
-        else { return [] }
-
-        return list.compactMap { info in
-            guard
-                let layer = info[kCGWindowLayer as String] as? Int,
-                layer == 0,
-                let pid = info[kCGWindowOwnerPID as String] as? pid_t,
-                let id = info[kCGWindowNumber as String] as? CGWindowID,
-                let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                let rect = CGRect(dictionaryRepresentation: bounds)
-            else { return nil }
-
-            guard includeSmallWindows ? !rect.isEmpty : (rect.width > 50 && rect.height > 50) else {
-                return nil
-            }
-
-            return Window(pid: pid, frame: rect, id: id, title: info[kCGWindowName as String] as? String)
-        }
+    private func windowList(options: CGWindowListOption, forNavigation: Bool) -> [Window] {
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
+        return list.compactMap { Window(info: $0, forNavigation: forNavigation) }
     }
 
     package func applyFrame(_ target: CGRect, from original: CGRect, to window: AccessibleWindow) -> Bool {

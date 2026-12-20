@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -148,4 +149,20 @@ func multipleTargetsAreAccepted(_ args: [String]) throws {
         close(pair[1])
     }
     #expect(throws: WinchError.self) { try WindowInput.automatic.resolve(fd: pair[0]) }
+}
+
+@Test func discoveryKeepsSmallWindowsThatNavigationSkips() {
+    func window(_ width: CGFloat, _ height: CGFloat, forNavigation: Bool = false) -> Window? {
+        let info: [String: Any] = [
+            kCGWindowLayer as String: 0, kCGWindowOwnerPID as String: pid_t(7), kCGWindowNumber as String: CGWindowID(42),
+            kCGWindowBounds as String: CGRect(x: 0, y: 0, width: width, height: height).dictionaryRepresentation,
+        ]
+        return Window(info: info, forNavigation: forNavigation)
+    }
+    #expect(window(50, 300)?.id == 42)
+    #expect(window(300, 40)?.id == 42)
+    #expect(window(0, 300) == nil)
+    #expect(window(50, 300, forNavigation: true) == nil)
+    #expect(window(300, 40, forNavigation: true) == nil)
+    #expect(window(51, 51, forNavigation: true)?.id == 42)
 }

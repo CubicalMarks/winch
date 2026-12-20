@@ -59,7 +59,7 @@ func offscreenSwitchWindow(
     pid: pid_t, id: CGWindowID, frame: CGRect?, scope: SwitchDesktopScope,
     belongsToInactiveSpace: @autoclosure () -> Bool, includesFrame: (CGRect) -> Bool
 ) -> (window: Window, otherDesktop: Bool)? {
-    guard id != kCGNullWindowID, let frame, frame.width > 50, frame.height > 50 else { return nil }
+    guard id != kCGNullWindowID, let frame, frame.isNavigationSize else { return nil }
     let otherDesktop = belongsToInactiveSpace()
     guard otherDesktop ? scope == .all : includesFrame(frame) else { return nil }
     return (Window(pid: pid, frame: frame, id: id), otherDesktop)
@@ -130,7 +130,7 @@ func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
             if request.visible.contains(id) || request.inactive.contains(id) {
                 snapshot.listed[id] = !request.visible.contains(id) && window.isMinimized
             } else if let hidden = request.hidden, hidden || window.isMinimized,
-                let frame = window.frame, frame.width > 50, frame.height > 50
+                let frame = window.frame, frame.isNavigationSize
             {
                 snapshot.restorable.append(Window(pid: request.pid, frame: frame, id: id))
             } else {
@@ -195,7 +195,7 @@ extension Desktop {
         includesFrame: (CGRect) -> Bool
     ) -> [SwitchCandidate] {
         let visible = windows.filter { includesFrame($0.frame) }
-        let inactive = scope == .all ? desktops?.windowsOnOtherDesktops(in: allWindows(), excluding: windows) ?? [] : []
+        let inactive = scope == .all ? desktops?.windowsOnOtherDesktops(in: allWindows(forNavigation: true), excluding: windows) ?? [] : []
         timing?.mark("space_membership")
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         let hidden = Dictionary(regularApps.map { ($0.processIdentifier, $0.isHidden) }, uniquingKeysWith: { first, _ in first })

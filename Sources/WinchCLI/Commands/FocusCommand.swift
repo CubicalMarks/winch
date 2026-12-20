@@ -47,7 +47,7 @@ enum FocusCommand: Equatable {
         let focused = desktop.focusedWindow
         let focusedID = focused?.id
         let pointerFrame = CGRect(origin: desktop.pointerLocation ?? .zero, size: .zero)
-        let windows = desktop.visibleWindows()
+        let windows = desktop.visibleWindows(forNavigation: true)
         let storedTraversal = history.focusStackTraversal
         let traversal =
             storedTraversal?.direction == direction && storedTraversal?.focusedID == focusedID

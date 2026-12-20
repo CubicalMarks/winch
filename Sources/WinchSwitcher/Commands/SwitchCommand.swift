@@ -157,7 +157,7 @@ struct SwitchCommand: Equatable {
         if desktopScope == .all && desktops == nil {
             throw WinchError("All-desktops switching is unavailable on this macOS version.")
         }
-        let visible = desktop.visibleWindows()
+        let visible = desktop.visibleWindows(forNavigation: true)
         timing?.mark("window_server")
         let whileReadingApps = desktopScope == .screen ? nil : selectDisplay
         let candidates = desktop.switchCandidates(
