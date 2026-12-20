@@ -56,7 +56,8 @@ enum CommandHelp: String, CaseIterable {
           -bundle ID    Exact bundle identifier
           -pid PID      Process ID
           -display N    Display number, starting at 1
-          -desktop N    Space on its display, including inactive Spaces
+          -desktop N    Space number on each display, including inactive Spaces
+          -desktop all  Search all Spaces across displays
           -visible      On screen, even if covered
           -hidden       App is hidden
           -minimized    Window is minimized
@@ -72,7 +73,7 @@ enum CommandHelp: String, CaseIterable {
         switch self {
         case .find:
             details = """
-                Print one window ID per line. Exit 1 if nothing matches.
+                Print one ID per line. Exit 0 for matches, 1 for none, 2 on error.
 
                 \(Self.filters)
 

@@ -7,7 +7,7 @@ package func diagnostic(_ message: String, environment: [String: String] = Proce
 }
 
 @discardableResult
-package func fail(_ message: String) -> Int32 {
+package func fail(_ message: String, status: Int32 = 1) -> Int32 {
     FileHandle.standardError.write(Data((diagnostic(message) + "\n").utf8))
-    return 1
+    return status
 }

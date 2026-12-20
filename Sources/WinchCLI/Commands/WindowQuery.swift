@@ -11,7 +11,7 @@ struct WindowQuery {
     private var hidden = false
     private var minimized = false
 
-    var includeInactive: Bool { desktop != nil }
+    private(set) var includeInactive = false
 
     init?(arguments: [String]) {
         output = arguments.first == "find" ? .ids : .tsv
@@ -33,18 +33,28 @@ struct WindowQuery {
                 case "-pid":
                     guard let number = pid_t(value), number > 0 else { return nil }
                     pid = number
-                case "-desktop", "-display":
+                case "-desktop":
+                    includeInactive = true
+                    if value == "all" { continue }
                     guard let number = Int(value), number > 0 else { return nil }
-                    if option == "-desktop" { desktop = number } else { display = number }
+                    desktop = number
+                case "-display":
+                    guard let number = Int(value), number > 0 else { return nil }
+                    display = number
                 default: return nil
                 }
             }
         }
     }
 
+    func matchesApplication(name: String, bundleID: String?) -> Bool {
+        if let app, name.caseInsensitiveCompare(app) != .orderedSame { return false }
+        if let bundle, bundleID != bundle { return false }
+        return true
+    }
+
     func matches(_ row: WindowInfo) -> Bool {
-        if let app, row.app.caseInsensitiveCompare(app) != .orderedSame { return false }
-        if let bundle, row.bundle != bundle { return false }
+        guard matchesApplication(name: row.app, bundleID: row.bundle) else { return false }
         if let title, row.title?.range(of: title, options: .caseInsensitive) == nil { return false }
         if let pid, row.pid != pid { return false }
         if let display, row.display != display { return false }

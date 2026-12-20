@@ -109,8 +109,11 @@ Combine filters on `list` or `find` to require every condition.
 | `-bundle ID`, `-pid PID` | Exact bundle identifier or process ID |
 | `-display N` | Display containing most of the window, numbered from 1 in the active display list |
 | `-desktop N` | Space number on its display, including inactive Spaces. Combine with `-display` to narrow it down |
+| `-desktop all` | Search active and inactive Spaces across displays |
 | `-visible` | On screen, even if covered |
 | `-hidden`, `-minimized` | App hidden or window minimized, respectively |
+
+If macOS Space information is unavailable, queries with `-desktop` fail.
 
 By default Winch looks on active Spaces across displays, including hidden and minimized windows reported by regular apps. The focused window comes first, then on-screen windows from front to back, then remaining windows by ID. Apps that respond slowly may return incomplete results. On inactive Spaces, macOS may withhold titles or Accessibility controls. Use `focus` to switch to a window before changing its geometry if needed.
 
@@ -122,7 +125,7 @@ Winch reads a pipe or stream socket to EOF before acting. Supply one positive de
 
 With a terminal or `/dev/null`, window operations default to focus. Use `-focused` to ignore an inherited pipe or `-id ID` to select one window explicitly. For a file, use `cat ids | winch inspect`. Direct file redirection is rejected to avoid accidentally acting on the focused window.
 
-Commands exit 0 on success and 1 on error, including partial failure. With no matches, `find` exits 1 and `list` exits 0. An empty pipe succeeds except for direct `focus`. Shells usually report the last command’s status.
+`find` exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty `list` succeeds. An empty pipe succeeds except for direct `focus`. Shells usually report the last command’s status.
 
 **Output for scripts**
 

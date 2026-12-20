@@ -46,10 +46,12 @@ extension Desktop {
         return result
     }
 
-    package func windowInfo(ids: Set<CGWindowID>? = nil, includeInactive: Bool = false, pid: pid_t? = nil) -> [WindowInfo] {
+    package func windowInfo(
+        ids: Set<CGWindowID>? = nil, spaces: Spaces? = Spaces(), includeInactive: Bool = false, pid: pid_t? = nil,
+        matchesApplication: (String, String?) -> Bool = { _, _ in true }
+    ) -> [WindowInfo] {
         let focused = focusedWindow?.id
         let displays = activeDisplayBounds()
-        let spaces = Spaces()
         let visible = visibleWindows()
         let order = Dictionary(uniqueKeysWithValues: visible.enumerated().map { ($1.id, $0) })
         let includeOtherSpaces = includeInactive || ids != nil
@@ -61,6 +63,10 @@ extension Desktop {
         for app in NSWorkspace.shared.runningApplications {
             let owner = app.processIdentifier
             guard pid == nil || pid == owner, owners?.contains(owner) ?? (app.activationPolicy == .regular) else { continue }
+            let name = app.localizedName ?? ""
+            let bundle = app.bundleIdentifier
+            guard matchesApplication(name, bundle) else { continue }
+
             func append(_ id: CGWindowID, _ window: AccessibleWindow?, fallback: Window? = nil) {
                 guard id != 0, ids?.contains(id) != false, seen.insert(id).inserted else { return }
                 let minimized = window?.minimizedState
@@ -76,7 +82,7 @@ extension Desktop {
                 let frame = window?.frame ?? fallback?.frame
                 rows.append(
                     WindowInfo(
-                        id: id, pid: owner, app: app.localizedName ?? "", bundle: app.bundleIdentifier,
+                        id: id, pid: owner, app: name, bundle: bundle,
                         title: window?.title ?? fallback?.title,
                         frame: frame.map { .init(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) },
                         display: frame.flatMap { displayIndex(for: $0, in: displays) }.map { $0 + 1 },

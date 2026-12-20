@@ -62,6 +62,16 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     #expect(failures == ["Window 4: Window unavailable."])
 }
 
+@Test func applicationFiltersMatchBeforeReadingWindows() throws {
+    let query = try #require(WindowQuery(arguments: ["find", "-app", "Editor", "-bundle", "org.editor", "-title", "Document"]))
+    #expect(query.matchesApplication(name: "EDITOR", bundleID: "org.editor"))
+    #expect(!query.matchesApplication(name: "Editor Pro", bundleID: "org.editor"))
+    #expect(!query.matchesApplication(name: "Editor", bundleID: "org.Editor"))
+    #expect(!query.matchesApplication(name: "Editor", bundleID: nil))
+    let nameOnly = try #require(WindowQuery(arguments: ["list", "-app", "Editor"]))
+    #expect(nameOnly.matchesApplication(name: "editor", bundleID: nil))
+}
+
 @Test func discoveryMatchesAllFiltersAndEscapesMetadata() throws {
     let row = WindowInfo(
         id: 12, pid: 55, app: "Editor", bundle: "org.editor", title: "A\tB\nC\\D\r\"",
@@ -72,6 +82,7 @@ func invalidLineRejectsWholeSelection(_ line: String) {
             "find", "-app", "editor", "-title", "b", "-pid", "55", "-bundle", "org.editor", "-display", "2", "-desktop", "3", "-visible",
         ]))
     #expect(query.matches(row))
+    #expect(try query.run([row]) == 0)
     #expect(query.pid == 55)
     #expect(query.includeInactive)
     #expect(WindowQuery.tsv(row) == "12\tEditor\tA\\tB\\nC\\\\D\\r\"")
@@ -93,6 +104,16 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     let untitled = WindowInfo(
         id: 3, pid: 42, app: "Shell", bundle: nil, title: nil, frame: nil, display: nil, desktop: nil,
         focused: false, visible: false, hidden: true, minimized: nil, fullscreen: nil)
+    for command in ["list", "find"] {
+        #expect(WindowQuery(arguments: [command])?.includeInactive == false)
+        let all = try #require(WindowQuery(arguments: [command, "-desktop", "all"]))
+        #expect(all.includeInactive)
+        #expect(all.matches(row))
+        #expect(all.matches(untitled))
+        let limited = try #require(WindowQuery(arguments: [command, "-desktop", "all", "-display", "1"]))
+        #expect(!limited.matches(row))
+        #expect(WindowQuery(arguments: [command, "-desktop", "all", "-desktop", "3"]) == nil)
+    }
     #expect(WindowQuery.tsv(untitled) == "3\tShell\t")
     #expect(WindowQuery(arguments: ["find", "-title", "Shell"])?.matches(untitled) == false)
     #expect(WindowQuery(arguments: ["find", "-hidden"])?.matches(untitled) == true)
@@ -165,4 +186,28 @@ func multipleTargetsAreAccepted(_ args: [String]) throws {
     #expect(window(50, 300, forNavigation: true) == nil)
     #expect(window(300, 40, forNavigation: true) == nil)
     #expect(window(51, 51, forNavigation: true)?.id == 42)
+}
+
+@Test @MainActor func queryExitStatusesDistinguishErrorsFromNoMatches() throws {
+    for command in ["find", "list"] {
+        let query = try #require(WindowQuery(arguments: [command]))
+        let error: Int32 = command == "find" ? 2 : 1
+        #expect(try query.run([]) == (command == "find" ? 1 : 0))
+        #expect(WinchEntryPoint.run(arguments: [command]) { _ in false } == error)
+        #expect(
+            WinchEntryPoint.run(arguments: [command, "-desktop", "bad"]) { _ in
+                Issue.record("Unexpected permission request")
+                return false
+            } == error)
+    }
+}
+
+@Test @MainActor func explicitDesktopQueriesFailWhenSpacesAreUnavailable() {
+    for selector in ["all", "2"] {
+        func run(_ command: String) -> Int32 {
+            WinchEntryPoint.run(arguments: [command, "-desktop", selector], accessibility: { _ in true }, loadSpaces: { nil })
+        }
+        #expect(run("find") == 2)
+        #expect(run("list") == 1)
+    }
 }
