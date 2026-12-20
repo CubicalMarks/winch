@@ -57,7 +57,7 @@ extension Desktop {
         guard let identity = targetIdentity else {
             throw WinchError("No focused window to undo changes for.")
         }
-        try Self.withHistoryStorage { (storage) throws(WinchError) in
+        try Self.withHistoryStorage(waitForLock: motion.lockWait) { (storage) throws(WinchError) in
             try storage.undo(
                 for: identity, isCurrent: { targetIsCurrent(identity) },
                 restore: { (change) throws(WinchError) in

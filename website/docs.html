@@ -55,6 +55,7 @@
 <a href="#clear-the-current-space-with-zen" class="level-3">Clear the current Space with Zen</a>
 <a href="#pick-a-window-visually" class="level-3">Pick a window visually</a>
 <a href="#switch-desktops-instantly" class="level-3">Switch desktops instantly</a>
+<a href="#smooth-window-changes" class="level-3">Smooth window changes</a>
 <a href="#move-the-focused-window" class="level-3">Move the focused window</a>
 <a href="#resize-the-focused-window" class="level-3">Resize the focused window</a>
 <a href="#snap-the-focused-window" class="level-3">Snap the focused window</a>
@@ -257,6 +258,13 @@ winch desktop 1</code></pre></div>
 <p>Winch remembers one previous Space per display for the login session. Switches through <code>winch desktop</code>, <code>winch move desktop</code>, <code>winch undo</code> and <code>winch-switch</code> update it. Native gestures and Mission Control switches don’t.</p>
 <p>Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. <a href="https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac">Apple’s Spaces guide</a></p>
 <p>Winch sends a completed swipe to the Dock for a near-instant switch, then verifies arrival. <code>winch-switch -desktop=all</code> uses the same gesture. Each command waits for the last switch before choosing its destination, so two quick presses can move two desktops.</p>
+<h3 id="smooth-window-changes"><a href="#smooth-window-changes">Smooth window changes</a></h3>
+<p>Window changes are instant by default. Add <code>-smooth</code> to animate a move, snap, resize, summon or undo over 80 ms. Give a duration from 0 to 500 ms to adjust the timing. Zero disables animation. Space changes use their own transition, so <code>move desktop</code> does not accept <code>-smooth</code>.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch snap left -smooth
+winch move center -smooth 120
+winch increase horizontal -step 100 -anchor left -smooth
+winch undo -smooth</code></pre></div>
+<p>The window slows as it approaches its destination. Each change takes one undo step. With Reduce Motion enabled, changes stay instant. When you hold a shortcut in <code>winch-hotkey</code>, only the first press animates. Repeats skip the animation and overlapping steps do not queue.</p>
 <h3 id="move-the-focused-window"><a href="#move-the-focused-window">Move the focused window</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch move left -step 10
 winch move down -step 25
@@ -377,6 +385,7 @@ winch snap topLeft -gap 12</code></pre></div>
 <td>Toggle Zen. Press again to restore the other windows</td>
 </tr>
 </tbody></table>
+<p>The starter shortcuts use <code>-smooth</code> for snapping, centering, filling the display and undo. Arrow keys move and resize windows immediately. Remove <code>-smooth</code> from any binding to make it instant.</p>
 <p><strong>Fn–Control–Arrows override <a href="https://support.apple.com/guide/mac-help/mchl9674d0b0/mac">macOS window tiling</a>.</strong> To keep native tiling, or if your keyboard handles Fn internally, replace <code>fn</code> with <code>shift</code> in the four resize bindings. If you use Control–Option for VoiceOver, remap those shortcuts before starting the listener.</p>
 <p>Create <code>$XDG_CONFIG_HOME/winch/hotkeys.conf</code>, using <code>~/.config/winch/hotkeys.conf</code> when <code>XDG_CONFIG_HOME</code> is unset or empty. The listener uses the first readable file, starting with the user config and then searching <code>XDG_CONFIG_DIRS</code> in order. The system default is <code>/etc/xdg</code>. Relative XDG paths are ignored. <a href="https://specifications.freedesktop.org/basedir/latest/">XDG Base Directory Specification</a></p>
 <p>For manual setup, download the <a download href="examples/hotkeys.conf">default config</a> to <code>~/Downloads</code>, then copy it into your user config directory and edit the bindings to suit your keyboard. The copy command preserves an existing file.</p>

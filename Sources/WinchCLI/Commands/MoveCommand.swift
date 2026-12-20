@@ -3,10 +3,10 @@ import Winch
 
 enum MoveCommand: Equatable {
     static let usage = """
-        winch move left|right|up|down [-step POINTS] [-force]
-               winch move center
-               winch move edge left|right|up|down
-               winch move display left|right|up|down
+        winch move left|right|up|down [-step POINTS] [-force] [-smooth [MS]]
+               winch move center [-smooth [MS]]
+               winch move edge left|right|up|down [-smooth [MS]]
+               winch move display left|right|up|down [-smooth [MS]]
                winch move desktop prev|next|<number>
         """
 
@@ -22,12 +22,12 @@ enum MoveCommand: Equatable {
     }
 
     @MainActor
-    func run(target: Desktop? = nil) throws(WinchError) {
+    func run(target: Desktop? = nil, motion: WindowMotion) throws(WinchError) {
         if case .desktop(let selection) = self {
             try Desktop.moveToDesktop(selection, target: target)
             return
         }
-        let desktop = try Desktop.current(target)
+        let desktop = try Desktop.current(target, motion: motion)
         if case .display(let direction) = self {
             try desktop.moveToDisplay(direction)
             return
@@ -49,7 +49,11 @@ enum MoveCommand: Equatable {
             guard window.canMove else {
                 throw WinchError("The window does not support moving.")
             }
-            let moved = desktop.withoutEnhancedUI { _ in window.setPosition(destination) }
+            let moved = desktop.withoutEnhancedUI { _ in
+                desktop.motion.apply(from: original, to: CGRect(origin: destination, size: original.size)) {
+                    window.setPosition($0.origin)
+                }
+            }
             guard moved else {
                 throw WinchError("The window could not be moved as requested.")
             }

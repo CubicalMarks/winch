@@ -52,6 +52,7 @@ package struct Desktop {
     private let activeApplication: NSRunningApplication
     private let accessibleApplication: AXUIElement
     package let focusedWindow: AccessibleWindow?
+    package var motion: WindowMotion = .instant
 
     private(set) var selection: (app: NSRunningApplication, window: AccessibleWindow?, identity: WindowIdentity)?
     var targetWindow: AccessibleWindow? { if let selection { selection.window } else { focusedWindow } }
@@ -281,28 +282,36 @@ package struct Desktop {
 
     package func applyFrame(_ target: CGRect, from original: CGRect, to window: AccessibleWindow) -> Bool {
         guard target != original else { return true }
-        if window.setFrame(target, from: original) { return true }
-
         let changesSize = target.size != original.size
         let changesPosition = target.origin != original.origin
-        guard !changesSize || window.canResize, !changesPosition || window.canMove else {
-            return false
-        }
-
-        return withoutEnhancedUI { _ in
+        lazy var canMove = window.canMove
+        lazy var canResize = window.canResize
+        return writeFrames(from: original, to: target, on: window) { frame, _ in
+            guard !changesSize || canResize, !changesPosition || canMove else { return false }
             // Move before expanding to make room, then reapply the origin after resizing.
-            let expands = target.width > original.width || target.height > original.height
-            if expands && changesPosition { _ = window.setPosition(target.origin) }
+            let expands = frame.width > original.width || frame.height > original.height
+            if expands && changesPosition { _ = window.setPosition(frame.origin) }
+            if changesSize && !window.setSize(frame.size) { return false }
+            return (!changesPosition && !canMove) || window.setPosition(frame.origin)
+        }
+    }
 
-            if !changesSize || window.setSize(target.size),
-                (!changesPosition && !window.canMove) || window.setPosition(target.origin)
-            {
-                return true
+    package func writeFrames(
+        from original: CGRect, to target: CGRect, on window: AccessibleWindow, allowDirect: Bool = true,
+        fallback: (CGRect, Bool) -> Bool
+    ) -> Bool {
+        let direct = allowDirect && window.canSetFrame(from: original)
+        // Preserve the single-write fast path for ordinary commands.
+        if direct && !motion.animated && window.setFrame(target) { return true }
+
+        return withoutEnhancedUI { suspended in
+            motion.apply(from: original, to: target, setFrame: direct && motion.animated ? window.setFrame : nil) { frame in
+                if frame == original {
+                    if target.size != original.size { _ = window.setSize(original.size) }
+                    return window.setPosition(original.origin)
+                }
+                return fallback(frame, suspended)
             }
-
-            if changesSize { _ = window.setSize(original.size) }
-            if window.canMove { _ = window.setPosition(original.origin) }
-            return false
         }
     }
 

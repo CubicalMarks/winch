@@ -1,3 +1,5 @@
+import Winch
+
 enum CommandHelp: String, CaseIterable {
     case list, find, focused, inspect, focus, desktop, move, summon, snap, increase, decrease, undo, zen
 
@@ -41,9 +43,9 @@ enum CommandHelp: String, CaseIterable {
         case .focus: "\(FocusCommand.usage)\n       winch focus -id ID\n       winch find [FILTERS] | winch focus"
         case .desktop: DesktopCommand.usage
         case .move: MoveCommand.usage
-        case .summon: "winch summon"
+        case .summon: "winch summon [-smooth [MS]]"
         case .snap: SnapCommand.usage
-        case .increase, .decrease: "winch \(rawValue) horizontal|vertical [-step POINTS] [-anchor ANCHOR]"
+        case .increase, .decrease: "winch \(rawValue) horizontal|vertical [-step POINTS]\n       [-anchor ANCHOR] [-smooth [MS]]"
         case .undo: UndoCommand.usage
         case .zen: "winch zen"
         }
@@ -66,6 +68,13 @@ enum CommandHelp: String, CaseIterable {
     private static let targets = """
         Targets default to focus. Pipe one ID per line to select windows.
         Use -id ID or -focused to override stdin. An empty pipe does nothing.
+        """
+
+    private static let arrangement = """
+        -smooth [MS] animates for \(WindowMotion.defaultMilliseconds) ms by default. Choose 0 to 500 ms.
+        Reduce Motion and held-key repeats in winch-hotkey skip animation.
+
+        \(targets)
         """
 
     var text: String {
@@ -124,16 +133,16 @@ enum CommandHelp: String, CaseIterable {
         case .move:
             details = """
                 Move by 10 points by default. Use -force to go beyond the usable edge.
-                Desktop moves follow the focused window. With IDs, stay on this Space.
+                Move desktop follows focus unless given IDs and does not take -smooth.
 
-                \(Self.targets)
+                \(Self.arrangement)
 
                 Examples
-                  winch move right -step 40
+                  winch move right -step 40 -smooth
                   winch find -app Terminal | winch move desktop 3
                 """
         case .summon:
-            details = "Center windows under the pointer.\n\n\(Self.targets)\n\nExample\n  winch list | fzf | cut -f1 | winch summon"
+            details = "Center windows under the pointer.\n\n\(Self.arrangement)\n\nExample\n  winch list | fzf | cut -f1 | winch summon"
         case .snap:
             details = """
                 Positions
@@ -145,10 +154,10 @@ enum CommandHelp: String, CaseIterable {
                   -cycle        Cycle size on sides or center.
                   -gap POINTS   Leave space between tiles in whole points.
 
-                \(Self.targets)
+                \(Self.arrangement)
 
                 Example
-                  winch snap left -cycle thirds -gap 12
+                  winch snap left -cycle thirds -gap 12 -smooth 100
                 """
         case .increase, .decrease:
             details = """
@@ -159,7 +168,7 @@ enum CommandHelp: String, CaseIterable {
                   left          center    right
                   bottomLeft    bottom    bottomRight
 
-                \(Self.targets)
+                \(Self.arrangement)
 
                 Example
                   winch \(rawValue) horizontal -step 40 -anchor left
@@ -169,7 +178,7 @@ enum CommandHelp: String, CaseIterable {
                 Restore the last move, resize, snap or summon for each window.
                 Repeat to step back through its history.
 
-                \(Self.targets)
+                \(Self.arrangement)
 
                 Example
                   winch find -app Terminal | winch undo

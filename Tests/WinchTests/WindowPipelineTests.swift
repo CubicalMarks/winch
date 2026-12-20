@@ -211,3 +211,31 @@ func multipleTargetsAreAccepted(_ args: [String]) throws {
         #expect(run("list") == 1)
     }
 }
+
+@Test func smoothCombinesWithSelectorsAndGeometryOptions() throws {
+    for args in [
+        ["move", "center"], ["move", "edge", "left"], ["move", "display", "right"], ["move", "up", "-step", "40", "-force"],
+        ["summon"], ["snap", "fill"], ["increase", "horizontal", "-anchor", "right"], ["decrease", "vertical"], ["undo"],
+    ] {
+        #expect(try pipeline(args, "1").smoothMilliseconds == 0)
+        #expect(try pipeline(args + ["-smooth"], "1").smoothMilliseconds == 80)
+        #expect(try pipeline(args + ["-smooth", "0"], "1").smoothMilliseconds == 0)
+    }
+    let input = try pipeline(["snap", "left", "-cycle", "-smooth", "500", "-gap", "8"], "2\n3")
+    #expect(input.smoothMilliseconds == 500)
+    #expect(input.ids == [2, 3])
+    let explicit = try pipeline(["undo", "-smooth", "-id", "7"], "bad")
+    #expect(explicit.smoothMilliseconds == 80)
+    #expect(explicit.ids == [7])
+}
+
+@Test func smoothRejectsInvalidDurationsAndUnsupportedCommands() {
+    for args in [
+        ["undo", "-smooth", "501"], ["summon", "-smooth", "-1"], ["move", "right", "-smooth", "1.5"],
+        ["undo", "-smooth", "+1"], ["snap", "left", "-smooth", "fast"], ["snap", "left", "-smooth", "0", "-smooth"],
+        ["inspect", "-smooth"], ["focus", "last", "-smooth"], ["focus", "-smooth"], ["zen", "-smooth"],
+        ["move", "desktop", "next", "-smooth"], ["move", "desktop", "2", "-smooth", "0"],
+    ] {
+        #expect(throws: WinchError.self) { try pipeline(args, "1") }
+    }
+}

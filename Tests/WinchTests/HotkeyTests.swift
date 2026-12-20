@@ -317,3 +317,9 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
             listen: { _ in Issue.record("Unexpected start") })
     }
 }
+
+@Test func onlyRepeatedHotkeysMarkTheChildCommand() {
+    let repeated = HotkeyListener.commandEnvironment(["WINCH_READY_FILE": "/test"], isRepeat: true)
+    #expect(repeated == ["WINCH_HOTKEY_LOG": "1", "WINCH_HOTKEY_REPEAT": "1"])
+    #expect(HotkeyListener.commandEnvironment(repeated, isRepeat: false)["WINCH_HOTKEY_REPEAT"] == nil)
+}

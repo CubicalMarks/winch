@@ -88,8 +88,8 @@ extension Desktop {
             throw selection == nil ? WinchError(missingWindow) : WinchError.inaccessibleTarget
         }
 
-        // Drop overlapping geometry key repeats rather than letting them queue.
-        try Self.withWindowHistory(skipIfBusy: selection == nil) { (history) throws(WinchError) in
+        // Allow a smooth hotkey repeat to catch the end of the previous step without queuing.
+        try Self.withWindowHistory(skipIfBusy: selection == nil, waitForLock: motion.lockWait) { (history) throws(WinchError) in
             if let selection, !targetIsCurrent(selection.identity) { throw WinchError("Window unavailable.") }
             guard let original = window.frame else {
                 throw WinchError("Could not read the window's bounds.")

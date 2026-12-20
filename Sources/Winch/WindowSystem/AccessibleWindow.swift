@@ -123,8 +123,7 @@ package struct AccessibleWindow {
         return AXValueGetValue(current, .cgRect, &reported) && reported == original
     }
 
-    package func setFrame(_ frame: CGRect, from original: CGRect) -> Bool {
-        guard canSetFrame(from: original) else { return false }
+    func setFrame(_ frame: CGRect) -> Bool {
         var frame = frame
         guard let value = AXValueCreate(.cgRect, &frame) else { return false }
         return AXUIElementSetAttributeValue(element, "AXFrame" as CFString, value) == .success
