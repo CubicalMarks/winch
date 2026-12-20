@@ -22,11 +22,12 @@ enum MoveCommand: Equatable {
     }
 
     @MainActor
-    func run(in desktop: Desktop) throws(WinchError) {
+    func run() throws(WinchError) {
         if case .desktop(let selection) = self {
-            try desktop.moveToDesktop(selection)
+            try Desktop.moveToDesktop(selection)
             return
         }
+        let desktop = try Desktop.current()
         if case .display(let direction) = self {
             try desktop.moveToDisplay(direction)
             return

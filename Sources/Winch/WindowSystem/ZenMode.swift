@@ -99,7 +99,7 @@ func zenTargets(
 
 extension Desktop {
     package func toggleZen() throws(WinchError) {
-        try withWindowLock { () throws(WinchError) in
+        try Self.withWindowLock { () throws(WinchError) in
             let storage: SharedSessionRecord
             var record: ZenRestoreRecord
             do {

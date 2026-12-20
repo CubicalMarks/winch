@@ -31,9 +31,8 @@ enum WinchEntryPoint {
         }
         guard let command = WindowCommand(arguments: arguments) else { return fail(WindowCommand.usage) }
         guard accessibility(true) else { return fail(permissionMessage) }
-        guard let desktop = Desktop() else { return 1 }
         do {
-            try command.run(in: desktop)
+            try command.run()
             return 0
         } catch {
             return fail(error.message)

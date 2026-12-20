@@ -7,6 +7,23 @@ import Testing
 
 private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
 
+@Test func hotkeyLogTimestampsCommandLinesIncludingUnterminatedOutput() async throws {
+    let input = Pipe()
+    let output = Pipe()
+    input.fileHandleForWriting.write(Data("first\nsec".utf8))
+    input.fileHandleForWriting.write(Data("ond".utf8))
+    try input.fileHandleForWriting.close()
+    await HotkeyLog.forward(input.fileHandleForReading, to: output.fileHandleForWriting)
+    try output.fileHandleForWriting.close()
+    let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    let lines = log.split(separator: "\n")
+    #expect(lines.map { $0.drop(while: { $0 != " " }) } == [" first", " second"])
+    for line in lines {
+        let stamp = String(line.prefix(while: { $0 != " " }))
+        _ = try Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    }
+}
+
 @Test func hotkeyConfigParsesCommonSKHDBindingsAndPreservesShellSyntax() throws {
     let source = """
           # These are config comments

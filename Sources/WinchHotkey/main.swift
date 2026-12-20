@@ -83,6 +83,6 @@ func run(arguments: [String]) throws {
 do {
     try run(arguments: Array(CommandLine.arguments.dropFirst()))
 } catch {
-    FileHandle.standardError.write(Data("winch-hotkey: \(error.localizedDescription)\n".utf8))
+    HotkeyLog.report(error.localizedDescription)
     exit(1)
 }

@@ -6,6 +6,27 @@ import Testing
 @testable import Winch
 @testable import WinchCLI
 
+@Test func desktopTransferWaitsOneSixthOfAFrame() {
+    #expect(Spaces.transferDelayMicroseconds(refreshRate: 50) == 3_333)
+    #expect(Spaces.transferDelayMicroseconds(refreshRate: 59.94) == 2_781)
+    #expect(Spaces.transferDelayMicroseconds(refreshRate: 60) == 2_778)
+    #expect(Spaces.transferDelayMicroseconds(refreshRate: 120) == 1_389)
+    #expect(Spaces.transferDelayMicroseconds(refreshRate: 0) == 2_000)
+}
+
+@MainActor
+@Test func overlappingWindowRepeatsSkipUntilTheMoveFinishes() throws {
+    let path = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString).path
+    defer { unlink(path) }
+    var reads = 0
+    try Desktop.withWindowLock(at: path) { () throws(WinchError) in
+        try Desktop.withWindowLock(at: path, skipIfBusy: true) { reads += 1 }
+    }
+    #expect(reads == 0)
+    try Desktop.withWindowLock(at: path, skipIfBusy: true) { reads += 1 }
+    #expect(reads == 1)
+}
+
 @Test func overlappingDesktopCommandsWaitForTheTransitionLock() throws {
     let path = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString).path
     let lock = open(path, O_CREAT | O_EXCL | O_RDWR, S_IRUSR | S_IWUSR)

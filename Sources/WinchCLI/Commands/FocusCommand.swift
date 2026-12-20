@@ -20,7 +20,7 @@ enum FocusCommand: Equatable {
 
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
-        try desktop.withWindowHistory { (history) throws(WinchError) in
+        try Desktop.withWindowHistory { (history) throws(WinchError) in
             let source = desktop.focusedWindowIdentity
             switch self {
             case .direction(let direction):

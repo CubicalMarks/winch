@@ -125,10 +125,13 @@ package struct Desktop {
             return visibleWindows().first { $0.pid == target.pid }?.id == target.id
         }
 
-        if pid != NSWorkspace.shared.frontmostApplication?.processIdentifier {
-            NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+        // A Space switch can leave the frontmost app out of sync with Accessibility focus.
+        if pid == NSWorkspace.shared.frontmostApplication?.processIdentifier, isFocused() { return true }
+        if let target = NSRunningApplication(processIdentifier: pid) {
+            _ = NSApplication.shared
+            target.activate(options: [])
+            if isFocused() { return true }
         }
-        if isFocused() { return true }
 
         window.raise()
         if isFocused() { return true }

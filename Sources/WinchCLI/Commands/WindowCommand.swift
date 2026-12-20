@@ -58,15 +58,22 @@ enum WindowCommand: Equatable {
     }
 
     @MainActor
-    func run(in desktop: Desktop) throws(WinchError) {
+    func run() throws(WinchError) {
         switch self {
-        case .focus(let command): try command.run(in: desktop)
-        case .move(let command): try command.run(in: desktop)
-        case .resize(let command): try command.run(in: desktop)
-        case .snap(let command): try command.run(in: desktop)
-        case .undo(let command): try command.run(in: desktop)
-        case .zen: try desktop.toggleZen()
+        case .focus(let command): try command.run(in: Desktop.current())
+        case .move(let command): try command.run()
+        case .resize(let command): try command.run(in: Desktop.current())
+        case .snap(let command): try command.run(in: Desktop.current())
+        case .undo(let command): try command.run(in: Desktop.current())
+        case .zen: try Desktop.current().toggleZen()
         }
+    }
+}
+
+extension Desktop {
+    static func current() throws(WinchError) -> Desktop {
+        guard let desktop = Desktop() else { throw WinchError("Could not identify the frontmost application.") }
+        return desktop
     }
 }
 

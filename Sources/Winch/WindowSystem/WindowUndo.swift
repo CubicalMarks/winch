@@ -54,7 +54,7 @@ extension Desktop {
         guard let window = focusedWindow, let identity = focusedWindowIdentity else {
             throw WinchError("No focused window to undo changes for.")
         }
-        try withHistoryStorage { (storage) throws(WinchError) in
+        try Self.withHistoryStorage { (storage) throws(WinchError) in
             try storage.undo(
                 for: identity, isFocused: { Desktop()?.focusedWindowIdentity == identity },
                 restore: { (change) throws(WinchError) in

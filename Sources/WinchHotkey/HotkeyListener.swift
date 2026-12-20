@@ -198,10 +198,15 @@ final class HotkeyListener {
         process.arguments = ["-c", command]
         process.environment = ProcessInfo.processInfo.environment.filter { $0.key != "WINCH_READY_FILE" }
         process.standardInput = FileHandle.nullDevice
+        let diagnostics = HotkeyLog.isAgent ? Pipe() : nil
+        if let diagnostics { process.standardError = diagnostics }
         do {
             try process.run()
+            if let input = diagnostics?.fileHandleForReading {
+                Task.detached { await HotkeyLog.forward(input) }
+            }
         } catch {
-            FileHandle.standardError.write(Data("winch-hotkey: Could not launch /bin/sh: \(error.localizedDescription)\n".utf8))
+            HotkeyLog.report("Could not launch /bin/sh: \(error.localizedDescription)")
         }
     }
 }
