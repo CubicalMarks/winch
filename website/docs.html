@@ -47,6 +47,7 @@
       <nav id="contents" aria-label="Documentation topics">
         <a href="#philosophy" class="level-2">Philosophy</a>
 <a href="#install" class="level-2">Install</a>
+<a href="#manage-winch" class="level-3">Manage Winch</a>
 <a href="#install-or-update-in-terminal" class="level-3">Install or update in Terminal</a>
 <a href="#use" class="level-2">Window commands</a>
 <a href="#find-and-target-windows" class="level-3">Find and target windows</a>
@@ -79,14 +80,18 @@
 <p>Winch requires <strong>Apple Silicon and macOS 26 or later</strong>.</p>
 <p><a href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg">Download Winch for Mac</a>, open the disk image and drag <strong>Winch.app</strong> into <strong>Applications</strong>. Open the installed app to start setup in Terminal.</p>
 <ul>
-<li>Choose whether to link <code>winch</code>, <code>winch-switch</code> and <code>winch-hotkey</code> into <code>~/.local/bin</code>. Setup can add that directory to your zsh or bash profile. Open a new terminal to use the commands.</li>
+<li>Choose whether to link <code>winch</code>, <code>winch-switch</code>, <code>winch-hotkey</code> and <code>winch-manage</code> into <code>~/.local/bin</code>. Setup can add that directory to your zsh or bash profile. Open a new terminal to use the commands.</li>
 <li><a href="#winch-hotkey">Keyboard shortcuts</a> work even if you skip the links. Setup offers a starter config if you don’t have one. Its <strong>Command–Tab</strong> replaces the macOS app switcher with a window picker. <strong>Fn–Control–Arrows</strong> resize windows and override macOS tiling.</li>
 <li>Choose whether to start shortcuts now and at login. Allow Accessibility and, if requested, Input Monitoring. Setup waits about a minute for shortcuts to become active. Press Return to finish early. If needed, reopen Winch and choose <strong>Reload shortcuts</strong>. The switcher asks for Screen Recording for thumbnails on first use.</li>
 </ul>
 <p>After first-time setup from Finder, Terminal stays open at a shell prompt. Try <code>winch snap left</code> and <code>winch undo</code>, or close the window. The commands work in that session even if you skipped the permanent links.</p>
-<p>Open Winch again to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall. Uninstall keeps your shortcut config and shell profile and reveals Winch.app in Finder. Move the selected app to the Trash to finish. To update, replace the app in the same folder and open it again.</p>
+<h3 id="manage-winch"><a href="#manage-winch">Manage Winch</a></h3>
+<p>Open <strong>Winch.app</strong> or run <code>winch-manage</code> in an interactive terminal to use the same menu. You can edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.</p>
+<p>Choose <strong>Check for updates</strong> to compare your version with the latest stable release on GitHub. Winch checks only when asked. You can open the release notes or choose <strong>Update Winch</strong> to install a newer version. Development builds can check for releases and view notes but stay on the development build.</p>
+<p>Winch verifies the archive checksum and Developer ID signatures, replaces the app in its current folder and reloads the listener if loaded. If setup fails, Winch restores the previous app. You can also replace Winch.app using the disk image and open it again.</p>
+<p><strong>Uninstall</strong> keeps your shortcut config and shell profile and reveals Winch.app in Finder. Move the selected app to the Trash to finish.</p>
 <h3 id="install-or-update-in-terminal"><a href="#install-or-update-in-terminal">Install or update in Terminal</a></h3>
-<p>The following command installs the same app in <code>~/Applications</code> and runs setup in your terminal. If you already installed Winch in <code>/Applications</code>, update it using the disk image.</p>
+<p>The following command installs the same app in <code>~/Applications</code> and runs setup in your terminal. For a copy in <code>/Applications</code>, use <strong>Check for updates</strong> or the disk image.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh</code></pre></div>
 <p>Updates preserve your settings and restart the loaded login agent after checking its bindings. To repeat setup, replace <code>| sh</code> with <code>| sh -s -- --setup</code>. Use <code>| sh -s -- --no-setup</code> to install the app and command links without questions. A fresh install without an interactive terminal also skips the questions.</p>
 <details>
@@ -97,7 +102,7 @@
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">git clone https://github.com/CubicalMarks/winch.git
 cd winch
 make install</code></pre></div>
-<p>This installs all three tools in <code>~/.local/bin</code>. See the <a href="https://github.com/CubicalMarks/winch/blob/main/developer/building.md">developer guide</a> for custom paths, signing and tests.</p>
+<p>This installs the three standalone tools in <code>~/.local/bin</code>. The <code>winch-manage</code> menu comes with Winch.app. See the <a href="https://github.com/CubicalMarks/winch/blob/main/developer/building.md">developer guide</a> for custom paths, signing and tests.</p>
 </div>
 </details>
 

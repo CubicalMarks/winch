@@ -57,7 +57,7 @@ def download(tag, sha, stage):
     # Extract only the expected files as regular files, never artifact-supplied links.
     contents = stage / "Winch.app/Contents"
     files = ["Info.plist", "Resources/Winch.icns", "_CodeSignature/CodeResources"]
-    files.extend("Resources/" + name for name in ("Setup.command", "install-agent.sh", "hotkeys.conf", "winch.1",
+    files.extend("Resources/" + name for name in ("Setup.command", "install-agent.sh", "update.sh", "install-app.sh", "hotkeys.conf", "winch.1",
                                                    "io.github.cubicalmarks.winch-hotkey.plist"))
     files.extend("MacOS/" + name for name in PRODUCTS)
     with zipfile.ZipFile(archive) as source:
