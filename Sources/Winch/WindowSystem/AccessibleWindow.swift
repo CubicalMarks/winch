@@ -162,3 +162,7 @@ package func confirmAccessibilityChange(
     }
     return true
 }
+
+extension AccessibleWindow {
+    var fullscreenState: Bool? { accessibilityAttribute(element, "AXFullScreen", budget: budget) }
+}

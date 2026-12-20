@@ -1,0 +1,261 @@
+.Dd December 20, 2026
+.Dt WINCH 1
+.Os
+.Sh NAME
+.Nm winch
+.Nd find and arrange macOS windows from the shell
+.Sh SYNOPSIS
+.Nm
+.Cm list
+.Op Fl json
+.Op Ar filters ...
+.Nm
+.Cm find
+.Op Ar filters ...
+.Nm
+.Cm focused
+.Nm
+.Cm inspect
+.Op Fl json
+.Op Ar target
+.Nm
+.Ar command
+.Op Ar arguments ...
+.Nm
+.Op Ar command
+.Fl help
+.Sh DESCRIPTION
+.Nm
+operates on the focused window by default.
+To select other windows, pipe decimal window IDs into a command or
+specify a target on the command line.
+For example, to snap every visible Safari window to the left:
+.Bd -literal -offset indent
+winch find -app Safari -visible | winch snap left
+.Ed
+.Pp
+Allow Accessibility access for the terminal or shortcut runner when prompted.
+Help and version information require no permissions.
+.Sh DISCOVERY
+.Bl -tag -width Ds
+.It Cm list Op Fl json
+Print one row per window with tab-separated ID, application name and title.
+There is no header.
+Backslashes, tabs, carriage returns and newlines are escaped.
+A missing title leaves the last field empty.
+.Fl json
+prints an array of window records.
+.It Cm find
+Print only the matching IDs, one per line.
+.It Cm focused
+Print the focused window ID.
+.It Cm inspect Op Fl json
+Show details for each target in input order.
+With
+.Fl json ,
+one distinct requested ID yields an object and zero or multiple IDs
+yield an array.
+.El
+.Pp
+JSON records contain
+.Cm id , pid , app , bundle , title , frame , display , desktop ,
+.Cm focused , visible , hidden , minimized
+and
+.Cm fullscreen .
+The frame contains
+.Cm x , y , width
+and
+.Cm height
+in screen points, measured from the top left of the main display.
+Unavailable fields are omitted.
+.Sh WINDOW FILTERS
+.Cm list
+and
+.Cm find
+require every supplied filter to match.
+They search active Spaces across displays, including hidden and minimized
+windows reported by regular applications.
+The focused window comes first, followed by on-screen windows from front
+to back and remaining windows in ID order.
+.Bl -tag -width "-desktop number"
+.It Fl app Ar name
+Match the full application name, ignoring case.
+.It Fl title Ar text
+Match part of the window title, ignoring case.
+.It Fl bundle Ar id
+Match an exact bundle identifier.
+.It Fl pid Ar pid
+Match a process ID.
+.It Fl display Ar number
+Match the display containing most of the window.
+The active display list starts at 1.
+.It Fl desktop Ar number
+Match a Space on each display, including inactive Spaces.
+Combine with
+.Fl display
+to select a particular display.
+Numbers start at 1 in Mission Control order and include full-screen Spaces.
+A window on multiple Spaces has no single desktop number.
+.It Fl visible
+Match on-screen windows even when covered.
+.It Fl hidden
+Match windows of hidden applications.
+.It Fl minimized
+Match minimized windows.
+.El
+.Sh TARGETS
+.Cm inspect , move , summon , snap , increase , decrease
+and
+.Cm undo
+accept these mutually exclusive overrides:
+.Bl -tag -width "-focused"
+.It Fl id Ar id
+Use one positive decimal window ID.
+.It Fl focused
+Use the focused window even when standard input is a pipe.
+.El
+.Pp
+Without an override, a terminal or
+.Pa /dev/null
+selects the focused window.
+A pipe or stream socket supplies one ID per line.
+For a regular file, pipe the output of
+.Xr cat 1 .
+.Nm
+reads through EOF and validates all lines before acting.
+Duplicates run once, in first-seen order.
+Malformed input rejects the entire selection.
+An empty pipe leaves all windows untouched.
+If an individual operation fails, the remaining targets are still tried.
+.Pp
+IDs are temporary.
+macOS can reuse an ID after a window closes.
+A saved number cannot prove that the window still has its original owner.
+.Sh NAVIGATION
+.Bl -tag -width Ds
+.It Cm focus Ar direction Ns | Ns Cm last
+Focus a window to the left, right, up or down.
+.Cm last
+returns to the previous visible window left by a Winch focus command.
+.It Cm focus Op Fl id Ar id
+Focus one window by ID or read exactly one distinct ID from a pipe.
+This can switch Spaces, unhide an application or restore a minimized window.
+.It Cm desktop Cm prev Ns | Ns Cm next Ns | Ns Cm last Ns | Ns Ar number
+Switch Spaces on the pointer's display.
+.Cm prev
+and
+.Cm next
+stop at the ends.
+Repeat
+.Cm last
+to toggle between the Space Winch last left and the current Space.
+.It Cm zen
+Keep the focused window and hide the others on its Space.
+Hiding an application affects all its Spaces.
+Run again to restore.
+.El
+.Sh ARRANGEMENT
+Directions are
+.Cm left , right , up
+and
+.Cm down .
+Distances are whole screen points.
+.Bl -tag -width Ds
+.It Cm move Ar direction Oo Fl step Ar points Oc Op Fl force
+Move by 10 points by default.
+.Fl force
+allows movement past the usable display edge where macOS permits it.
+.It Cm move center
+Center in the usable area.
+.It Cm move edge Ar direction
+Align one edge without changing the other axis.
+.It Cm move display Ar direction
+Move to an adjacent display and scale the frame proportionally.
+.It Cm move desktop Cm prev Ns | Ns Cm next Ns | Ns Ar number
+Move to a regular desktop on the same display.
+Adjacent moves skip full-screen Spaces.
+Follow the focused window, or stay on the current Space when given IDs.
+.It Cm summon
+Center under the pointer without resizing.
+.It Cm snap Ar position Oo Fl fill Oc Oo Fl cycle Oo Ar preset Oc Oc Op Fl gap Ar points
+Choose
+.Cm left , center , right , up , down , topLeft , topRight ,
+.Cm bottomLeft , bottomRight
+or
+.Cm fill .
+For up and down,
+.Fl fill
+uses the full width instead of keeping the current column.
+.Fl gap
+sets spacing between tiles.
+.Pp
+Use
+.Fl cycle
+on sides or center to change size on repeated invocations.
+The default
+.Cm all
+cycles through thirds, halves, two thirds, three quarters and quarters.
+For up and down, the order is one half, two thirds, three quarters,
+one quarter and one third.
+.Cm thirds
+cycles through halves, two thirds and thirds.
+.Cm fourths
+cycles through halves, three quarters and quarters.
+.It Cm increase Ns | Ns Cm decrease Ar axis Oo Fl step Ar points Oc Op Fl anchor Ar anchor
+Change the total width
+.Pq Cm horizontal
+or height
+.Pq Cm vertical
+by 10 points by default.
+Fix a corner, edge midpoint or center with
+.Cm topLeft , top , topRight , left , center , right , bottomLeft , bottom
+or
+.Cm bottomRight .
+.It Cm undo
+Restore each window's previous frame and, for desktop moves, its Space.
+Repeat to step back through its history.
+A failed restore clears that window's remaining history.
+.El
+.Sh OPTIONS
+.Bl -tag -width "-check-accessibility"
+.It Fl help , Fl h , Fl Fl help
+Show an overview or help for the preceding command.
+.It Fl version
+Print the version.
+.It Fl check-accessibility
+Check Accessibility access without prompting.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Cm find
+also exits 1 when no windows match.
+.Cm list
+succeeds with an empty result.
+A failed target makes the batch exit 1.
+Diagnostics go to standard error.
+.Sh EXAMPLES
+Select a window interactively:
+.Bd -literal -offset indent
+winch list | fzf | cut -f1 | winch focus
+.Ed
+.Pp
+Keep a window ID across focus changes:
+.Bd -literal -offset indent
+id=$(winch focused)
+winch snap right -id "$id"
+winch undo -id "$id"
+.Ed
+.Pp
+Inspect visible windows wider than 1500 points:
+.Bd -literal -offset indent
+winch list -visible -json |
+    jq -r '.[] | select(.frame.width > 1500) | .id' |
+    winch inspect
+.Ed
+.Sh LIMITATIONS
+Applications may restrict placement or respond too slowly to appear in results.
+On inactive Spaces, titles or Accessibility controls may be unavailable.
+Switch to the window's Space before changing its geometry in that case.
+.Sh SEE ALSO
+.Xr cut 1 ,
+.Xr sh 1

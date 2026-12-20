@@ -5,22 +5,24 @@ import WinchVersion
 let usage = """
     Usage: winch-hotkey [-config PATH] [-check]
            winch-hotkey -reload | -status | -config-path | -check-agent PLIST
-           winch-hotkey -version | -help
+           winch-hotkey -help | -version
 
-    Run the global hotkey listener in the current macOS desktop session.
-    The config uses '[modifier + modifier -] key : shell command' bindings.
+    Listener
+      -config PATH        Read bindings from PATH instead of searching.
+      -check              Validate bindings and shell syntax without starting.
 
-      -config PATH  Read this file instead of searching XDG config directories.
-      -check        Check the bindings and shell syntax without starting the listener.
-      -reload       Check the login agent’s bindings and restart it.
-      -status       Print the login listener state (unloaded, stopped, starting, waiting-config,
-                    waiting-validator, waiting-permission or active).
-      -config-path  Print the login agent’s config path or the shell’s default when no agent exists.
-      -check-agent PLIST  Validate a login agent and its bindings without starting it.
-      -help         Show this usage information.
+    Login agent
+      -reload             Check bindings and restart the listener.
+      -status             Show the listener state.
+      -config-path        Print the agent’s config path or the shell default.
+      -check-agent PLIST  Validate the agent and its bindings without starting.
 
-    Config search: $XDG_CONFIG_HOME/winch/hotkeys.conf (default ~/.config),
-    then winch/hotkeys.conf in each $XDG_CONFIG_DIRS directory (default /etc/xdg).
+    Config search
+      Look for winch/hotkeys.conf in $XDG_CONFIG_HOME (default ~/.config),
+      then in each directory in $XDG_CONFIG_DIRS (default /etc/xdg).
+
+    Example binding
+      ctrl + alt - 1 : winch snap left -cycle
     """
 
 func run(arguments: [String]) throws {
@@ -28,7 +30,7 @@ func run(arguments: [String]) throws {
         print(WinchVersion.banner("winch-hotkey"))
         return
     }
-    if arguments == ["-help"] {
+    if arguments == ["-help"] || arguments == ["--help"] || arguments == ["-h"] {
         print(WinchVersion.banner("winch-hotkey"))
         print(usage)
         return

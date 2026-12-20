@@ -198,6 +198,7 @@ private struct DiscoveryWindowFixture: SwitchDiscoveryWindow {
         ["Current Space": ["id64": UInt64(8)], "Spaces": [["id64": UInt64(7)], ["id64": UInt64(8)]]],
     ]
     #expect(Spaces.inactiveDesktops(from: displays) == [5, 7])
+    #expect(Spaces.desktopNumbers(from: displays) == [3: 1, 5: 2, 7: 1, 8: 2])
 }
 
 @Test func desktopRouteUsesTheDestinationDisplaysOwnDesktopOrder() {

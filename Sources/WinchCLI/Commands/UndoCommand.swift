@@ -9,6 +9,6 @@ struct UndoCommand: Equatable {
 
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
-        try desktop.undoFocusedWindow()
+        try desktop.undoTargetWindow()
     }
 }

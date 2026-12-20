@@ -11,30 +11,31 @@ extension WindowHistory.FrameChange {
         }
         guard current != frame, !canSetFrame() else { return }
         guard current.origin == frame.origin || canMove(), current.size == frame.size || canResize() else {
-            throw WinchError("The focused window cannot be moved or resized as required.")
+            throw WinchError("The window cannot be moved or resized as required.")
         }
     }
 }
 
 extension SharedWindowHistory {
     func undo(
-        for identity: WindowIdentity, isFocused: () -> Bool,
+        for identity: WindowIdentity, isCurrent: () -> Bool,
         restore: (WindowHistory.FrameChange) throws(WinchError) -> Void
     ) throws(WinchError) {
         var failure: WinchError?
         try update { (history) throws(WinchError) in
             guard let change = history.popChange(for: identity) else {
-                throw WinchError("No Winch changes to undo for the focused window.")
+                throw WinchError("No Winch changes to undo for the window.")
             }
 
             // Lock and focus errors abort the transaction. Only a failed restore
             // commits the cleared history before reporting the original error.
             func attempt() throws(WinchError) {
-                guard isFocused() else { throw WinchError("The focused window changed before undo.") }
+                guard isCurrent() else { throw WinchError("The window changed before undo.") }
                 do throws(WinchError) {
                     try restore(change)
                 } catch {
                     // Focus can change while the snapshot is being prepared, before any move.
+                    if case .inaccessibleTarget = error { throw error }
                     if case .focusChangedBeforeMove = error { throw error }
                     failure = error
                 }
@@ -52,15 +53,27 @@ extension SharedWindowHistory {
 }
 
 extension Desktop {
-    package func undoFocusedWindow() throws(WinchError) {
-        guard let window = focusedWindow, let identity = focusedWindowIdentity else {
+    package func undoTargetWindow() throws(WinchError) {
+        guard let identity = targetIdentity else {
             throw WinchError("No focused window to undo changes for.")
         }
         try Self.withHistoryStorage { (storage) throws(WinchError) in
             try storage.undo(
-                for: identity, isFocused: { Desktop()?.focusedWindowIdentity == identity },
+                for: identity, isCurrent: { targetIsCurrent(identity) },
                 restore: { (change) throws(WinchError) in
-                    guard let current = window.frame else { throw WinchError("Could not read the focused window’s bounds.") }
+                    // AX can omit windows after a transfer. A desktop-only undo is safe
+                    // without an AX element when the frame already matches.
+                    guard let window = targetWindow else {
+                        guard let id = change.desktopID, let current = serverWindow(identity)?.frame,
+                            framesMatch(current, change.frame), let spaces = Spaces()
+                        else { throw WinchError.inaccessibleTarget }
+                        try spaces.moveLocked(identity, in: self, to: .restore(id))
+                        guard let applied = serverWindow(identity)?.frame, framesMatch(applied, change.frame) else {
+                            throw WinchError("Could not confirm the restored window frame.")
+                        }
+                        return
+                    }
+                    guard let current = window.frame else { throw WinchError("Could not read the window’s bounds.") }
                     try change.checkFrame(
                         from: current, displays: activeDisplayBounds(), canSetFrame: window.canSetFrame(from: current),
                         canMove: window.canMove, canResize: window.canResize)
@@ -78,7 +91,7 @@ extension Desktop {
                                 guard let applied = window.frame else { return false }
                                 return framesMatch(applied, change.frame)
                             })
-                    else { throw WinchError("The focused window could not be restored.") }
+                    else { throw WinchError("The window could not be restored.") }
                 })
         }
     }

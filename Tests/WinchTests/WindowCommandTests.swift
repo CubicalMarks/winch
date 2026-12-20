@@ -40,3 +40,26 @@ func rejectsInvalidFocusArguments(_ arguments: [String]) {
     #expect(prompts == [false, true, true, true, true])
     #expect(WinchEntryPoint.run(arguments: ["-check-accessibility"]) { _ in true } == 0)
 }
+
+@Test @MainActor func commandHelpDoesNotRequestAccessOrReadTargets() {
+    for flag in ["-help", "--help", "-h"] {
+        #expect(
+            WinchEntryPoint.run(arguments: ["find", flag]) { _ in
+                Issue.record("Unexpected permission request")
+                return false
+            } == 0)
+    }
+    #expect(CommandHelp.find.text.contains("-title TEXT"))
+    #expect(!CommandHelp.find.text.contains("winch desktop"))
+    #expect(CommandHelp.usageError("find").contains("winch find -help"))
+}
+
+@Test func helpFitsAnEightyColumnTerminal() {
+    for text in [CommandHelp.overview] + CommandHelp.allCases.map(\.text) {
+        let bannerLines = text == CommandHelp.overview ? 1 : 0
+        #expect(text.split(separator: "\n", omittingEmptySubsequences: false).count + bannerLines <= 22)
+        for line in text.split(separator: "\n") {
+            #expect(line.count <= 76)
+        }
+    }
+}

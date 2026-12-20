@@ -8,28 +8,6 @@ enum WindowCommand: Equatable {
     case undo(UndoCommand)
     case zen
 
-    static let usage = """
-        Usage: \(FocusCommand.usage)
-               \(MoveCommand.usage)
-               winch summon
-               \(ResizeCommand.usage)
-               \(SnapCommand.usage)
-               \(UndoCommand.usage)
-               winch zen
-               \(DesktopCommand.usage)
-               winch -check-accessibility
-               winch -version | -help
-
-        -check-accessibility exits with 0 if access is granted or 1 otherwise, without prompting.
-        Desktop last returns to the Space Winch last left on the pointer’s display. Repeat to toggle.
-        Desktop prev and next exit silently with success when there is no adjacent Space.
-        Desktop moves and Zen restores use snapshots to reduce flicker when Screen Recording access is available.
-        If a restore fails, undo clears the remaining history for that window.
-        Snap up and down keep the current column. Add -fill to use the full width (up and down only).
-        Snap -cycle (left, center, right): 1/3 → 1/2 → 2/3 → 3/4 → 1/4.
-        Snap -cycle (up, down): 1/2 → 2/3 → 3/4 → 1/4 → 1/3.
-        """
-
     init?(arguments: [String]) {
         switch arguments.first {
         case "focus":
@@ -59,20 +37,21 @@ enum WindowCommand: Equatable {
     }
 
     @MainActor
-    func run() throws(WinchError) {
+    func run(target: Desktop? = nil) throws(WinchError) {
         switch self {
         case .focus(let command): try command.run(in: Desktop.current())
-        case .move(let command): try command.run()
-        case .resize(let command): try command.run(in: Desktop.current())
-        case .snap(let command): try command.run(in: Desktop.current())
-        case .undo(let command): try command.run(in: Desktop.current())
+        case .move(let command): try command.run(target: target)
+        case .resize(let command): try command.run(in: Desktop.current(target))
+        case .snap(let command): try command.run(in: Desktop.current(target))
+        case .undo(let command): try command.run(in: Desktop.current(target))
         case .zen: try Desktop.current().toggleZen()
         }
     }
 }
 
 extension Desktop {
-    static func current() throws(WinchError) -> Desktop {
+    static func current(_ target: Desktop? = nil) throws(WinchError) -> Desktop {
+        if let target { return target }
         guard let desktop = Desktop() else { throw WinchError("Could not identify the frontmost application.") }
         return desktop
     }

@@ -46,7 +46,7 @@ package struct WindowHistory: Codable, Equatable {
     private var recentFocus: [WindowIdentity]?
     package var previousFocus: WindowIdentity?
     package var focusStackTraversal: FocusStackTraversal?
-    package var lastSnapCycle: SnapCycleProgress?
+    private(set) var snapCycles: [SnapCycleProgress] = []
     package var previewAccessRequestPID: pid_t?
 
     package var recentWindows: [WindowIdentity] { recentFocus ?? [] }
@@ -89,8 +89,22 @@ package struct WindowHistory: Codable, Equatable {
         clearSnapCycle(for: window)
     }
 
+    package func snapCycle(for window: WindowIdentity) -> SnapCycleProgress? {
+        snapCycles.first { $0.window == window }
+    }
+
+    package mutating func recordSnapCycle(_ progress: SnapCycleProgress) {
+        clearSnapCycle(for: progress.window)
+        snapCycles.append(progress)
+        if snapCycles.count > Self.frameLimit { snapCycles.removeFirst() }
+    }
+
     package mutating func clearSnapCycle(for window: WindowIdentity) {
-        if lastSnapCycle?.window == window { lastSnapCycle = nil }
+        snapCycles.removeAll { $0.window == window }
+    }
+
+    mutating func discardOlderCycles() {
+        snapCycles.removeFirst((snapCycles.count + 1) / 2)
     }
 }
 
@@ -104,13 +118,19 @@ extension WindowHistory {
         }
     }
 
+    private enum LegacyKey: String, CodingKey { case lastSnapCycle }
+
     package init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         frameChanges = (try? values.decode([Entry<FrameChange>].self, forKey: .frameChanges))?.compactMap(\.value) ?? []
         recentFocus = (try? values.decode([Entry<WindowIdentity>].self, forKey: .recentFocus))?.compactMap(\.value)
         previousFocus = try? values.decode(WindowIdentity.self, forKey: .previousFocus)
         focusStackTraversal = try? values.decode(FocusStackTraversal.self, forKey: .focusStackTraversal)
-        lastSnapCycle = try? values.decode(SnapCycleProgress.self, forKey: .lastSnapCycle)
+        if let entries = try? values.decode([Entry<SnapCycleProgress>].self, forKey: .snapCycles) {
+            snapCycles = entries.compactMap(\.value)
+        } else if let legacy = try? decoder.container(keyedBy: LegacyKey.self).decode(SnapCycleProgress.self, forKey: .lastSnapCycle) {
+            snapCycles = [legacy]
+        }
         previewAccessRequestPID = try? values.decode(pid_t.self, forKey: .previewAccessRequestPID)
     }
 }

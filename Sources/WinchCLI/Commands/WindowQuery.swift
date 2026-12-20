@@ -1,0 +1,128 @@
+import Foundation
+import Winch
+
+struct WindowQuery {
+    enum Output { case ids, tsv, json }
+    private var output: Output
+    private var app, bundle, title: String?
+    private(set) var pid: pid_t?
+    private var desktop, display: Int?
+    private var visible = false
+    private var hidden = false
+    private var minimized = false
+
+    var includeInactive: Bool { desktop != nil }
+
+    init?(arguments: [String]) {
+        output = arguments.first == "find" ? .ids : .tsv
+        var options = arguments.dropFirst()
+        var seen = Set<String>()
+        while let option = options.popFirst() {
+            guard seen.insert(option).inserted else { return nil }
+            switch option {
+            case "-json" where output == .tsv: output = .json
+            case "-visible": visible = true
+            case "-hidden": hidden = true
+            case "-minimized": minimized = true
+            default:
+                guard let value = options.popFirst(), !value.isEmpty else { return nil }
+                switch option {
+                case "-app": app = value
+                case "-bundle": bundle = value
+                case "-title": title = value
+                case "-pid":
+                    guard let number = pid_t(value), number > 0 else { return nil }
+                    pid = number
+                case "-desktop", "-display":
+                    guard let number = Int(value), number > 0 else { return nil }
+                    if option == "-desktop" { desktop = number } else { display = number }
+                default: return nil
+                }
+            }
+        }
+    }
+
+    func matches(_ row: WindowInfo) -> Bool {
+        if let app, row.app.caseInsensitiveCompare(app) != .orderedSame { return false }
+        if let bundle, row.bundle != bundle { return false }
+        if let title, row.title?.range(of: title, options: .caseInsensitive) == nil { return false }
+        if let pid, row.pid != pid { return false }
+        if let display, row.display != display { return false }
+        if let desktop, row.desktop != desktop { return false }
+        if visible && !row.visible { return false }
+        if hidden && !row.hidden { return false }
+        if minimized && row.minimized != true { return false }
+        return true
+    }
+
+    @MainActor
+    static func inspect(ids: [UInt32]?, asJSON: Bool) throws(WinchError) -> Int32 {
+        if ids == [] {
+            if asJSON { print("[]") }
+            return 0
+        }
+        let desktop = try Desktop.current()
+        let requested: [UInt32]
+        if let ids {
+            requested = ids
+        } else if let id = desktop.focusedWindow?.id {
+            requested = [id]
+        } else {
+            throw WinchError("No focused window to inspect.")
+        }
+
+        let windows = Dictionary(uniqueKeysWithValues: desktop.windowInfo(ids: Set(requested)).map { ($0.id, $0) })
+        var rows: [WindowInfo] = []
+        let status = WindowPipeline.batch(requested) { id throws(WinchError) in
+            guard let row = windows[id] else { throw WinchError("Window unavailable.") }
+            rows.append(row)
+        }
+        if asJSON {
+            if requested.count != 1 { print(try json(rows)) } else if let row = rows.first { print(try json(row)) }
+        } else {
+            for row in rows { print(describe(row)) }
+        }
+        return status
+    }
+
+    func run(_ windows: [WindowInfo]) throws(WinchError) -> Int32 {
+        let rows = windows.filter(matches)
+        switch output {
+        case .json: print(try Self.json(rows))
+        case .tsv: for row in rows { print(Self.tsv(row)) }
+        case .ids:
+            for row in rows { print(row.id) }
+            if rows.isEmpty { return 1 }
+        }
+        return 0
+    }
+
+    static func json(_ value: some Encodable) throws(WinchError) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        do { return String(decoding: try encoder.encode(value), as: UTF8.self) } catch {
+            throw WinchError("Could not encode window information.")
+        }
+    }
+
+    static func tsv(_ row: WindowInfo) -> String {
+        func escape(_ value: String) -> String {
+            value.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\t", with: "\\t")
+                .replacingOccurrences(of: "\r", with: "\\r")
+                .replacingOccurrences(of: "\n", with: "\\n")
+        }
+        return "\(row.id)\t\(escape(row.app))\t\(escape(row.title ?? ""))"
+    }
+
+    static func describe(_ row: WindowInfo) -> String {
+        let frame = row.frame.map { "\($0.x),\($0.y) \($0.width)x\($0.height)" } ?? "?"
+        return """
+            \(tsv(row))
+              pid \(row.pid)  bundle \(row.bundle ?? "?")
+              frame \(frame)  display \(row.display.map(String.init) ?? "?")  desktop \(row.desktop.map(String.init) ?? "?")
+              focused \(row.focused)  visible \(row.visible)  hidden \(row.hidden)
+              minimized \(row.minimized.map(String.init) ?? "?")  fullscreen \(row.fullscreen.map(String.init) ?? "?")
+            """
+    }
+}

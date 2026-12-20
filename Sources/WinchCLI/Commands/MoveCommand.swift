@@ -22,17 +22,17 @@ enum MoveCommand: Equatable {
     }
 
     @MainActor
-    func run() throws(WinchError) {
+    func run(target: Desktop? = nil) throws(WinchError) {
         if case .desktop(let selection) = self {
-            try Desktop.moveToDesktop(selection)
+            try Desktop.moveToDesktop(selection, target: target)
             return
         }
-        let desktop = try Desktop.current()
+        let desktop = try Desktop.current(target)
         if case .display(let direction) = self {
             try desktop.moveToDisplay(direction)
             return
         }
-        try desktop.updateFocusedWindow(
+        try desktop.updateTargetWindow(
             missingWindow: "No focused window to move.",
             confirmationTimeout: self == .summon ? WindowFrameConfirmation.animatedTimeout : WindowFrameConfirmation.standardTimeout
         ) { (window, original, bounds) throws(WinchError) -> Bool in
@@ -41,17 +41,17 @@ enum MoveCommand: Equatable {
                 throw WinchError(
                     self == .summon
                         ? "Could not read the pointer location."
-                        : "Could not find a display for the focused window."
+                        : "Could not find a display for the window."
                 )
             }
             if destination == original.origin { return false }
 
             guard window.canMove else {
-                throw WinchError("The focused window does not support moving.")
+                throw WinchError("The window does not support moving.")
             }
             let moved = desktop.withoutEnhancedUI { _ in window.setPosition(destination) }
             guard moved else {
-                throw WinchError("The focused window could not be moved as requested.")
+                throw WinchError("The window could not be moved as requested.")
             }
             return true
         }

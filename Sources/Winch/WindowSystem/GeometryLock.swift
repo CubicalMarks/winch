@@ -63,12 +63,12 @@ extension Desktop {
         try run()
     }
 
-    package func updateFocusedWindow(
+    package func updateTargetWindow(
         missingWindow: String,
         confirmationTimeout: Duration = WindowFrameConfirmation.standardTimeout,
         _ update: (AccessibleWindow, CGRect, CGRect?) throws(WinchError) -> Bool
     ) throws(WinchError) {
-        try withFocusedWindow(missingWindow: missingWindow) { (window, original, bounds, identity, history) throws(WinchError) in
+        try withTargetWindow(missingWindow: missingWindow) { (window, original, bounds, identity, history) throws(WinchError) in
             if try update(window, original, bounds), let identity,
                 let applied = window.frameAfterUpdate(from: original, timeout: confirmationTimeout),
                 applied != original
@@ -78,18 +78,21 @@ extension Desktop {
         }
     }
 
-    package func withFocusedWindow(
+    package func withTargetWindow(
         missingWindow: String,
         _ update: (AccessibleWindow, CGRect, CGRect?, WindowIdentity?, inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
-        guard let window = focusedWindow else { throw WinchError(missingWindow) }
+        guard let window = targetWindow else {
+            throw selection == nil ? WinchError(missingWindow) : WinchError.inaccessibleTarget
+        }
 
         // Drop overlapping geometry key repeats rather than letting them queue.
-        try Self.withWindowHistory(skipIfBusy: true) { (history) throws(WinchError) in
+        try Self.withWindowHistory(skipIfBusy: selection == nil) { (history) throws(WinchError) in
+            if let selection, !targetIsCurrent(selection.identity) { throw WinchError("Window unavailable.") }
             guard let original = window.frame else {
-                throw WinchError("Could not read the focused window's bounds.")
+                throw WinchError("Could not read the window's bounds.")
             }
-            try update(window, original, visibleDisplayBounds(for: original), focusedWindowIdentity, &history)
+            try update(window, original, visibleDisplayBounds(for: original), targetIdentity, &history)
         }
     }
 }

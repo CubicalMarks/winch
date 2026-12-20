@@ -1,0 +1,141 @@
+import Foundation
+import Winch
+import WinchOutput
+
+enum WindowInput: Equatable {
+    case automatic, focused
+    case id(UInt32)
+
+    static func parseID(_ value: String) -> UInt32? {
+        guard value.utf8.allSatisfy({ (48...57).contains($0) }), let id = UInt32(value), id != 0 else { return nil }
+        return id
+    }
+
+    // nil selects the focused window. An empty array is an empty pipe, never focus.
+    func resolve(fd: Int32) throws(WinchError) -> [UInt32]? {
+        switch self {
+        case .focused: return nil
+        case .id(let id): return [id]
+        case .automatic: break
+        }
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw WinchError("Could not check standard input.") }
+        switch info.st_mode & S_IFMT {
+        case S_IFCHR: return nil
+        case S_IFIFO: break
+        case S_IFSOCK:
+            // Some process launchers, including Node, use a socket pair for stdin.
+            var type: Int32 = 0
+            var size = socklen_t(MemoryLayout.size(ofValue: type))
+            guard getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &size) == 0, type == SOCK_STREAM else {
+                throw WinchError("Expected a stream socket for window IDs. Use -focused to ignore stdin.")
+            }
+        default:
+            throw WinchError("Pipe window IDs with cat or use -focused to ignore redirected input.")
+        }
+        let data: Data
+        do { data = try FileHandle(fileDescriptor: fd, closeOnDealloc: false).readToEnd() ?? Data() } catch {
+            throw WinchError("Could not read window IDs from stdin.")
+        }
+        if data.isEmpty { return [] }
+        var lines = data.split(separator: 10, omittingEmptySubsequences: false)
+        if data.last == 10 { lines.removeLast() }
+        var ids: [UInt32] = []
+        var seen = Set<UInt32>()
+        for (index, line) in lines.enumerated() {
+            guard let id = Self.parseID(String(decoding: line, as: UTF8.self)) else {
+                throw WinchError("Invalid window ID on line \(index + 1). Expected one positive decimal ID per line.")
+            }
+            if seen.insert(id).inserted { ids.append(id) }
+        }
+        return ids
+    }
+}
+
+struct WindowPipeline {
+    enum Action {
+        case command(WindowCommand)
+        case focus
+        case inspect(json: Bool)
+    }
+    let action: Action
+    let ids: [UInt32]?
+
+    init(arguments: [String], fd: Int32 = STDIN_FILENO) throws(WinchError) {
+        var input = WindowInput.automatic
+        var command: [String] = []
+        var args = arguments[...]
+        while let arg = args.popFirst() {
+            switch arg {
+            case "-id":
+                guard input == .automatic, let value = args.popFirst(), let id = WindowInput.parseID(value)
+                else { throw WinchError("Expected one positive decimal window ID after -id and no other selector.") }
+                input = .id(id)
+            case "-focused":
+                guard input == .automatic else { throw WinchError("Specify only one window selector.") }
+                input = .focused
+            default: command.append(arg)
+            }
+        }
+
+        if command == ["inspect"] || command == ["inspect", "-json"] {
+            action = .inspect(json: command.count == 2)
+        } else if command == ["focus"] {
+            action = .focus
+        } else if let parsed = WindowCommand(arguments: command) {
+            switch parsed {
+            case .focus, .zen:
+                guard input == .automatic else { throw WinchError(CommandHelp.usageError(command.first)) }
+                action = .command(parsed)
+                ids = nil
+                return
+            default: action = .command(parsed)
+            }
+        } else {
+            throw WinchError(CommandHelp.usageError(command.first))
+        }
+
+        ids = try input.resolve(fd: fd)
+        if case .focus = action, ids?.count != 1 {
+            throw WinchError("Focus requires exactly one window ID or a direction or last.")
+        }
+    }
+
+    @MainActor
+    func run() throws(WinchError) -> Int32 {
+        let perform: (Desktop) throws(WinchError) -> Void
+        switch action {
+        case .inspect(let json):
+            return try WindowQuery.inspect(ids: ids, asJSON: json)
+        case .focus:
+            perform = { target throws(WinchError) in try target.focusTarget() }
+        case .command(let command):
+            if ids == nil {
+                try command.run()
+                return 0
+            }
+            perform = { target throws(WinchError) in try command.run(target: target) }
+        }
+        guard let ids, !ids.isEmpty else { return 0 }
+        let desktop = try Desktop.current()
+        let identities = desktop.windowIdentities(for: Set(ids))
+        return Self.batch(ids) { id throws(WinchError) in
+            guard let identity = identities[id] else { throw WinchError("Window unavailable.") }
+            try perform(desktop.targeting(identity))
+        }
+    }
+
+    static func batch(
+        _ ids: [UInt32], report: (String) -> Void = { fail($0) },
+        perform: (UInt32) throws(WinchError) -> Void
+    ) -> Int32 {
+        var status: Int32 = 0
+        for id in ids {
+            do { try perform(id) } catch {
+                report("Window \(id): \(error.message)")
+                status = 1
+            }
+        }
+        return status
+    }
+}

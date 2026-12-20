@@ -148,7 +148,7 @@ extension Desktop {
 
             guard let focused = focusedWindowIdentity,
                 let targets = zenTargets(
-                    onScreen: onScreenWindows(includeSmallWindows: true), focused: focused,
+                    onScreen: visibleWindows(), focused: focused,
                     separateSpaces: NSScreen.screensHaveSeparateSpaces, displays: activeDisplayBounds()
                 )
             else { throw WinchError("No focused window on the current Space for Zen.") }
@@ -276,7 +276,7 @@ extension Desktop {
         let budget = AccessibilityReadBudget(duration: zenOrderRestoreBudget)
 
         func readOrder() -> [WindowIdentity] {
-            onScreenWindows(includeSmallWindows: true).compactMap { window in
+            visibleWindows().compactMap { window in
                 guard let identity = snapshot[window.id], identity.pid == window.pid, livePIDs.contains(window.pid) else { return nil }
                 return identity
             }

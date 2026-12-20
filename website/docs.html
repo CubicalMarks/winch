@@ -49,6 +49,7 @@
 <a href="#install" class="level-2">Install</a>
 <a href="#install-or-update-in-terminal" class="level-3">Install or update in Terminal</a>
 <a href="#use" class="level-2">Window commands</a>
+<a href="#find-and-target-windows" class="level-3">Find and target windows</a>
 <a href="#focus-a-window" class="level-3">Focus a window</a>
 <a href="#clear-the-current-space-with-zen" class="level-3">Clear the current Space with Zen</a>
 <a href="#pick-a-window-visually" class="level-3">Pick a window visually</a>
@@ -105,8 +106,72 @@ make install</code></pre></div>
 <h2 id="use"><a href="#use">Window commands</a></h2>
 <p>Winch asks macOS to prompt for <strong>Accessibility</strong> access when a window or desktop command needs it. Enable your terminal or hotkey runner under <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, then repeat the command. <a href="https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac">Apple’s guide</a></p>
 <p>Run <code>winch -version</code>, <code>winch-switch -version</code> or <code>winch-hotkey -version</code> to check the installed version. Each tool also shows its version with <code>-help</code>. Neither option requires macOS permissions. <a href="https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md">Changelog</a></p>
-<p>Use <code>winch -help</code> for the command list. <code>winch -check-accessibility</code> checks access silently and exits with status 0 if granted or 1 otherwise.</p>
+<p>Use <code>winch -help</code> for an overview or <code>winch find -help</code> for a command’s options and examples. Run <code>man winch</code> for the full manual after linking the terminal commands or running <code>make install</code>. From a checkout, use <code>man ./docs/winch.1</code>.</p>
+<p><code>winch -check-accessibility</code> checks access silently and exits with status 0 if granted or 1 otherwise.</p>
 <p>For shortcuts managed by Winch, use <code>winch</code> with the arguments below. Move and resize default to <code>-step 10</code> in whole screen points. A window belongs to the display containing most of its area.</p>
+<h3 id="find-and-target-windows"><a href="#find-and-target-windows">Find and target windows</a></h3>
+<p><code>winch list</code> shows the window ID, app and title. <code>winch find</code> prints just the IDs, one per line. Try the search on its own first, then pipe it into a command to act on every match.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch list
+winch find -app Safari -title GitHub
+winch find -app Safari -title GitHub | winch snap left
+winch find -app Terminal -visible | winch move desktop 3
+winch focused | winch inspect</code></pre></div>
+<p>Save an ID to keep working with the same window after focus changes.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">id=$(winch focused)
+winch snap right -id &quot;$id&quot;
+winch undo -id &quot;$id&quot;
+winch focus -id &quot;$id&quot;</code></pre></div>
+<p>IDs are temporary. Winch checks the owner, app launch time and window ID during a batch. macOS can reuse an ID after a window closes, and a bare number cannot identify its former owner.</p>
+<p><strong>Filters</strong></p>
+<p>Combine filters on <code>list</code> or <code>find</code> to require every condition.</p>
+<table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Match</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>-app NAME</code></td>
+<td>Full app name, ignoring case</td>
+</tr>
+<tr>
+<td><code>-title TEXT</code></td>
+<td>Part of the window title, ignoring case</td>
+</tr>
+<tr>
+<td><code>-bundle ID</code>, <code>-pid PID</code></td>
+<td>Exact bundle identifier or process ID</td>
+</tr>
+<tr>
+<td><code>-display N</code></td>
+<td>Display containing most of the window, numbered from 1 in the active display list</td>
+</tr>
+<tr>
+<td><code>-desktop N</code></td>
+<td>Space number on its display, including inactive Spaces. Combine with <code>-display</code> to narrow it down</td>
+</tr>
+<tr>
+<td><code>-visible</code></td>
+<td>On screen, even if covered</td>
+</tr>
+<tr>
+<td><code>-hidden</code>, <code>-minimized</code></td>
+<td>App hidden or window minimized, respectively</td>
+</tr>
+</tbody></table>
+<p>By default Winch looks on active Spaces across displays, including hidden and minimized windows reported by regular apps. The focused window comes first, then on-screen windows from front to back, then remaining windows by ID. Apps that respond slowly may return incomplete results. On inactive Spaces, macOS may withhold titles or Accessibility controls. Use <code>focus</code> to switch to a window before changing its geometry if needed.</p>
+<p><strong>Pipelines</strong></p>
+<p>Pipe IDs into <code>inspect</code>, <code>move</code>, <code>summon</code>, <code>increase</code>, <code>decrease</code>, <code>snap</code> or <code>undo</code>. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. When given IDs, <code>move desktop</code> sends windows without following them. Ordinary desktop moves still follow the focused window.</p>
+<p>Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.</p>
+<p>With a terminal or <code>/dev/null</code>, window operations default to focus. Use <code>-focused</code> to ignore an inherited pipe or <code>-id ID</code> to select one window explicitly. For a file, use <code>cat ids | winch inspect</code>. Direct file redirection is rejected to avoid accidentally acting on the focused window.</p>
+<p>Commands exit 0 on success and 1 on error, including partial failure. With no matches, <code>find</code> exits 1 and <code>list</code> exits 0. An empty pipe succeeds except for direct <code>focus</code>. Shells usually report the last command’s status.</p>
+<p><strong>Output for scripts</strong></p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch list | fzf | cut -f1 | winch summon
+winch list -json | jq -r &#39;.[] | select(.frame.width &gt; 1500) | .id&#39; | winch snap center
+winch inspect -json</code></pre></div>
+<p><code>list</code> writes tab-separated rows without a header. It escapes backslashes, tabs, carriage returns and newlines as <code>\\</code>, <code>\t</code>, <code>\r</code> and <code>\n</code>. Missing titles are empty. <code>inspect</code> shows details for the focused or selected windows.</p>
+<p><code>list -json</code> returns an array. <code>inspect -json</code> returns an object for one requested ID and an array for zero or multiple distinct IDs, in input order. Each record includes <code>id</code>, <code>pid</code>, <code>app</code>, <code>bundle</code>, <code>title</code>, <code>frame</code> (<code>x</code>, <code>y</code>, <code>width</code>, <code>height</code> in screen points), <code>display</code>, <code>desktop</code>, <code>focused</code>, <code>visible</code>, <code>hidden</code>, <code>minimized</code> and <code>fullscreen</code>. Unavailable fields are omitted, including <code>desktop</code> for windows on multiple Spaces.</p>
 <h3 id="focus-a-window"><a href="#focus-a-window">Focus a window</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch focus left
 winch focus right

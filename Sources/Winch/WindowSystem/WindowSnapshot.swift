@@ -100,7 +100,7 @@ struct WindowSnapshot {
 
 extension Desktop {
     fileprivate func onScreenFrame(of target: WindowIdentity) -> CGRect? {
-        onScreenWindows(includeSmallWindows: true).first { $0.id == target.id && $0.pid == target.pid }?.frame
+        visibleWindows().first { $0.id == target.id && $0.pid == target.pid }?.frame
     }
 
     func showZenOverlay(over target: WindowIdentity) -> NSPanel? {

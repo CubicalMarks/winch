@@ -30,6 +30,7 @@ for tool in winch winch-switch winch-hotkey; do
     binary="$contents/MacOS/$tool"
     test "$("$binary" -version)" = "$tool $version"
     "$binary" -help | grep -Fxq "$tool $version"
+    "$binary" -help | awk 'length > 76 || NR > 22 { print "Help exceeds terminal layout: " $0; exit 1 }'
     if "$binary" --version >/dev/null 2>&1; then
         echo "$tool accepted --version" >&2
         exit 1
@@ -103,6 +104,8 @@ check_install() {
         test "$(readlink "$dest/$product")" = "$HOME/Applications/Winch.app/Contents/MacOS/$product"
         cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
     done
+    test -L "$HOME/.local/share/man/man1/winch.1"
+    cmp "$scripts/../docs/winch.1" "$HOME/.local/share/man/man1/winch.1"
     test -f "$HOME/registered"
     codesign --verify --deep --strict "$HOME/Applications/Winch.app"
     "$dest/winch" -help >/dev/null

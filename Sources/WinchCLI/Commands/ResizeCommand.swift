@@ -2,8 +2,6 @@ import CoreGraphics
 import Winch
 
 struct ResizeCommand: Equatable {
-    static let usage = "winch increase|decrease horizontal|vertical [-step POINTS] [-anchor ANCHOR]"
-
     enum Operation: String {
         case increase, decrease
     }
@@ -67,17 +65,17 @@ struct ResizeCommand: Equatable {
 
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
-        try desktop.updateFocusedWindow(
+        try desktop.updateTargetWindow(
             missingWindow: "No focused window to resize."
         ) { (window, original, bounds) throws(WinchError) -> Bool in
             guard let target = targetSize(from: original, within: bounds) else {
                 throw WinchError("The requested resize would result in an invalid window size.")
             }
             guard let planned = positionedFrame(from: original, applying: target, within: bounds) else {
-                throw WinchError("The focused window has no room to grow along this axis.")
+                throw WinchError("The window has no room to grow along this axis.")
             }
             guard applyResize(from: original, to: planned, within: bounds, on: window, in: desktop) else {
-                throw WinchError("The focused window could not be resized as requested.")
+                throw WinchError("The window could not be resized as requested.")
             }
             return true
         }

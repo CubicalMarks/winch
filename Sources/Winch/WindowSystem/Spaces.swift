@@ -31,6 +31,7 @@ package final class Spaces {
     private let windowDesktops: CopyWindowDesktops
     private let readWindowOrdering: ReadWindowOrdering?
     private let inactive: Set<UInt64>
+    private let numbers: [UInt64: Int]
 
     package init?() {
         guard let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_LAZY | RTLD_LOCAL)
@@ -54,6 +55,7 @@ package final class Spaces {
         windowDesktops = unsafeBitCast(membershipSymbol, to: CopyWindowDesktops.self)
         readWindowOrdering = dlsym(skyLight, "SLSWindowIsOrderedIn").map { unsafeBitCast($0, to: ReadWindowOrdering.self) }
         inactive = Self.inactiveDesktops(from: displays)
+        numbers = Self.desktopNumbers(from: displays)
     }
 
     deinit {
@@ -67,10 +69,24 @@ package final class Spaces {
         }
     }
 
+    static func desktopNumbers(from displays: [[String: Any]]) -> [UInt64: Int] {
+        var numbers: [UInt64: Int] = [:]
+        for display in displays {
+            for (index, id) in desktopOrder(in: display).enumerated() {
+                numbers[id] = index + 1
+            }
+        }
+        return numbers
+    }
+
+    func location(of window: CGWindowID) -> (number: Int?, inactive: Bool) {
+        let ids = desktopIDs(for: window)
+        let number = ids.count == 1 ? ids.first.flatMap { numbers[$0] } : nil
+        return (number, !ids.isEmpty && ids.allSatisfy(inactive.contains))
+    }
+
     package func isWindowOnInactiveDesktop(_ id: CGWindowID) -> Bool {
-        guard !inactive.isEmpty else { return false }
-        let spaces = desktopIDs(for: id)
-        return !spaces.isEmpty && spaces.allSatisfy(inactive.contains)
+        !inactive.isEmpty && location(of: id).inactive
     }
 
     package func isWindowOrderedIn(_ id: CGWindowID) -> Bool? {
@@ -298,13 +314,17 @@ extension Spaces {
         case restore(UInt64)
     }
 
-    static func moveDestination(_ target: MoveTarget, from source: UInt64, in displays: [[String: Any]]) throws(WinchError) -> Destination {
-        guard let display = displays.first(where: { currentDesktop(in: $0) == source }),
+    static func moveDestination(_ target: MoveTarget, from source: UInt64, in displays: [[String: Any]], requireActive: Bool = true)
+        throws(WinchError) -> Destination
+    {
+        guard
+            let display = displays.first(where: { requireActive ? currentDesktop(in: $0) == source : desktopOrder(in: $0).contains(source) }
+            ),
             let name = display["Display Identifier"] as? String,
             let list = display["Spaces"] as? [[String: Any]],
             let start = list.firstIndex(where: { $0["id64"] as? UInt64 == source }),
             list[start]["type"] as? Int == 0
-        else { throw WinchError("The focused window must be on a regular active desktop.") }
+        else { throw WinchError("The window must be on an eligible regular desktop.") }
 
         let index: Int
         switch target {
@@ -353,13 +373,28 @@ extension Spaces {
     func moveLocked(_ identity: WindowIdentity, in desktop: Desktop, to target: MoveTarget, onMove: (UInt64) -> Void = { _ in })
         throws(WinchError)
     {
-        guard let window = desktop.focusedWindow else { throw WinchError("No focused window to move.") }
         let membership = desktopIDs(for: identity.id)
         guard membership.count == 1, let source = membership.first else {
-            throw WinchError("The focused window must belong to exactly one desktop.")
+            throw WinchError("The window must belong to exactly one desktop.")
         }
-        let destination = try Self.moveDestination(target, from: source, in: displays())
+        let destination = try Self.moveDestination(target, from: source, in: displays(), requireActive: desktop.selection == nil)
         guard destination.id != source else { return }
+        // ID-directed transfers must leave the current Space in place for the next window.
+        if desktop.selection != nil {
+            let transfer = try prepareTransfer(identity.id, to: destination.id)
+            guard desktop.targetIsCurrent(identity) else { throw WinchError.focusChangedBeforeMove }
+            transfer()
+            guard
+                confirmAccessibilityChange(
+                    timeout: .milliseconds(700), processEvents: true,
+                    {
+                        desktopIDs(for: identity.id) == [destination.id]
+                    })
+            else { throw WinchError("macOS did not confirm the window’s desktop move.") }
+            onMove(source)
+            return
+        }
+        guard let window = desktop.focusedWindow else { throw WinchError("No focused window to move.") }
         // Start capture before the event permission check. Keep the snapshot stationary
         // across Spaces until the real window has moved and regained focus.
         let snapshot = window.frame.flatMap { WindowSnapshot(bounds: $0) }
@@ -381,19 +416,20 @@ extension Spaces {
 }
 
 extension Desktop {
-    package static func moveToDesktop(_ selection: SpaceSelection) throws(WinchError) {
+    package static func moveToDesktop(_ selection: SpaceSelection, target: Desktop? = nil) throws(WinchError) {
         var followError: WinchError?
         // Drop repeats before sampling focus while another command is switching Spaces.
-        try withWindowHistory(skipIfBusy: true) { (history) throws(WinchError) in
-            guard let desktop = Desktop(), let window = desktop.focusedWindow else { throw WinchError("No focused window to move.") }
-            guard let frame = window.frame else { throw WinchError("Could not read the focused window's bounds.") }
-            guard let identity = desktop.focusedWindowIdentity, let spaces = Spaces() else {
-                throw WinchError("Could not identify the focused window’s desktop.")
+        try withWindowHistory(skipIfBusy: target == nil) { (history) throws(WinchError) in
+            guard let desktop = target ?? Desktop(), let identity = desktop.targetIdentity else {
+                throw WinchError("No window to move.")
             }
+            guard let frame = desktop.targetWindow?.frame ?? desktop.selection.flatMap({ desktop.serverWindow($0.identity)?.frame })
+            else { throw WinchError("Could not read the window’s bounds.") }
+            guard let spaces = Spaces() else { throw WinchError("Could not read desktops.") }
             // Save undo even when the move succeeds but following the window fails.
             do throws(WinchError) {
                 try Spaces.withTransitionLock { () throws(WinchError) in
-                    guard let desktop = Desktop(), desktop.focusedWindowIdentity == identity else {
+                    guard desktop.targetIsCurrent(identity) else {
                         throw WinchError.focusChangedBeforeMove
                     }
                     try spaces.moveLocked(identity, in: desktop, to: .selection(selection)) { source in

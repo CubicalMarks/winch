@@ -20,7 +20,7 @@ private let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
     history.recordFrame(frame, desktopID: 10, for: first)
     try storage.save(history)
     try storage.undo(
-        for: first, isFocused: { true },
+        for: first, isCurrent: { true },
         restore: { change in
             #expect(change.desktopID == 10)
         })
@@ -41,16 +41,17 @@ func failedUndoClearsOnlyThatWindowsHistory(desktop: Bool) throws {
     history.recordFrame(frame, for: first)
     history.recordFrame(frame, desktopID: 11, for: first)
     history.recordFrame(frame, desktopID: desktop ? 10 : nil, for: first)
-    history.lastSnapCycle = SnapCycleProgress(
-        window: first, command: .init(placement: .left, cycle: .all, gap: 0),
-        bounds: screen, requested: frame, applied: frame
-    )
+    history.recordSnapCycle(
+        SnapCycleProgress(
+            window: first, command: .init(placement: .left, cycle: .all, gap: 0),
+            bounds: screen, requested: frame, applied: frame
+        ))
     try storage.save(history)
 
     var attempts = 0
     do {
         try storage.undo(
-            for: first, isFocused: { true },
+            for: first, isCurrent: { true },
             restore: { (change) throws(WinchError) in
                 attempts += 1
                 if desktop {
@@ -75,7 +76,7 @@ func failedUndoClearsOnlyThatWindowsHistory(desktop: Bool) throws {
     let reopened = try SharedWindowHistory(name: name)
     #expect(reopened.load() == expected)
     #expect(throws: WinchError.self) {
-        try reopened.undo(for: first, isFocused: { true }, restore: { _ in Issue.record("Unexpected second attempt.") })
+        try reopened.undo(for: first, isCurrent: { true }, restore: { _ in Issue.record("Unexpected second attempt.") })
     }
     #expect(reopened.load() == expected)
 }
@@ -92,7 +93,7 @@ func lostFocusBeforeUndoLeavesHistoryIntact(duringSnapshot: Bool) throws {
     var started = false
     #expect(throws: WinchError.self) {
         try storage.undo(
-            for: first, isFocused: { duringSnapshot },
+            for: first, isCurrent: { duringSnapshot },
             restore: { (_) throws(WinchError) in
                 started = true
                 throw .focusChangedBeforeMove
@@ -115,7 +116,7 @@ func lostFocusBeforeUndoLeavesHistoryIntact(duringSnapshot: Bool) throws {
     var transfers = 0
     #expect(throws: WinchError.self) {
         try storage.undo(
-            for: first, isFocused: { true },
+            for: first, isCurrent: { true },
             restore: { (change) throws(WinchError) in
                 try change.checkFrame(from: current, displays: [screen], canSetFrame: false, canMove: true, canResize: false)
                 transfers += 1
@@ -147,4 +148,17 @@ func undoRequiresPositiveOverlapOnAnyDisplay(_ outside: CGPoint) throws {
     }
     let shifted = screen.offsetBy(dx: outside.x.sign == .minus ? -1 : 1, dy: outside.y.sign == .minus ? -1 : 1)
     try change.checkFrame(from: frame, displays: [shifted], canSetFrame: true, canMove: true, canResize: true)
+}
+
+@Test func inaccessibleBackgroundWindowKeepsUndoUntilItsSpaceIsActive() throws {
+    let name = "/winch-test-\(UUID().uuidString.prefix(16))"
+    defer { _ = shm_unlink(name) }
+    let storage = try SharedWindowHistory(name: name)
+    var history = WindowHistory()
+    history.recordFrame(frame, for: first)
+    try storage.save(history)
+    #expect(throws: WinchError.self) {
+        try storage.undo(for: first, isCurrent: { true }, restore: { _ throws(WinchError) in throw .inaccessibleTarget })
+    }
+    #expect(storage.load() == history)
 }
