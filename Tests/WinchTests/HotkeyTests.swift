@@ -13,7 +13,8 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     let child = HotkeyListener.commandEnvironment(agent)
     #expect(child == ["WINCH_HOTKEY_LOG": "1", "PATH": "/bin"])
     for environment in [agent, child] {
-        let lines = diagnostic("first\nsecond", environment: environment).split(separator: "\n")
+        #expect(diagnostic("first\nsecond", environment: environment, isTerminal: true) == "first\nsecond")
+        let lines = diagnostic("first\nsecond", environment: environment, isTerminal: false).split(separator: "\n")
         #expect(lines.map { $0.drop(while: { $0 != " " }) } == [" first", " second"])
         for line in lines {
             let stamp = String(line.prefix(while: { $0 != " " }))
@@ -25,7 +26,7 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
 @Test func foregroundHotkeysLeaveCommandOutputAlone() {
     let environment = ["PATH": "/bin"]
     #expect(HotkeyListener.commandEnvironment(environment) == environment)
-    #expect(diagnostic("first\nsecond", environment: environment) == "first\nsecond")
+    #expect(diagnostic("first\nsecond", environment: environment, isTerminal: false) == "first\nsecond")
 }
 
 @Test func hotkeyConfigParsesCommonSKHDBindingsAndPreservesShellSyntax() throws {

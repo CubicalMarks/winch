@@ -1,24 +1,42 @@
 #!/bin/sh
 set -eu
-resources=$(cd "$(dirname "$0")" && pwd -P)
+resources=$(dirname "$(realpath "$0")")
 app=$(cd "$resources/../.." && pwd -P)
 tools="$app/Contents/MacOS"
 dest="${HOME:?}/.local/bin"
+manager="$dest/winch-manage"
 manual="$HOME/.local/share/man/man1/winch.1"
 label=io.github.cubicalmarks.winch-hotkey
 agent="$HOME/Library/LaunchAgents/$label.plist"
 service="gui/$(id -u)/$label"
 state="$HOME/.local/state/winch"
 mode=${1:-finder}
+if [ "${0##*/}" = winch-manage ]; then
+    mode=manage
+    if [ "$#" -gt 0 ]; then
+        case "$*" in
+            -h|-help|--help)
+                echo "Usage: winch-manage"
+                echo "Open the interactive Winch.app menu in this terminal."
+                exit 0 ;;
+            *) echo "Usage: winch-manage" >&2; exit 1 ;;
+        esac
+    fi
+fi
 build=$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^CDHash=//p')
 record_setup() {
     mkdir -p "$state"
     printf '%s\n' "$build" > "$state/setup"
 }
 interactive=false
-if [ "$mode" != --no-setup ] && [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then
+if [ "$mode" != --no-setup ] && [ "$mode" != update ] && [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then
     exec 3</dev/tty
     interactive=true
+fi
+
+if [ "$mode" = manage ] && ! "$interactive"; then
+    echo "Run winch-manage in an interactive terminal." >&2
+    exit 1
 fi
 
 heading() {
@@ -87,25 +105,31 @@ select_config() {
 
 products="winch winch-switch winch-hotkey"
 
+points_to() {
+    [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ]
+}
+
 linked() {
-    [ -L "$dest/$1" ] && [ "$(readlink "$dest/$1")" = "$tools/$1" ]
+    points_to "$dest/$1" "$tools/$1"
 }
 
 all_linked() {
     for product in $products; do linked "$product" || return 1; done
 }
 
-manual_linked() {
-    [ -L "$manual" ] && [ "$(readlink "$manual")" = "$resources/winch.1" ]
+link_optional() {
+    points_to "$1" "$2" && return 0
+    if [ -e "$1" ] || [ -L "$1" ]; then
+        echo "Keeping existing file at $1." >&2
+    elif ! mkdir -p "${1%/*}" || ! ln -sh "$2" "$1"; then
+        echo "Could not create link at $1." >&2
+    fi
 }
 
-link_manual() {
-    manual_linked && return 0
-    if [ -e "$manual" ] || [ -L "$manual" ]; then
-        echo "Keeping existing manual at $manual." >&2
-    elif ! mkdir -p "${manual%/*}" || ! ln -sh "$resources/winch.1" "$manual"; then
-        echo "Could not link the Winch manual at $manual." >&2
-    fi
+link_extras() {
+    all_linked || return 0
+    link_optional "$manager" "$resources/Setup.command"
+    link_optional "$manual" "$resources/winch.1"
 }
 
 check_links() {
@@ -142,7 +166,7 @@ check_listener() {
         status=$("$tools/winch-hotkey" -status) || break
         if [ "$status" = active ]; then
             echo "  ✓ Accessibility granted and keyboard shortcuts active."
-            if cmp -s "$config" "$resources/hotkeys.conf"; then echo "Try ⌘ Tab to switch windows."; fi
+            if select_config && cmp -s "$config" "$resources/hotkeys.conf"; then echo "Try ⌘ Tab to switch windows."; fi
             return 0
         fi
         if [ "$status" = waiting-validator ]; then
@@ -209,7 +233,6 @@ missing_shortcuts() {
 }
 
 refresh_install() {
-    if linked winch; then link_manual; fi
     if ! select_config; then
         if "$interactive"; then return 0; fi
         return 1
@@ -299,7 +322,8 @@ uninstall() {
             echo "  ✓ Removed $product link."
         fi
     done
-    if manual_linked; then unlink "$manual"; fi
+    if points_to "$manager" "$resources/Setup.command"; then unlink "$manager"; fi
+    if points_to "$manual" "$resources/winch.1"; then unlink "$manual"; fi
     if [ -f "$state/setup" ]; then unlink "$state/setup"; fi
     echo "  ✓ Kept your config and shell profile."
     if open -R "$app" 2>/dev/null; then
@@ -326,7 +350,7 @@ manage() {
         if [ -f "$agent" ]; then
             if loaded; then echo "  ✓ Login agent loaded"; else echo "  • Login agent installed but unloaded"; fi
         fi
-        printf '\n  1  Edit shortcuts\n  2  Reload shortcuts\n  3  Manage startup\n  4  Check permissions\n  5  Run setup again\n  6  Uninstall\n  Q  Quit\n\nChoose an option: '
+        printf '\n  1  Edit shortcuts\n  2  Reload shortcuts\n  3  Manage startup\n  4  Check permissions\n  5  Check for updates\n  6  Run setup again\n  7  Uninstall\n  Q  Quit\n\nChoose an option: '
         IFS= read -r choice <&3 || exit 0
         case "$choice" in
             1) select_config || continue
@@ -336,8 +360,12 @@ manage() {
             4) if loaded; then check_listener; else echo "Start shortcuts first to check listener permissions."; fi
                if "$tools/winch" -check-accessibility; then echo "Terminal has Accessibility access."
                else echo "Terminal needs Accessibility for window commands."; fi ;;
-            5) return ;;
-            6) uninstall ;;
+            5) if /bin/sh "$resources/update.sh"; then
+                   finish "Winch updated."
+                   exit 0
+               fi ;;
+            6) return ;;
+            7) uninstall ;;
             q|Q|'') finish "Winch menu closed."; exit 0 ;;
         esac
     done
@@ -358,25 +386,29 @@ if [ "$app" = /Applications/Winch.app ] && [ -d "$HOME/Applications/Winch.app" ]
     exit 1
 fi
 
-version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+version=$("$tools/winch" -version)
+version=${version#winch }
 heading "Winch $version  ·  Keyboard-driven window management for macOS"
 if [ "$mode" = update ] || [ "$mode" = --no-setup ] || ! "$interactive"; then
     if needs_links; then link_tools; fi
     refresh_install
-    echo "Open Winch.app to configure shortcuts and terminal commands."
+    link_extras
+    if [ "$mode" != update ]; then echo "Open Winch.app to configure shortcuts and terminal commands."; fi
     exit 0
 fi
 
 mkdir -p "$state"
-if [ "$mode" = finder ] && [ -f "$state/setup" ]; then
+if [ "$mode" = manage ]; then
+    manage
+elif [ "$mode" = finder ] && [ -f "$state/setup" ]; then
     refresh_install
+    link_extras
     manage
 fi
 echo "Press Return to accept a suggested answer."
 heading "Command-line tools"
 echo "The shortcuts work with or without terminal commands."
-if all_linked || { ask "Link winch, winch-switch and winch-hotkey in ~/.local/bin?" '[Y/n]' && link_tools; }; then
-    link_manual
+if all_linked || { ask "Link winch, winch-switch, winch-hotkey and winch-manage in ~/.local/bin?" '[Y/n]' && link_tools; }; then
     configure_path
     echo "When using window commands from Terminal, allow it Accessibility access if prompted."
 fi
@@ -388,6 +420,7 @@ fi
 first_setup=false
 if [ ! -f "$state/setup" ]; then first_setup=true; fi
 record_setup
+link_extras
 printf '\nOpen Winch.app again to manage your installation.\n'
 echo "Documentation: https://winch.terminal.se/docs.html"
 finish "Winch setup complete."

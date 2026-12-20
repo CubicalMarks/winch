@@ -260,6 +260,12 @@ winch list -visible -json |
     jq -r '.[] | select(.frame.width > 1500) | .id' |
     winch inspect
 .Ed
+.Sh MANAGING WINCH
+Open Winch.app or run
+.Cm winch-manage
+in an interactive terminal to manage shortcuts, startup and updates.
+The app links this command when you enable terminal commands.
+Choose Check for updates to check GitHub for a newer stable release.
 .Sh LIMITATIONS
 Applications may restrict placement or respond too slowly to appear in results.
 On inactive Spaces, titles or Accessibility controls may be unavailable.

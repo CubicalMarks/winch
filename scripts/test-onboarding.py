@@ -57,9 +57,11 @@ esac""",
     stub.chmod(0o755)
 
 
-def install(mode="", answers=None, finder=False):
+def install(mode="", answers=None, finder=False, manager=None):
     pid, fd = pty.fork()
     if pid == 0:
+        if manager is not None:
+            os.execl(manager, "winch-manage")
         if finder:
             os.execl("/bin/sh", "sh", str(bundle / "Contents/Resources/Setup.command"))
         os.execl("/bin/sh", "sh", "-c", "cat install.sh | /bin/sh -s -- " + mode)
@@ -112,6 +114,14 @@ assert not profile.exists() and not config.exists()
 assert not (home / "opened").exists()
 install()
 assert not (home / ".local/bin").exists()
+# Keeping a single existing command does not opt into the other links.
+commands = home / ".local/bin"
+commands.mkdir(parents=True)
+(commands / "winch").symlink_to(home / "Applications/Winch.app/Contents/MacOS/winch")
+install("--setup", {"Link winch": "n", "Create these": "n"})
+install()
+assert list(commands.iterdir()) == [commands / "winch"]
+assert not (home / ".local/share/man/man1/winch.1").is_symlink()
 log = install("--setup", {"Link winch": "", "Add ~/.local": "",
                           "Create these": "", "Start winch": "y"})
 assert profile.read_text().strip() == 'export PATH="$HOME/.local/bin:$PATH"', log
@@ -141,6 +151,18 @@ assert before == [p.read_bytes() for p in (profile, config, agent)]
 restart = f"kickstart -k gui/{os.getuid()}/io.github.cubicalmarks.winch-hotkey"
 assert calls.read_text().count(restart) == 2, calls.read_text()
 
+manager = home / ".local/bin/winch-manage"
+assert manager.is_symlink()
+assert "Usage: winch-manage" in subprocess.check_output([manager, "-help"], text=True)
+assert subprocess.run([manager], capture_output=True).returncode != 0
+# A linked installation without a setup stamp must not restart the listener.
+stamp = home / ".local/state/winch/setup"
+stamp.unlink()
+for _ in range(2):
+    log = install(answers={"Choose": "q"}, manager=manager)
+    assert "Check for updates" in log and "close this window" not in log
+assert not stamp.exists()
+assert calls.read_text().count(restart) == 2, calls.read_text()
 listener = home / ".local/bin/winch-hotkey"
 bundle = home / "Applications/Winch.app"
 plist = plistlib.loads(agent.read_bytes())
@@ -308,9 +330,9 @@ log = install(answers={"Choose": "q"}, finder=True)
 assert "Manage startup" in log and config.read_text() == "invalid", log
 assert calls.read_text().count(restart) == before + 1
 assert stamp.read_text() == "previous build"
-log = install(answers={"Choose": iter(["6", "q"]), "Remove": "n"}, finder=True)
+log = install(answers={"Choose": iter(["7", "q"]), "Remove": "n"}, finder=True)
 assert "Winch menu closed." in log and not (home / "opened").exists()
-log = install(answers={"Choose": "6", "Remove": "y"}, finder=True)
+log = install(answers={"Choose": "7", "Remove": "y"}, finder=True)
 assert (home / "opened").read_text().splitlines() == ["-R", str(bundle)]
 assert "Move the selected Winch.app" in log and "Winch cleanup complete." in log
 assert bundle.is_dir()
@@ -319,6 +341,100 @@ assert (home / ".config/winch/hotkeys.conf").is_file()
 # Finder may be unavailable. Still finish and show the exact app path.
 stamp.write_text("previous build")
 (home / "fail-open").touch()
-log = install(answers={"Choose": "6", "Remove": "y"}, finder=True)
+log = install(answers={"Choose": "7", "Remove": "y"}, finder=True)
 assert f"Move {bundle} to the Trash" in log and "Winch cleanup complete." in log
 print("Interactive onboarding tests passed")
+
+# Use the packaged app, a simulated older version, and a local release.
+# The separate installer tests exercise real Developer ID rejection.
+home = stage / "update home"
+os.environ.update(HOME=str(home), release_version=version)
+bundle = home / "Applications/Winch.app"
+install("--no-setup")
+manager = home / ".local/bin/winch-manage"
+config = home / ".config/winch/hotkeys.conf"
+config.parent.mkdir(parents=True, exist_ok=True)
+config.write_text("cmd - a : echo custom")
+# Older installations have the command links but neither optional link.
+# A failed update must leave both absent, even as dangling symlinks.
+manual = home / ".local/share/man/man1/winch.1"
+manager.unlink()
+manual.unlink()
+agent = home / "Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist"
+agent.parent.mkdir(parents=True)
+agent.write_text("invalid")
+failed = subprocess.run(["/bin/sh", "install.sh"], capture_output=True, text=True)
+assert failed.returncode != 0 and "Restoring Winch" in failed.stderr, failed
+assert not manager.is_symlink() and not manual.is_symlink()
+agent.unlink()
+install()
+assert manager.is_symlink() and manual.is_symlink()
+
+binary = bundle / "Contents/MacOS/winch"
+binary.write_text('#!/bin/sh\necho "winch $old_version"\n')
+os.environ["old_version"] = "0.0.0"
+(stage / "curl").write_text("""#!/bin/sh
+set -eu
+base=https://github.com/CubicalMarks/winch/releases
+for url do :; done
+case "$url" in
+    "$base/latest") echo "$base/tag/v$release_version" ;;
+    "$base/download/v$release_version/SHA256SUMS") shasum -a 256 "$archive" ;;
+    "$base/download/v$release_version/$archive") cp "$fixture" "$6" ;;
+    *) exit 1 ;;
+esac
+""")
+signature = stage / "codesign"
+signature.write_text("""#!/bin/sh
+case "$1" in
+    -dv) echo TeamIdentifier=TESTTEAM01 >&2 ;;
+    --verify)
+        case "$*" in
+            *TESTTEAM01*) test ! -f "$HOME/reject-signature"; exit $? ;;
+        esac ;;
+esac
+exec /usr/bin/codesign "$@"
+""")
+signature.chmod(0o755)
+
+
+def update(*choices):
+    return install(answers={"Choose": iter(["5", *choices])}, manager=manager)
+
+
+os.environ["release_version"] = "1.2.3-beta"
+assert "Could not identify" in update("q")
+os.environ["release_version"] = version
+os.environ["old_version"] = version
+assert "up to date" in update("q", "q")
+os.environ["old_version"] = version + "-dev+123"
+assert "Update Winch" not in update("q", "q")
+os.environ.update(old_version="0.10.0", release_version="0.9.0")
+assert "newer" in update("q", "q")
+os.environ.update(old_version="0.9.0", release_version="0.10.0")
+assert "Update Winch" in update("n", "q", "q")
+assert (home / "opened").read_text().strip().endswith("/tag/v0.10.0")
+os.environ.update(old_version="0.0.0", release_version=version)
+(home / "reject-signature").touch()
+assert "Winch updated." not in update("1", "q")
+assert "old_version" in binary.read_text()
+(home / "reject-signature").unlink()
+
+# Existing links and the previous bundle survive a failed in-app upgrade.
+agent.write_text("invalid")
+assert "Restoring Winch" in update("1", "q")
+assert manager.is_symlink() and manual.is_symlink()
+assert "old_version" in binary.read_text()
+agent.unlink()
+assert "Winch updated." in update("1")
+assert subprocess.check_output([binary, "-version"], text=True).strip() == "winch " + version
+assert manager.is_symlink() and config.read_text() == "cmd - a : echo custom"
+install(answers={"Choose": "7", "Remove": "y"}, manager=manager)
+assert not manager.is_symlink() and config.exists()
+manager.write_text("unrelated")
+for tool in ("winch", "winch-switch", "winch-hotkey"):
+    (manager.parent / tool).symlink_to(binary.parent / tool)
+(home / ".local/state/winch/setup").touch()
+install(answers={"Choose": "7", "Remove": "y"}, finder=True)
+assert manager.read_text() == "unrelated"
+print("Manager and update tests passed")

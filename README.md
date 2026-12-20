@@ -22,17 +22,25 @@ Winch requires **Apple Silicon and macOS 26 or later**.
 
 [Download Winch for Mac](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg), open the disk image and drag **Winch.app** into **Applications**. Open the installed app to start setup in Terminal.
 
-- Choose whether to link `winch`, `winch-switch` and `winch-hotkey` into `~/.local/bin`. Setup can add that directory to your zsh or bash profile. Open a new terminal to use the commands.
+- Choose whether to link `winch`, `winch-switch`, `winch-hotkey` and `winch-manage` into `~/.local/bin`. Setup can add that directory to your zsh or bash profile. Open a new terminal to use the commands.
 - [Keyboard shortcuts](docs/winch-hotkey.md) work even if you skip the links. Setup offers a starter config if you don’t have one. Its **Command–Tab** replaces the macOS app switcher with a window picker. **Fn–Control–Arrows** resize windows and override macOS tiling.
 - Choose whether to start shortcuts now and at login. Allow Accessibility and, if requested, Input Monitoring. Setup waits about a minute for shortcuts to become active. Press Return to finish early. If needed, reopen Winch and choose **Reload shortcuts**. The switcher asks for Screen Recording for thumbnails on first use.
 
 After first-time setup from Finder, Terminal stays open at a shell prompt. Try `winch snap left` and `winch undo`, or close the window. The commands work in that session even if you skipped the permanent links.
 
-Open Winch again to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall. Uninstall keeps your shortcut config and shell profile and reveals Winch.app in Finder. Move the selected app to the Trash to finish. To update, replace the app in the same folder and open it again.
+### Manage Winch
+
+Open **Winch.app** or run `winch-manage` in an interactive terminal to use the same menu. You can edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.
+
+Choose **Check for updates** to compare your version with the latest stable release on GitHub. Winch checks only when asked. You can open the release notes or choose **Update Winch** to install a newer version. Development builds can check for releases and view notes but stay on the development build.
+
+Winch verifies the archive checksum and Developer ID signatures, replaces the app in its current folder and reloads the listener if loaded. If setup fails, Winch restores the previous app. You can also replace Winch.app using the disk image and open it again.
+
+**Uninstall** keeps your shortcut config and shell profile and reveals Winch.app in Finder. Move the selected app to the Trash to finish.
 
 ### Install or update in Terminal
 
-The following command installs the same app in `~/Applications` and runs setup in your terminal. If you already installed Winch in `/Applications`, update it using the disk image.
+The following command installs the same app in `~/Applications` and runs setup in your terminal. For a copy in `/Applications`, use **Check for updates** or the disk image.
 
 ```sh
 curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh
@@ -52,7 +60,7 @@ cd winch
 make install
 ```
 
-This installs all three tools in `~/.local/bin`. See the [developer guide](https://github.com/CubicalMarks/winch/blob/main/developer/building.md) for custom paths, signing and tests.
+This installs the three standalone tools in `~/.local/bin`. The `winch-manage` menu comes with Winch.app. See the [developer guide](https://github.com/CubicalMarks/winch/blob/main/developer/building.md) for custom paths, signing and tests.
 
 </div>
 </details>
