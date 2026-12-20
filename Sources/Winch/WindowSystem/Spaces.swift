@@ -118,14 +118,16 @@ package final class Spaces {
         }
     }
 
-    private func transition(from source: UInt64, to destination: Destination, pollInterval: TimeInterval = 0.02) throws(WinchError) {
-        // A window transfer can switch Spaces itself. In that case the refreshed
-        // destination has zero steps but the original source still belongs in history.
-        if destination.steps != 0 { try swipe(to: destination, pollInterval: pollInterval) }
-        if source != destination.id { DesktopHistory.open()?.record(source, on: destination.display) }
+    static func transferDelayMicroseconds(refreshRate: Double) -> useconds_t {
+        // Wait one sixth of a frame, falling back to 2 ms for modes without a reported rate.
+        guard refreshRate.isFinite, refreshRate >= 1 else { return 2_000 }
+        return useconds_t((1_000_000 / refreshRate / 6).rounded())
     }
 
-    private func swipe(to destination: Destination, pollInterval: TimeInterval) throws(WinchError) {
+    private func transition(
+        from source: UInt64, to destination: Destination, moving window: CGWindowID? = nil, onMove: (UInt64) -> Void = { _ in }
+    ) throws(WinchError) {
+        guard destination.steps != 0 else { return }
         guard CGPreflightPostEventAccess() else { throw WinchError("Permission to post events is required to switch Spaces.") }
         guard let screen = Self.displayID(named: destination.display), let pointer = CGEvent(source: nil)?.location else {
             throw WinchError("Could not locate the target display.")
@@ -142,14 +144,38 @@ package final class Spaces {
             if movePointer { CGWarpMouseCursorPosition(pointer) }
         }
 
-        guard postDesktopSwipes(steps: destination.steps) else { throw WinchError("Could not send the Space switch gesture.") }
-        let reachedDestination = confirmAccessibilityChange(timeout: .milliseconds(700), interval: pollInterval, processEvents: true) {
-            displays().contains {
+        // Prepare the move before switching so an unavailable bridge leaves the desktop unchanged.
+        let transfer: (() -> Void)? = if let window { try prepareTransfer(window, to: destination.id) } else { nil }
+        let refreshRate = transfer == nil ? 0 : (CGDisplayCopyDisplayMode(screen)?.refreshRate ?? 0)
+        guard postDesktopSwipes(steps: destination.steps, movingWindow: transfer != nil) else {
+            throw WinchError("Could not send the Space switch gesture.")
+        }
+        if let transfer {
+            usleep(Self.transferDelayMicroseconds(refreshRate: refreshRate))
+            transfer()
+        }
+
+        var moved = window == nil
+        var recordedMove = false
+        var arrived = false
+        _ = confirmAccessibilityChange(timeout: .milliseconds(700), interval: window == nil ? 0.02 : 0.001, processEvents: true) {
+            if let window {
+                moved = desktopIDs(for: window) == [destination.id]
+                // Record undo once, even if a later membership read fails while waiting for the switch.
+                if moved && !recordedMove {
+                    onMove(source)
+                    recordedMove = true
+                }
+            }
+            arrived = displays().contains {
                 $0["Display Identifier"] as? String == destination.display
                     && Self.currentDesktop(in: $0) == destination.id
             }
+            return moved && arrived
         }
-        guard reachedDestination else { throw WinchError("macOS did not confirm the requested Space.") }
+        if arrived { DesktopHistory.open()?.record(source, on: destination.display) }
+        guard moved else { throw WinchError("macOS did not confirm the window’s desktop move.") }
+        guard arrived else { throw WinchError("macOS did not confirm the requested Space.") }
     }
 
     static func withTransitionLock(
@@ -234,7 +260,7 @@ package final class Spaces {
 
 // Dock's horizontal swipe record follows the same Space switching path as the
 // trackpad. Protocol fields are documented by yabai's gesture implementation.
-private func postDesktopSwipes(steps: Int) -> Bool {
+private func postDesktopSwipes(steps: Int, movingWindow: Bool) -> Bool {
     guard let event = CGEvent(source: nil),
         let type = CGEventField(rawValue: 55),
         let gesture = CGEventField(rawValue: 110),
@@ -251,11 +277,14 @@ private func postDesktopSwipes(steps: Int) -> Bool {
     event.setIntegerValueField(axis, value: 1)
     event.setDoubleValueField(progress, value: direction)
     event.setDoubleValueField(speed, value: direction * 9_999)
-    for _ in 0..<abs(steps) {
-        for phaseValue: Int64 in [1, 4] {
-            event.setIntegerValueField(phase, value: phaseValue)
-            event.post(tap: .cgSessionEventTap)
-        }
+    let count = abs(steps)
+    for index in 0..<count {
+        event.setIntegerValueField(phase, value: 1)  // Began
+        event.post(tap: .cgSessionEventTap)
+        // Hold only the final swipe to reduce flashes of the original desktop.
+        if movingWindow && index == count - 1 { usleep(30_000) }
+        event.setIntegerValueField(phase, value: 4)  // Ended
+        event.post(tap: .cgSessionEventTap)
     }
     return true
 }
@@ -300,7 +329,7 @@ extension Spaces {
 
     // Ask SkyLight’s window manager bridge to move the window asynchronously.
     // The initializer takes a scalar Space ID, so NSObject.perform cannot call it.
-    private func transfer(_ window: CGWindowID, to id: UInt64) throws(WinchError) {
+    private func prepareTransfer(_ window: CGWindowID, to id: UInt64) throws(WinchError) -> () -> Void {
         typealias Initialize = @convention(c) (Unmanaged<AnyObject>, Selector, NSArray, UInt64) -> Unmanaged<NSObject>?
         let initialize = NSSelectorFromString("initWithWindows:spaceID:")
         let perform = NSSelectorFromString("performWithWMBridgeDelegate")
@@ -313,7 +342,7 @@ extension Spaces {
         guard let operation = create(.passRetained(instance), initialize, [NSNumber(value: window)], id)?.takeRetainedValue() else {
             throw WinchError("Could not request the desktop move.")
         }
-        operation.perform(perform)
+        return { _ = operation.perform(perform) }
     }
 
     // The caller holds the transition lock from focus validation through the switch.
@@ -328,23 +357,7 @@ extension Spaces {
         }
         let destination = try Self.moveDestination(target, from: source, in: displays())
         guard destination.id != source else { return }
-        guard CGPreflightPostEventAccess() else { throw WinchError("Permission to post events is required to switch Spaces.") }
-        // Minimize the gaps between leaving the source, switching Spaces and restoring focus.
-        let movePollInterval: TimeInterval = 0.001
-        try transfer(identity.id, to: destination.id)
-        guard
-            confirmAccessibilityChange(
-                timeout: .milliseconds(700), interval: movePollInterval, processEvents: true,
-                { desktopIDs(for: identity.id) == [destination.id] })
-        else {
-            throw WinchError("macOS did not confirm the window’s desktop move.")
-        }
-        onMove(source)
-        // The move may itself switch Spaces or change Mission Control ordering.
-        guard let arrival = Self.destination(for: [destination.id], in: displays()) else {
-            throw WinchError("The window moved, but its destination desktop disappeared.")
-        }
-        try transition(from: source, to: arrival, pollInterval: movePollInterval)
+        try transition(from: source, to: destination, moving: identity.id, onMove: onMove)
         guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(300), visibleTarget: identity) else {
             throw WinchError("The window moved, but macOS did not restore focus.")
         }
@@ -352,10 +365,15 @@ extension Spaces {
 }
 
 extension Desktop {
-    package func moveToDesktop(_ selection: SpaceSelection) throws(WinchError) {
+    package static func moveToDesktop(_ selection: SpaceSelection) throws(WinchError) {
         var followError: WinchError?
-        try withFocusedWindow(missingWindow: "No focused window to move.") { (_, frame, _, identity, history) throws(WinchError) in
-            guard let identity, let spaces = Spaces() else { throw WinchError("Could not identify the focused window’s desktop.") }
+        // Drop repeats before sampling focus while another command is switching Spaces.
+        try withWindowHistory(skipIfBusy: true) { (history) throws(WinchError) in
+            guard let desktop = Desktop(), let window = desktop.focusedWindow else { throw WinchError("No focused window to move.") }
+            guard let frame = window.frame else { throw WinchError("Could not read the focused window's bounds.") }
+            guard let identity = desktop.focusedWindowIdentity, let spaces = Spaces() else {
+                throw WinchError("Could not identify the focused window’s desktop.")
+            }
             // Save undo even when the move succeeds but following the window fails.
             do throws(WinchError) {
                 try Spaces.withTransitionLock { () throws(WinchError) in

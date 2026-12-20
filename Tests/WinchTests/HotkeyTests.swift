@@ -2,10 +2,31 @@ import Carbon
 import CoreGraphics
 import Foundation
 import Testing
+import WinchOutput
 
 @testable import WinchHotkey
 
 private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
+
+@Test func agentAndItsWinchCommandsTimestampDiagnostics() throws {
+    let agent = ["WINCH_READY_FILE": "/sample/ready", "PATH": "/bin"]
+    let child = HotkeyListener.commandEnvironment(agent)
+    #expect(child == ["WINCH_HOTKEY_LOG": "1", "PATH": "/bin"])
+    for environment in [agent, child] {
+        let lines = diagnostic("first\nsecond", environment: environment).split(separator: "\n")
+        #expect(lines.map { $0.drop(while: { $0 != " " }) } == [" first", " second"])
+        for line in lines {
+            let stamp = String(line.prefix(while: { $0 != " " }))
+            _ = try Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        }
+    }
+}
+
+@Test func foregroundHotkeysLeaveCommandOutputAlone() {
+    let environment = ["PATH": "/bin"]
+    #expect(HotkeyListener.commandEnvironment(environment) == environment)
+    #expect(diagnostic("first\nsecond", environment: environment) == "first\nsecond")
+}
 
 @Test func hotkeyConfigParsesCommonSKHDBindingsAndPreservesShellSyntax() throws {
     let source = """

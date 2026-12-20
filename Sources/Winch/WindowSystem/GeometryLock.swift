@@ -18,7 +18,7 @@ package enum WindowFrameConfirmation {
 }
 
 extension Desktop {
-    package func withWindowHistory(
+    package static func withWindowHistory(
         skipIfBusy: Bool = false,
         _ update: (inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
@@ -27,7 +27,7 @@ extension Desktop {
         }
     }
 
-    func withHistoryStorage(
+    static func withHistoryStorage(
         skipIfBusy: Bool = false,
         _ run: (SharedWindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
@@ -43,11 +43,14 @@ extension Desktop {
         }
     }
 
-    func withWindowLock(skipIfBusy: Bool = false, _ run: () throws(WinchError) -> Void) throws(WinchError) {
-        guard let lockPath = lockPath(named: "window-focus-resize.lock") else {
+    static func withWindowLock(
+        at path: String? = lockPath(named: "window-focus-resize.lock"), skipIfBusy: Bool = false,
+        _ run: () throws(WinchError) -> Void
+    ) throws(WinchError) {
+        guard let path else {
             throw WinchError("Could not locate the window geometry lock.")
         }
-        let lock = open(lockPath, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+        let lock = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
         guard lock >= 0 else { throw WinchError("Could not open the window geometry lock.") }
         defer { close(lock) }
         if flock(lock, LOCK_EX | LOCK_NB) != 0 {
@@ -82,7 +85,7 @@ extension Desktop {
         guard let window = focusedWindow else { throw WinchError(missingWindow) }
 
         // Drop overlapping geometry key repeats rather than letting them queue.
-        try withWindowHistory(skipIfBusy: true) { (history) throws(WinchError) in
+        try Self.withWindowHistory(skipIfBusy: true) { (history) throws(WinchError) in
             guard let original = window.frame else {
                 throw WinchError("Could not read the focused window's bounds.")
             }

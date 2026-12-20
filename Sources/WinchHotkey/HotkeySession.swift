@@ -7,7 +7,7 @@ struct HotkeySession {
     var pause: () throws -> Void = { Thread.sleep(forTimeInterval: 1) }
     var request: (HotkeyPermission) -> Void = { $0.request() }
     var granted: (HotkeyPermission) -> Bool = { $0.granted }
-    var report: (String) -> Void = { FileHandle.standardError.write(Data("winch-hotkey: \($0)\n".utf8)) }
+    var report: (String) -> Void = reportHotkeyError
 
     func run(snapshot: () -> HotkeyConfiguration.Snapshot, listen: (HotkeyConfiguration) throws -> Void) throws {
         var requested = Set<HotkeyPermission>()

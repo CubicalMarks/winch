@@ -133,7 +133,7 @@ struct SwitchCommand: Equatable {
 
         var recent: [WindowIdentity] = []
         var requestPermission = false
-        try? desktop.withWindowHistory(skipIfBusy: true) { history in
+        try? Desktop.withWindowHistory(skipIfBusy: true) { history in
             recent = history.recentWindows
             requestPermission = shouldRequestPreviewAccess(available: previewsAvailable, launcher: getppid(), history: &history)
         }
@@ -205,7 +205,7 @@ struct SwitchCommand: Equatable {
         guard desktop.focus(window, for: identity.pid, timeout: .milliseconds(350), visibleTarget: identity) else {
             throw WinchError("The selected window could not be focused.")
         }
-        try? desktop.withWindowHistory(skipIfBusy: true) { history in
+        try? Desktop.withWindowHistory(skipIfBusy: true) { history in
             history.recordSwitcherFocus(from: source, to: identity)
         }
     }

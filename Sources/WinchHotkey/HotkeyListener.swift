@@ -192,16 +192,24 @@ final class HotkeyListener {
         }
     }
 
+    static func commandEnvironment(_ environment: [String: String]) -> [String: String] {
+        var child = environment
+        if child.removeValue(forKey: "WINCH_READY_FILE") != nil {
+            child["WINCH_HOTKEY_LOG"] = "1"
+        }
+        return child
+    }
+
     private static func launch(_ command: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", command]
-        process.environment = ProcessInfo.processInfo.environment.filter { $0.key != "WINCH_READY_FILE" }
+        process.environment = commandEnvironment(ProcessInfo.processInfo.environment)
         process.standardInput = FileHandle.nullDevice
         do {
             try process.run()
         } catch {
-            FileHandle.standardError.write(Data("winch-hotkey: Could not launch /bin/sh: \(error.localizedDescription)\n".utf8))
+            reportHotkeyError("Could not launch /bin/sh: \(error.localizedDescription)")
         }
     }
 }
