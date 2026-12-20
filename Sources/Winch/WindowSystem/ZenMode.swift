@@ -94,7 +94,8 @@ func zenTargets(
             applications.append(window.pid)
         }
     }
-    return (applications, siblingWindows, frontToBack)
+    // Hide from the back so removing a front window doesn't briefly reveal another app.
+    return (applications.reversed(), siblingWindows, frontToBack)
 }
 
 extension Desktop {
@@ -185,6 +186,9 @@ extension Desktop {
         let windows = minimizedApp.flatMap { identity in
             zenApplication(identity.pid, launchedAt: identity.launchedAt) == nil ? nil : readZenWindows(for: identity.pid)
         }
+
+        let overlay = minimizedApp == nil ? nil : focusBeforeRestore.flatMap { showZenOverlay(over: $0) }
+        defer { if let overlay { dismissZenOverlay(overlay) } }
 
         var restored: Set<ZenChange> = []
         try completeZenRestore(
