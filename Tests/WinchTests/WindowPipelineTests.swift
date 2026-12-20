@@ -1,0 +1,121 @@
+import Foundation
+import Testing
+
+@testable import Winch
+@testable import WinchCLI
+
+private func pipeline(_ args: [String], _ text: String) throws -> WindowPipeline {
+    let pipe = Pipe()
+    try pipe.fileHandleForWriting.write(contentsOf: Data(text.utf8))
+    try pipe.fileHandleForWriting.close()
+    return try WindowPipeline(arguments: args, fd: pipe.fileHandleForReading.fileDescriptor)
+}
+
+@Test func pipelineReadsThroughEOFAndDiscardsDuplicatesInOrder() throws {
+    let pipe = Pipe()
+    DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(50)) {
+        pipe.fileHandleForWriting.write(Data("23\n4\n23\n1".utf8))
+        pipe.fileHandleForWriting.closeFile()
+    }
+    let input = try WindowPipeline(arguments: ["snap", "left"], fd: pipe.fileHandleForReading.fileDescriptor)
+    #expect(input.ids == [23, 4, 1])
+    #expect(try pipeline(["undo"], "").ids == [])
+    #expect(try pipeline(["focus"], "7\n7\n").ids == [7])
+    #expect(throws: WinchError.self) { try pipeline(["focus"], "7\n2\n") }
+    #expect(throws: WinchError.self) { try pipeline(["focus"], "") }
+}
+
+@Test(arguments: ["x", "0", "-1", "+1", "4294967296", "\n", "3 4", "5\tSafari", "2\n\n", "1.5"])
+func invalidLineRejectsWholeSelection(_ line: String) {
+    #expect(throws: WinchError.self) { try pipeline(["snap", "fill"], "4\n" + line) }
+}
+
+@Test func explicitTargetsAndOrdinaryShortcuts() throws {
+    let fd = open("/dev/null", O_RDONLY)
+    defer { close(fd) }
+    #expect(try WindowPipeline(arguments: ["move", "center"], fd: fd).ids == nil)
+    #expect(try pipeline(["move", "left", "-focused"], "bad").ids == nil)
+    #expect(try pipeline(["focus", "-id", "77"], "bad").ids == [77])
+    #expect(try pipeline(["focus", "left"], "bad").ids == nil)
+    #expect(try pipeline(["zen"], "bad").ids == nil)
+    #expect(throws: WinchError.self) { try WindowInput.automatic.resolve(fd: -1) }
+    for args in [
+        ["undo", "-id", "0"], ["focus", "left", "-id", "1"], ["snap", "left", "-focused", "-id", "5"],
+        ["inspect", "-id", "1", "-id", "2"], ["zen", "-id", "1"],
+    ] {
+        #expect(throws: WinchError.self) { try pipeline(args, "1") }
+    }
+}
+
+@Test func batchesReportFailuresAndContinue() {
+    var attempts: [UInt32] = []
+    var failures: [String] = []
+    let status = WindowPipeline.batch(
+        [2, 4, 8], report: { failures.append($0) },
+        perform: { id throws(WinchError) in
+            attempts.append(id)
+            if id == 4 { throw WinchError("Window unavailable.") }
+        })
+    #expect(status == 1)
+    #expect(attempts == [2, 4, 8])
+    #expect(failures == ["Window 4: Window unavailable."])
+}
+
+@Test func discoveryMatchesAllFiltersAndEscapesMetadata() throws {
+    let row = WindowInfo(
+        id: 12, pid: 55, app: "Editor", bundle: "org.editor", title: "A\tB\nC\\D\r\"",
+        frame: .init(x: -10, y: 20, width: 600, height: 400), display: 2, desktop: 3, focused: true, visible: true,
+        hidden: false, minimized: false, fullscreen: nil)
+    let query = try #require(
+        WindowQuery(arguments: [
+            "find", "-app", "editor", "-title", "b", "-pid", "55", "-bundle", "org.editor", "-display", "2", "-desktop", "3", "-visible",
+        ]))
+    #expect(query.matches(row))
+    #expect(WindowQuery.tsv(row) == "12\tEditor\tA\\tB\\nC\\\\D\\r\"")
+    let data = Data(try WindowQuery.json([row]).utf8)
+    let rows = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+    #expect(rows.first?["title"] as? String == row.title)
+    #expect((rows.first?["frame"] as? [String: Int])?["x"] == -10)
+    for args in [["-app", "Edit"], ["-title", "X"], ["-bundle", "org.Editor"], ["-app", "Editor", "-hidden"], ["-minimized"]] {
+        #expect(WindowQuery(arguments: ["list"] + args)?.matches(row) == false)
+    }
+    for args in [["-pid", "0"], ["-display", "abc"], ["-app"], ["-json"], ["-title", ""]] {
+        #expect(WindowQuery(arguments: ["find"] + args) == nil)
+    }
+    let untitled = WindowInfo(
+        id: 3, pid: 42, app: "Shell", bundle: nil, title: nil, frame: nil, display: nil, desktop: nil,
+        focused: false, visible: false, hidden: true, minimized: nil, fullscreen: nil)
+    #expect(WindowQuery.tsv(untitled) == "3\tShell\t")
+    #expect(WindowQuery(arguments: ["find", "-title", "Shell"])?.matches(untitled) == false)
+    #expect(WindowQuery(arguments: ["find", "-hidden"])?.matches(untitled) == true)
+}
+
+@Test func targetedDesktopMovesCanStartOnInactiveSpaces() throws {
+    let displays: [[String: Any]] = [
+        [
+            "Display Identifier": "Main", "Current Space": ["id64": UInt64(1)],
+            "Spaces": (1...3).map { ["id64": UInt64($0), "type": 0] as [String: Any] },
+        ]
+    ]
+    for (direction, id) in [(SpaceSelection.previous, UInt64(1)), (.next, UInt64(3))] {
+        let target = try Spaces.moveDestination(.selection(direction), from: 2, in: displays, requireActive: false)
+        #expect(target.id == id)
+        #expect(throws: WinchError.self) { try Spaces.moveDestination(.selection(direction), from: 2, in: displays) }
+    }
+}
+
+@Test func fileRedirectionAndReadErrorsDoNotSelectFocus() throws {
+    let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: #filePath))
+    defer { try? file.close() }
+    #expect(throws: WinchError.self) { try WindowInput.automatic.resolve(fd: file.fileDescriptor) }
+    let pipe = Pipe()
+    #expect(throws: WinchError.self) { try WindowInput.automatic.resolve(fd: pipe.fileHandleForWriting.fileDescriptor) }
+}
+
+@Test(arguments: [
+    ["inspect", "-json"], ["move", "desktop", "2"], ["increase", "vertical"], ["decrease", "horizontal"], ["snap", "left"], ["summon"],
+    ["undo"],
+])
+func multipleTargetsAreAccepted(_ args: [String]) throws {
+    #expect(try pipeline(args, "12\n7\n12").ids == [12, 7])
+}

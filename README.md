@@ -73,6 +73,67 @@ Use `winch -help` for the command list. `winch -check-accessibility` checks acce
 
 For shortcuts managed by Winch, use `winch` with the arguments below. Move and resize default to `-step 10` in whole screen points. A window belongs to the display containing most of its area.
 
+### Find and target windows
+
+`winch list` shows the window ID, app and title. `winch find` prints just the IDs, one per line. Try the search on its own first, then pipe it into a command to act on every match.
+
+```sh
+winch list
+winch find -app Safari -title GitHub
+winch find -app Safari -title GitHub | winch snap left
+winch find -app Terminal -visible | winch move desktop 3
+winch focused | winch inspect
+```
+
+Save an ID to keep working with the same window after focus changes.
+
+```sh
+id=$(winch focused)
+winch snap right -id "$id"
+winch undo -id "$id"
+winch focus -id "$id"
+```
+
+IDs are temporary. Winch checks the owner, app launch time and window ID during a batch. macOS can reuse an ID after a window closes, and a bare number cannot identify its former owner.
+
+**Filters**
+
+Combine filters on `list` or `find` to require every condition.
+
+| Filter | Match |
+| --- | --- |
+| `-app NAME` | Full app name, ignoring case |
+| `-title TEXT` | Part of the window title, ignoring case |
+| `-bundle ID`, `-pid PID` | Exact bundle identifier or process ID |
+| `-display N` | Display containing most of the window, numbered from 1 in the active display list |
+| `-desktop N` | Space number on its display, including inactive Spaces. Combine with `-display` to narrow it down |
+| `-visible` | On screen, even if covered |
+| `-hidden`, `-minimized` | App hidden or window minimized, respectively |
+
+By default Winch looks on active Spaces across displays, including hidden and minimized windows reported by regular apps. The focused window comes first, then on-screen windows from front to back, then remaining windows by ID. Apps that respond slowly may return incomplete results. On inactive Spaces, macOS may withhold titles or Accessibility controls. Use `focus` to switch to a window before changing its geometry if needed.
+
+**Pipelines**
+
+Pipe IDs into `inspect`, `move`, `summon`, `increase`, `decrease`, `snap` or `undo`. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
+
+Winch reads a pipe to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.
+
+With a terminal or `/dev/null`, window operations default to focus. Use `-focused` to ignore an inherited pipe or `-id ID` to select one window explicitly. For a file, use `cat ids | winch inspect`. Direct file redirection is rejected to avoid accidentally acting on the focused window.
+
+Commands exit 0 on success and 1 on error, including partial failure. With no matches, `find` exits 1 and `list` exits 0. An empty pipe succeeds except for direct `focus`. Shells usually report the last command’s status.
+
+**Output for scripts**
+
+```sh
+winch list | fzf | cut -f1 | winch summon
+winch list -json | jq -r '.[] | select(.frame.width > 1500) | .id' | winch snap center
+winch inspect -json
+```
+
+`list` writes tab-separated rows without a header. It escapes backslashes, tabs, carriage returns and newlines as `\\`, `\t`, `\r` and `\n`. Missing titles are empty. `inspect` shows details for the focused or selected windows.
+
+`list -json` returns an array. `inspect -json` returns an object for one requested ID and an array for zero or multiple distinct IDs, in input order. Each record includes `id`, `pid`, `app`, `bundle`, `title`, `frame` (`x`, `y`, `width`, `height` in screen points), `display`, `desktop`, `focused`, `visible`, `hidden`, `minimized` and `fullscreen`. Unavailable fields are omitted, including `desktop` for windows on multiple Spaces.
+
 ### Focus a window
 
 ```sh
