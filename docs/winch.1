@@ -73,8 +73,8 @@ Unavailable fields are omitted.
 and
 .Cm find
 require every supplied filter to match.
-They search active Spaces across displays, including hidden and minimized
-windows reported by regular applications.
+By default they search active Spaces across displays, including hidden
+and minimized windows reported by regular applications.
 The focused window comes first, followed by on-screen windows from front
 to back and remaining windows in ID order.
 .Bl -tag -width "-desktop number"
@@ -96,6 +96,11 @@ Combine with
 to select a particular display.
 Numbers start at 1 in Mission Control order and include full-screen Spaces.
 A window on multiple Spaces has no single desktop number.
+.It Fl desktop Cm all
+Search active and inactive Spaces across displays.
+Combine with
+.Fl display
+to limit the search to one display.
 .It Fl visible
 Match on-screen windows even when covered.
 .It Fl hidden
@@ -226,9 +231,9 @@ Print the version.
 Check Accessibility access without prompting.
 .El
 .Sh EXIT STATUS
-.Ex -std
 .Cm find
-also exits 1 when no windows match.
+exits 0 when windows match, 1 when none match and 2 on error.
+Other commands exit 0 on success and 1 on error.
 .Cm list
 succeeds with an empty result.
 A failed target makes the batch exit 1.

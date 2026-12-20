@@ -40,9 +40,11 @@ enum WinchEntryPoint {
         }
         do throws(WinchError) {
             if arguments.first == "list" || arguments.first == "find" {
-                guard let query = WindowQuery(arguments: arguments) else { return fail(CommandHelp.usageError(arguments.first)) }
-                guard accessibility(true) else { return fail(permissionMessage) }
-                return try query.run(Desktop.current().windowInfo(includeInactive: query.includeInactive, pid: query.pid))
+                guard let query = WindowQuery(arguments: arguments) else { throw WinchError(CommandHelp.usageError(arguments.first)) }
+                guard accessibility(true) else { throw WinchError(permissionMessage) }
+                let windows = try Desktop.current().windowInfo(
+                    includeInactive: query.includeInactive, pid: query.pid, matchesApplication: query.matchesApplication)
+                return try query.run(windows)
             }
             if arguments == ["focused"] {
                 guard accessibility(true) else { return fail(permissionMessage) }
@@ -54,7 +56,7 @@ enum WinchEntryPoint {
             if pipeline.ids != [], !accessibility(true) { return fail(permissionMessage) }
             return try pipeline.run()
         } catch {
-            return fail(error.message)
+            return fail(error.message, status: arguments.first == "find" ? 2 : 1)
         }
     }
 }

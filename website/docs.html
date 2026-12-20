@@ -152,6 +152,10 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 <td>Space number on its display, including inactive Spaces. Combine with <code>-display</code> to narrow it down</td>
 </tr>
 <tr>
+<td><code>-desktop all</code></td>
+<td>Search active and inactive Spaces across displays</td>
+</tr>
+<tr>
 <td><code>-visible</code></td>
 <td>On screen, even if covered</td>
 </tr>
@@ -165,7 +169,7 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 <p>Pipe IDs into <code>inspect</code>, <code>move</code>, <code>summon</code>, <code>increase</code>, <code>decrease</code>, <code>snap</code> or <code>undo</code>. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. When given IDs, <code>move desktop</code> sends windows without following them. Ordinary desktop moves still follow the focused window.</p>
 <p>Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.</p>
 <p>With a terminal or <code>/dev/null</code>, window operations default to focus. Use <code>-focused</code> to ignore an inherited pipe or <code>-id ID</code> to select one window explicitly. For a file, use <code>cat ids | winch inspect</code>. Direct file redirection is rejected to avoid accidentally acting on the focused window.</p>
-<p>Commands exit 0 on success and 1 on error, including partial failure. With no matches, <code>find</code> exits 1 and <code>list</code> exits 0. An empty pipe succeeds except for direct <code>focus</code>. Shells usually report the last command’s status.</p>
+<p><code>find</code> exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty <code>list</code> succeeds. An empty pipe succeeds except for direct <code>focus</code>. Shells usually report the last command’s status.</p>
 <p><strong>Output for scripts</strong></p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch list | fzf | cut -f1 | winch summon
 winch list -json | jq -r &#39;.[] | select(.frame.width &gt; 1500) | .id&#39; | winch snap center
