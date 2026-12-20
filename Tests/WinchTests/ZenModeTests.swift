@@ -316,6 +316,33 @@ func zenUnhidesApplicationsByTheirBackmostWindow(_ interleaved: Bool) throws {
     #expect(readsAfterRequest >= 2)
 }
 
+@Test func zenDiscardsOnlyConfirmedClosedWindowsWhenAccessibilityIncludesAnUnreadableElement() throws {
+    let launch = Date(timeIntervalSince1970: 12345)
+    let closed = WindowIdentity(pid: 100, id: 4, launchedAt: launch)
+    let unknown = WindowIdentity(pid: 100, id: 5, launchedAt: launch)
+    var record = ZenRestoreRecord(entries: [.init(change: .minimizeWindow(closed)), .init(change: .minimizeWindow(unknown))])
+    let snapshot = ZenWindowSnapshot<CGWindowID?>([nil], id: { $0 })
+    var saved = record
+    var queried: [CGWindowID] = []
+
+    #expect(throws: WinchError.self) {
+        try record.leave(
+            restore: { entry in
+                guard case .minimizeWindow(let window) = entry.change else { return .unavailable }
+                return restoreZenWindow(
+                    window.id, in: snapshot,
+                    windowExists: { id in
+                        queried.append(id)
+                        return id == closed.id ? false : nil
+                    },
+                    isMinimized: { _ in nil }, restore: { _ in Issue.record("Unexpected restore") })
+            }, checkpoint: { saved = $0 })
+    }
+    #expect(queried.sorted() == [closed.id, unknown.id])
+    #expect(saved.entries.map(\.change) == [.minimizeWindow(unknown)])
+    #expect(record == saved)
+}
+
 @Test func zenRestoresReadableWindowsAndRetriesMissingIDsFromAnIncompleteSnapshot() throws {
     let launch = Date(timeIntervalSince1970: 12345)
     let first = WindowIdentity(pid: 100, id: 4, launchedAt: launch)
@@ -327,7 +354,11 @@ func zenUnhidesApplicationsByTheirBackmostWindow(_ interleaved: Bool) throws {
     func restore(_ entry: ZenRestoreRecord.Entry) -> ZenChangeResult {
         guard case .minimizeWindow(let window) = entry.change else { return .unavailable }
         return restoreZenWindow(
-            window.id, in: snapshot, isMinimized: { _ in !restored.contains(window.id) },
+            window.id, in: snapshot,
+            windowExists: { id in
+                #expect(id == second.id)
+                return true
+            }, isMinimized: { _ in !restored.contains(window.id) },
             restore: { _ in restored.append(window.id) })
     }
 

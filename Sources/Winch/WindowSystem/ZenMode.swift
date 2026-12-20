@@ -51,10 +51,15 @@ struct ZenWindowSnapshot<T> {
 
 func restoreZenWindow<T>(
     _ id: CGWindowID, in windows: ZenWindowSnapshot<T>?, pendingThrough: Date? = nil,
+    windowExists: (CGWindowID) -> Bool? = { _ in nil },
     isMinimized: (T) -> Bool?, restore: (T) -> Void
 ) -> ZenChangeResult {
     guard let windows else { return .failed }
-    guard let window = windows[id] else { return windows.hasUnreadableIDs ? .failed : .unavailable }
+    guard let window = windows[id] else {
+        // An unrelated element without a window ID can outlive the window being restored.
+        if windows.hasUnreadableIDs && windowExists(id) != false { return .failed }
+        return .unavailable
+    }
     guard let minimized = isMinimized(window) else { return .failed }
     if !minimized && !ZenRestoreRecord.waitForPendingChange(through: pendingThrough, observed: { isMinimized(window) == true }) {
         return isMinimized(window) == false ? .unavailable : .failed
@@ -223,6 +228,9 @@ extension Desktop {
             guard zenApplication(identity.pid, launchedAt: identity.launchedAt) != nil else { return .unavailable }
             return restoreZenWindow(
                 identity.id, in: windows, pendingThrough: entry.pendingThrough,
+                windowExists: { id in
+                    CGWindowListCopyWindowInfo(.optionIncludingWindow, id).map { CFArrayGetCount($0) > 0 }
+                },
                 isMinimized: { $0.minimizedState }, restore: { _ = $0.restore() })
         }
     }
