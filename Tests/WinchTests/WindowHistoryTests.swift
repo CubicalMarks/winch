@@ -25,6 +25,34 @@ import Testing
     #expect(history.recentWindows == [source, destination, previous])
 }
 
+@Test func focusLastRequestsThePreviousWindowInBothDirections() throws {
+    let first = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
+    let second = WindowIdentity(pid: 200, id: 2, launchedAt: .distantPast)
+    var history = WindowHistory()
+    history.recordFocus(from: first, to: second)
+
+    var requested: [WindowIdentity] = []
+    try history.focusLast(from: second) { requested.append($0) }
+    try history.focusLast(from: first) { requested.append($0) }
+    #expect(requested == [first, second])
+    #expect(history.previousFocus == first)
+}
+
+@Test func failedFocusLastKeepsThePreviousTargetForRetry() {
+    let first = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
+    let second = WindowIdentity(pid: 200, id: 2, launchedAt: .distantPast)
+    var history = WindowHistory()
+    history.recordFocus(from: first, to: second)
+    let before = history
+    #expect(throws: WinchError.self) {
+        try history.focusLast(from: second) { target throws(WinchError) in
+            #expect(target == first)
+            throw WinchError("Could not switch to the selected desktop.")
+        }
+    }
+    #expect(history == before)
+}
+
 @Test func historySurvivesReopeningSharedMemoryAndRestoresEachWindowInOrder() throws {
     let region = "/winch-test-\(UUID().uuidString.prefix(16))"
     defer { _ = shm_unlink(region) }

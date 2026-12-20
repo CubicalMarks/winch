@@ -99,13 +99,6 @@ package struct Desktop {
         return WindowIdentity(pid: activeApplication.processIdentifier, id: id, launchedAt: launchedAt)
     }
 
-    package func visibleWindow(matching identity: WindowIdentity) -> Window? {
-        guard NSRunningApplication(processIdentifier: identity.pid)?.windowIdentityLaunchDate == identity.launchedAt else {
-            return nil
-        }
-        return visibleWindows().first { $0.pid == identity.pid && $0.id == identity.id }
-    }
-
     package var pointerLocation: CGPoint? {
         CGEvent(source: nil)?.location
     }

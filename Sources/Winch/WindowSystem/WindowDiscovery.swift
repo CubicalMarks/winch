@@ -143,16 +143,22 @@ extension Desktop {
 
     package func focusTarget() throws(WinchError) {
         try Self.withWindowHistory { (history) throws(WinchError) in
-            guard let target = selection, targetIsCurrent(target.identity) else { throw WinchError("Window unavailable.") }
             let source = focusedWindowIdentity
-            let identity = target.identity
-            let spaces = Spaces()
-            let other = spaces?.isWindowOnInactiveDesktop(identity.id) == true
-            let window = try windowForFocus(identity, app: target.app, onOtherSpace: other, spaces: spaces)
-            guard focus(window, for: identity.pid, timeout: Desktop.directFocusTimeout, visibleTarget: identity) else {
-                throw WinchError("Could not focus the window.")
-            }
-            history.recordFocus(from: source, to: identity)
+            let destination = try focusSelection()
+            history.recordFocus(from: source, to: destination)
         }
+    }
+
+    // The caller holds the history lock and records the change after focus succeeds.
+    package func focusSelection() throws(WinchError) -> WindowIdentity {
+        guard let target = selection, targetIsCurrent(target.identity) else { throw WinchError("Window unavailable.") }
+        let identity = target.identity
+        let spaces = Spaces()
+        let other = spaces?.isWindowOnInactiveDesktop(identity.id) == true
+        let window = try windowForFocus(identity, app: target.app, onOtherSpace: other, spaces: spaces)
+        guard focus(window, for: identity.pid, timeout: Desktop.directFocusTimeout, visibleTarget: identity) else {
+            throw WinchError("Could not focus the window.")
+        }
+        return identity
     }
 }

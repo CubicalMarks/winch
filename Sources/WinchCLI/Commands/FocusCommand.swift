@@ -26,17 +26,9 @@ enum FocusCommand: Equatable {
             case .direction(let direction):
                 focus(toward: direction, from: source, in: desktop, history: &history)
             case .last:
-                guard let previous = history.previousFocus, previous != source,
-                    let candidate = desktop.visibleWindow(matching: previous),
-                    let window = desktop.findWindow(candidate)
-                else {
-                    throw WinchError("No previous Winch-focused window is available.")
+                try history.focusLast(from: source) { previous throws(WinchError) in
+                    _ = try desktop.targeting(previous).focusSelection()
                 }
-
-                guard desktop.focus(window, for: candidate.pid, timeout: Desktop.directFocusTimeout, visibleTarget: previous) else {
-                    throw WinchError("The previous window could not be focused.")
-                }
-                history.recordFocus(from: source, to: previous)
             }
         }
     }
