@@ -1,5 +1,6 @@
 @preconcurrency import ApplicationServices
 import Winch
+import WinchOutput
 import WinchVersion
 
 package enum WinchSwitchEntryPoint {

@@ -83,6 +83,6 @@ func run(arguments: [String]) throws {
 do {
     try run(arguments: Array(CommandLine.arguments.dropFirst()))
 } catch {
-    HotkeyLog.report(error.localizedDescription)
+    reportHotkeyError(error.localizedDescription)
     exit(1)
 }

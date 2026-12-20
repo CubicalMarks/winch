@@ -1,4 +1,5 @@
 import Winch
+import WinchOutput
 import WinchVersion
 
 enum WinchEntryPoint {
