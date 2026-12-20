@@ -51,6 +51,16 @@ package struct WindowHistory: Codable, Equatable {
 
     package var recentWindows: [WindowIdentity] { recentFocus ?? [] }
 
+    package mutating func focusLast(
+        from source: WindowIdentity?, focus: (WindowIdentity) throws(WinchError) -> Void
+    ) throws(WinchError) {
+        guard let previous = previousFocus, previous != source else {
+            throw WinchError("No previous Winch-focused window is available.")
+        }
+        try focus(previous)
+        recordFocus(from: source, to: previous)
+    }
+
     package mutating func recordFocus(from source: WindowIdentity?, to destination: WindowIdentity) {
         guard source != destination else { return }
         previousFocus = source
