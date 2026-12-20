@@ -10,6 +10,7 @@ struct SwitchCandidate {
     let icon: NSImage?
     let size: CGSize
     var otherDesktop = false
+    var hiddenOrMinimized = false
     var application: NSRunningApplication?
     var kernelLaunch: Date?
 
@@ -293,7 +294,7 @@ extension Desktop {
             return SwitchCandidate(
                 identity: identity, title: title.flatMap { $0.isEmpty ? nil : $0 } ?? name,
                 applicationName: name, icon: icon, size: window.frame.size, otherDesktop: otherDesktops.contains(identity),
-                application: app, kernelLaunch: kernelLaunch
+                hiddenOrMinimized: hiddenOrMinimized.contains(identity), application: app, kernelLaunch: kernelLaunch
             )
         }
         timing?.mark("decorate_windows")

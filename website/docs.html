@@ -164,8 +164,8 @@ winch-switch -style=list</code></pre></div>
 </ul>
 <p><strong>Preview cache</strong></p>
 <p>The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear as soon as they’re ready, even if you haven’t selected the window.</p>
-<p>Each fresh capture immediately replaces the displayed thumbnail and is cached for next time. The new image fades in over the old one unless Reduce Motion is on.</p>
-<p>Winch prioritizes visible windows missing previews. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.</p>
+<p>Winch reuses on-screen thumbnails for five minutes. Older thumbnails stay visible while Winch refreshes them in the background. Off-screen windows keep their cached thumbnails. If a thumbnail is missing, Winch tries an off-screen capture and refreshes it the next time you open the picker with that window on-screen. If the picker sees a hidden or minimized window, it refreshes the thumbnail the next time it sees the window on-screen. The new image fades in over the old one unless Reduce Motion is on.</p>
+<p>Winch captures missing previews before refreshing older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.</p>
 <p><strong>Hold to switch</strong></p>
 <p>The <a href="#configuration">default hotkey config</a> includes both shortcuts. Command–Tab covers all desktops and Option–Tab covers active Spaces.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">cmd - tab : winch-switch -desktop=all -hold=cmd

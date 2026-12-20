@@ -148,9 +148,9 @@ winch-switch -style=list
 
 The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear as soon as they’re ready, even if you haven’t selected the window.
 
-Each fresh capture immediately replaces the displayed thumbnail and is cached for next time. The new image fades in over the old one unless Reduce Motion is on.
+Winch reuses on-screen thumbnails for five minutes. Older thumbnails stay visible while Winch refreshes them in the background. Off-screen windows keep their cached thumbnails. If a thumbnail is missing, Winch tries an off-screen capture and refreshes it the next time you open the picker with that window on-screen. If the picker sees a hidden or minimized window, it refreshes the thumbnail the next time it sees the window on-screen. The new image fades in over the old one unless Reduce Motion is on.
 
-Winch prioritizes visible windows missing previews. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.
+Winch captures missing previews before refreshing older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.
 
 **Hold to switch**
 

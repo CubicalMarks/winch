@@ -40,15 +40,25 @@ struct SwitchPreviewBatch<Image> {
         return true
     }
 
+    func hasPreview(_ id: WindowIdentity) -> Bool {
+        displayed[id] != nil || ready[id] != nil
+    }
+
     func capturePriority(for visible: [WindowIdentity]) -> [WindowIdentity] {
         let candidates = [selected] + visible.filter { $0 != selected }
-        return candidates.filter { displayed[$0] == nil } + candidates.filter { displayed[$0] != nil }
+        return candidates.filter { !hasPreview($0) } + candidates.filter(hasPreview)
     }
 }
 
 struct SwitchPreviewRequest {
     let identity: WindowIdentity
     let pixelSize: CGSize
+    enum Visibility { case onScreen, otherDesktop, hiddenOrMinimized }
+    var visibility: Visibility = .onScreen
+
+    func shouldReuseCache(isFresh: Bool) -> Bool {
+        isFresh || visibility != .onScreen
+    }
 }
 
 @MainActor
@@ -64,24 +74,28 @@ final class SwitchPreviewSession {
     private var preparation: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var activeCaptures = 0
-    private var attempted: Set<WindowIdentity> = []
+    private var handled: Set<WindowIdentity> = []
     private var readFromCache: Set<WindowIdentity> = []
-    private var freshCaptures: Set<WindowIdentity> = []
+    private var captureCount = 0
     private var stopped = false
     private let logTiming = ProcessInfo.processInfo.environment["WINCH_PREVIEW_TIMING"] == "1"
     private var openedAt: ContinuousClock.Instant?
 
     init(
         requests: [SwitchPreviewRequest], initial: [WindowIdentity], selected: WindowIdentity,
+        cache: SharedSwitchPreviewCache? = try? SharedSwitchPreviewCache.openForLoginSession(),
         publish: @escaping ([WindowIdentity: CGImage]) -> Void
     ) {
         let byIdentity = Dictionary(uniqueKeysWithValues: requests.map { ($0.identity, $0) })
-        let cache = try? SharedSwitchPreviewCache.openForLoginSession()
+        cache?.markForRefresh(Set(requests.filter { $0.visibility == .hiddenOrMinimized }.map(\.identity)))
         let opening = Set(initial).union([selected])
         var cached: [WindowIdentity: CGImage] = [:]
-        for (identity, data) in cache?.data(for: opening) ?? [:] {
-            guard let request = byIdentity[identity] else { continue }
-            cached[identity] = decodeSwitchPreview(data, fitting: request.pixelSize)
+        for (identity, entry) in cache?.entries(for: opening) ?? [:] {
+            guard let request = byIdentity[identity], let image = decodeSwitchPreview(entry.data, fitting: request.pixelSize) else {
+                continue
+            }
+            cached[identity] = image
+            if request.shouldReuseCache(isFresh: entry.isFresh) { handled.insert(identity) }
         }
         self.requests = byIdentity
         self.initial = initial
@@ -99,28 +113,36 @@ final class SwitchPreviewSession {
         let revealAt = opened + Self.initialPreviewBatchDelay
         if logTiming { openedAt = opened }
         trace("open cached=\(batch.displayed.count) visible=\(initial.count)")
+        scheduleCaptures()
         deadline = Task { [weak self] in
             try? await clock.sleep(until: revealAt)
             guard let self, !Task.isCancelled else { return }
             let displayedBefore = self.batch.displayed.count
             let changed = self.batch.reveal()
-            self.trace("reveal added=\(self.batch.displayed.count - displayedBefore) captured=\(self.freshCaptures.count)")
+            self.trace("reveal added=\(self.batch.displayed.count - displayedBefore) captured=\(self.captureCount)")
             if changed { self.publish(self.batch.displayed) }
         }
-        preparation = Task { [weak self] in
-            guard let self, !Task.isCancelled else { return }
-            // ScreenCaptureKit can list hidden windows separately from onscreen
-            // windows. Capture eligibility is still limited to the picker's IDs.
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
-                !Task.isCancelled
-            else {
-                if !Task.isCancelled { self.trace("list_failed") }
-                return
-            }
-            self.windows = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
-            self.trace("window_list count=\(self.windows.count) offscreen=\(self.windows.values.filter { !$0.isOnScreen }.count)")
-            self.scheduleCaptures()
+    }
+
+    private func prepareWindows() {
+        guard preparation == nil else { return }
+        // Include windows on other desktops. Only the picker's IDs are eligible for capture.
+        preparation = Task.detached(priority: .userInitiated) { [weak self] in
+            let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard !Task.isCancelled else { return }
+            await self?.didListWindows(content)
         }
+    }
+
+    private func didListWindows(_ content: SCShareableContent?) {
+        guard !stopped else { return }
+        guard let content else {
+            trace("list_failed")
+            return
+        }
+        windows = Dictionary(content.windows.map { ($0.windowID, $0) }, uniquingKeysWith: { first, _ in first })
+        trace("window_list count=\(windows.count) offscreen=\(windows.values.filter { !$0.isOnScreen }.count)")
+        scheduleCaptures()
     }
 
     func select(_ identity: WindowIdentity) {
@@ -132,34 +154,42 @@ final class SwitchPreviewSession {
 
     func stop() {
         stopped = true
-        trace("close captured=\(freshCaptures.count) remaining=\(activeCaptures)")
+        trace("close captured=\(captureCount) remaining=\(activeCaptures)")
         preparation?.cancel()
         deadline?.cancel()
     }
 
     private func seedFromCache(_ identity: WindowIdentity) {
         guard let cache, let request = requests[identity], readFromCache.insert(identity).inserted,
-            !freshCaptures.contains(identity), let data = cache.data(for: identity)
+            let entry = cache.entry(for: identity),
+            let image = decodeSwitchPreview(entry.data, fitting: request.pixelSize)
         else { return }
-        let size = request.pixelSize
-        Task { [weak self] in
-            let image = await Task.detached(priority: .userInitiated) { decodeSwitchPreview(data, fitting: size) }.value
-            guard let self, !self.stopped, !self.freshCaptures.contains(identity), let image else { return }
-            if self.batch.receive(image, for: identity) { self.publish(self.batch.displayed) }
-        }
+        if request.shouldReuseCache(isFresh: entry.isFresh) { handled.insert(identity) }
+        if batch.receive(image, for: identity) { publish(batch.displayed) }
+    }
+
+    var pendingCaptures: [WindowIdentity] {
+        batch.capturePriority(for: initial).filter { !handled.contains($0) && requests[$0] != nil }
     }
 
     private func scheduleCaptures() {
-        guard !stopped, !windows.isEmpty else { return }
-        // The reveal deadline controls presentation. Keep filling the cache
-        // for visible windows while the picker is open.
-        let priority = batch.capturePriority(for: initial)
+        guard !stopped else { return }
+        let priority = pendingCaptures
+        guard !priority.isEmpty else { return }
+        guard !windows.isEmpty else {
+            prepareWindows()
+            return
+        }
         for identity in priority {
             guard activeCaptures < 3 else { return }
             guard let request = requests[identity], let window = windows[identity.id],
-                window.owningApplication?.processID == identity.pid, attempted.insert(identity).inserted
+                window.owningApplication?.processID == identity.pid
             else { continue }
 
+            handled.insert(identity)
+            // Hidden and minimized windows can also be off-screen on the current desktop.
+            let provisional = !window.isOnScreen || request.visibility != .onScreen
+            if provisional && batch.hasPreview(identity) { continue }
             let wasVisible = batch.displayed[identity] != nil
             activeCaptures += 1
             Task { [weak self] in
@@ -174,7 +204,7 @@ final class SwitchPreviewSession {
                         + "shown_at_start=\(wasVisible ? 1 : 0) offscreen=\(window.isOnScreen ? 0 : 1) ok=\(image == nil ? 0 : 1)"
                 )
                 if let image {
-                    self.freshCaptures.insert(identity)
+                    self.captureCount += 1
                     if self.batch.receive(image, for: identity) {
                         self.publish(self.batch.displayed)
                     }
@@ -183,7 +213,7 @@ final class SwitchPreviewSession {
 
                 if let image, self.cache != nil {
                     let data = await Task.detached(priority: .utility) { encodeSwitchPreview(image) }.value
-                    if let data, !self.stopped { self.cache?.save(data, for: identity) }
+                    if let data, !self.stopped { self.cache?.save(data, for: identity, provisional: provisional) }
                 }
             }
         }

@@ -204,6 +204,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.finished else { return }
             self.preparePreviews()
+            self.previewSession?.start()
             if showPanel {
                 self.installContent()
                 self.presentPanel()
@@ -213,7 +214,6 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                     self.finish(nil, animated: false)
                 }
             }
-            self.previewSession?.start()
         }
         NSApp.run()
         if focusFailed { throw WinchError("The Winch switcher could not take keyboard focus.") }
@@ -225,9 +225,11 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         let candidates = model.candidates
         let requests = candidates.indices.compactMap { index -> SwitchPreviewRequest? in
             guard let size = layout.cards[index].preview else { return nil }
+            let candidate = candidates[index]
             return SwitchPreviewRequest(
-                identity: candidates[index].identity,
-                pixelSize: CGSize(width: size.width * backingScale, height: size.height * backingScale)
+                identity: candidate.identity,
+                pixelSize: CGSize(width: size.width * backingScale, height: size.height * backingScale),
+                visibility: candidate.hiddenOrMinimized ? .hiddenOrMinimized : (candidate.otherDesktop ? .otherDesktop : .onScreen)
             )
         }
         let selected = model.selected
