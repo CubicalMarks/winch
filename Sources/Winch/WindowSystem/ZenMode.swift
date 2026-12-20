@@ -186,6 +186,9 @@ extension Desktop {
             zenApplication(identity.pid, launchedAt: identity.launchedAt) == nil ? nil : readZenWindows(for: identity.pid)
         }
 
+        let overlay = minimizedApp == nil ? nil : focusBeforeRestore.flatMap { showZenOverlay(over: $0) }
+        defer { if let overlay { dismissZenOverlay(overlay) } }
+
         var restored: Set<ZenChange> = []
         try completeZenRestore(
             { () throws(WinchError) in

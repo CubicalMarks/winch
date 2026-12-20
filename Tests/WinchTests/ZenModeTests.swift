@@ -6,6 +6,15 @@ import Testing
 @testable import Winch
 @testable import WinchCLI
 
+@Test func zenOverlayUsesTheWindowRadiusWhenAvailable() {
+    #expect(zenCornerRadius([26, 26, 26, 26]) == 26)
+    #expect(zenCornerRadius([0, 0, 0, 0]) == 0)
+    #expect(zenCornerRadius(nil) == 16)
+    #expect(zenCornerRadius([12, 12, 0, 0]) == 16)
+    #expect(zenCornerRadius([12]) == 16)
+    #expect(zenCornerRadius([.infinity, .infinity, .infinity, .infinity]) == 16)
+}
+
 @Test func parsesZenAsAStandaloneToggle() {
     #expect(WindowCommand(arguments: ["zen"]) == .zen)
     #expect(WindowCommand(arguments: ["zen", "on"]) == nil)
