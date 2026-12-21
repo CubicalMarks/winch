@@ -8,13 +8,13 @@
 
 ## Philosophy
 
-Winch borrows from the Unix philosophy. Small tools that do one thing well and work together.
+Your desktop is yours to arrange. Winch leaves your windows where you put them, even as you open and close others.
 
-Each window operation is a command. Run it from a terminal, bind it to a keyboard shortcut, put it in a script, or combine it with other tools.
+Winch adds nothing to your menu bar. The switcher appears when you call it and disappears when you’re done.
 
-There’s no central configuration language to learn. Keyboard shortcuts are plain text, and their actions are shell commands.
+In the Unix tradition, Winch is a set of small tools that work together. Run a command in your terminal, pipe its output into another command or bind it to a key.
 
-Use the parts you like. Bring your own hotkey runner, use the built-in one, or skip shortcuts altogether.
+Shortcuts are shell commands in a plain text file. Use the built-in listener, bring your own or skip shortcuts entirely. The window commands work without a background service.
 
 ## Install
 
