@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-21
+
+### Added
+
+- Find windows by app, title, display or Space with `winch list` and `winch find`. Add `-desktop all` to search across Spaces. Use `winch focused` for the current window’s ID and `winch inspect -json` for details.
+- Pipe window IDs between commands or target a window with `-id`. For example, `winch find -app Safari | winch move desktop 2` sends matching windows to desktop 2 without switching Spaces. An empty pipe leaves windows untouched.
+- Use `winch find` in shell scripts. It exits with 0 for matches, 1 for no matches and 2 for an error.
+- Add `-smooth` to animate a move, snap, resize, summon or undo over 80 ms. Set a duration with `-smooth 150`. Winch respects Reduce Motion and skips animations on held-key repeats from `winch-hotkey`.
+- Try shortcuts with `winch-hotkey -watch` and copy the binding into your config. Use `-watch-cli` to stay in the terminal. Both modes intercept shortcuts while focused.
+- Check for updates in Winch.app or open the same menu from Terminal with `winch-manage`. Winch checks only when you ask.
+- Run `man winch` for the full command reference or use `winch find -help` for help with a single command.
+
+### Changed
+
+- `winch-switch` opens faster, uses the macOS accent color and shows desktop numbers on windows from other Spaces.
+- `winch focus last` shares history with the switcher and follows windows across Spaces. It skips closed windows and keeps temporarily unavailable ones for retry.
+- The starter shortcuts bind Shift–Command–Tab to `winch focus last` and animate snapping, centering, filling and undo. Updates preserve your existing shortcuts. To add the new binding, put `shift + cmd - tab : winch focus last` in your config and reload it.
+- The hotkey listener checks its log at startup and hourly, clearing it if it exceeds 128 KiB.
+
 ## 0.1.0 - 2026-12-20
 
 ### Added
