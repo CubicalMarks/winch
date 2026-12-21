@@ -22,6 +22,8 @@ struct SwitchPanelLayout {
     let cardInset: CGFloat = 6
     let titleHeight: CGFloat = 22
     let footerHeight: CGFloat = 44
+    private let area: CGRect
+    private let thumbnailWidth: CGFloat?
     let style: SwitchStyle
     let cards: [Card]
     let rows: [Range<Int>]
@@ -32,6 +34,8 @@ struct SwitchPanelLayout {
         area: CGRect, windows: [CGSize], thumbnailWidth: CGFloat?, style: SwitchStyle = .thumbnails,
         maximumWidth: CGFloat = .infinity
     ) {
+        self.area = area
+        self.thumbnailWidth = thumbnailWidth
         self.style = style
         let screenWidth = max(1, area.width - 2 * padding)
         // Use the display's usable size in points. On smaller displays, use
@@ -94,6 +98,10 @@ struct SwitchPanelLayout {
         let height = min(maxHeight, totalHeight)
         requiresScrolling = height < totalHeight
         frame = CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
+    }
+
+    func reflow(windows: [CGSize], maximumWidth: CGFloat = .infinity) -> SwitchPanelLayout {
+        SwitchPanelLayout(area: area, windows: windows, thumbnailWidth: thumbnailWidth, style: style, maximumWidth: maximumWidth)
     }
 
     private static func packRows(

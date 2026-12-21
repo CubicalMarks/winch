@@ -15,7 +15,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private let hold: SwitchHold?
     private let cycles: SwitchCycleSocket?
     private let showsPreviews: Bool
-    private var layout: SwitchPanelLayout { model.initialLayout }
+    private var layout: SwitchPanelLayout { model.fullLayout }
     private let backingScale: CGFloat
     private let fadeDuration: TimeInterval
     private var searchField: NSSearchField?
@@ -35,15 +35,10 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         fadeDuration: TimeInterval = 0, cycles: SwitchCycleSocket? = nil, style: SwitchStyle = .thumbnails
     ) {
         let previewWidth = showPreviews ? thumbnailWidth : nil
-        let initialLayout = SwitchPanelLayout(
+        let fullLayout = SwitchPanelLayout(
             area: area, windows: candidates.map(\.size), thumbnailWidth: previewWidth, style: style)
-        let makeLayout = { (windows: [CGSize]) in
-            SwitchPanelLayout(
-                area: area, windows: windows, thumbnailWidth: previewWidth, style: style,
-                maximumWidth: initialLayout.frame.width)
-        }
         model = PickerModel(
-            candidates: candidates, selected: initialIndex, layout: initialLayout, isSearching: hold == nil, makeLayout: makeLayout)
+            candidates: candidates, selected: initialIndex, layout: fullLayout, isSearching: hold == nil)
         self.hold = hold
         self.cycles = cycles
         showsPreviews = showPreviews
@@ -86,14 +81,13 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         panel.contentView = container
     }
 
+    private var searchFieldFrame: CGRect {
+        let width = max(1, min(320, layout.frame.width - 2 * layout.padding))
+        return CGRect(x: (layout.frame.width - width) / 2, y: 12, width: width, height: 24)
+    }
+
     private func installSearchField(in container: NSView) -> NSSearchField {
-        let searchWidth = max(1, min(320, container.bounds.width - 2 * layout.padding))
-        let searchHeight: CGFloat = 24
-        let search = NSSearchField(
-            frame: CGRect(
-                x: (container.bounds.width - searchWidth) / 2, y: 12,
-                width: searchWidth, height: searchHeight
-            ))
+        let search = NSSearchField(frame: searchFieldFrame)
         search.placeholderString = "Search windows"
         search.setAccessibilityLabel("Search windows")
         search.alphaValue = 0
@@ -232,6 +226,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     func appendRecovered(_ windows: [SwitchCandidate]) {
         guard !finished, model.appendRecovered(windows) else { return }
         panel.setFrame(layout.frame, display: true)
+        searchField?.frame = searchFieldFrame
         previewSession?.stop()
         preparePreviews()
         previewSession?.start()
@@ -403,8 +398,7 @@ private struct WindowSearchField {
 @MainActor
 final class PickerModel: ObservableObject {
     private(set) var candidates: [SwitchCandidate]
-    private(set) var initialLayout: SwitchPanelLayout
-    private let makeLayout: ([CGSize]) -> SwitchPanelLayout
+    private(set) var fullLayout: SwitchPanelLayout
     private lazy var searchFields = candidates.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
     private(set) var displayedIndices: [Int]
     private(set) var layout: SwitchPanelLayout
@@ -422,15 +416,13 @@ final class PickerModel: ObservableObject {
     var selectionChanged: ((WindowIdentity) -> Void)?
 
     init(
-        candidates: [SwitchCandidate], selected: Int, layout: SwitchPanelLayout, isSearching: Bool = true,
-        makeLayout: @escaping ([CGSize]) -> SwitchPanelLayout
+        candidates: [SwitchCandidate], selected: Int, layout: SwitchPanelLayout, isSearching: Bool = true
     ) {
         self.candidates = candidates
         self.selected = selected
         self.layout = layout
         self.isSearching = isSearching
-        initialLayout = layout
-        self.makeLayout = makeLayout
+        fullLayout = layout
         displayedIndices = Array(candidates.indices)
     }
 
@@ -441,7 +433,7 @@ final class PickerModel: ObservableObject {
         objectWillChange.send()
         searchFields += missing.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
         candidates += missing
-        initialLayout = makeLayout(candidates.map(\.size))
+        fullLayout = fullLayout.reflow(windows: candidates.map(\.size))
         filterCandidates(keepSelection: true)
         return true
     }
@@ -450,7 +442,7 @@ final class PickerModel: ObservableObject {
         let terms = WindowSearchField.normalize(query).split(whereSeparator: \.isWhitespace)
         if terms.isEmpty {
             displayedIndices = Array(candidates.indices)
-            layout = initialLayout
+            layout = fullLayout
             return
         }
 
@@ -469,8 +461,10 @@ final class PickerModel: ObservableObject {
         }.sorted {
             ($0.phraseCost, $0.termCost, $0.index) < ($1.phraseCost, $1.termCost, $1.index)
         }.map(\.index)
-        if displayedIndices != matches {
-            layout = matches.elementsEqual(candidates.indices) ? initialLayout : makeLayout(matches.map { candidates[$0].size })
+        if keepSelection || displayedIndices != matches {
+            layout =
+                matches.elementsEqual(candidates.indices)
+                ? fullLayout : fullLayout.reflow(windows: matches.map { candidates[$0].size }, maximumWidth: fullLayout.frame.width)
         }
         displayedIndices = matches
         if keepSelection && matches.contains(selected) { return }

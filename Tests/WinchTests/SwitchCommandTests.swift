@@ -59,16 +59,20 @@ func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
 }
 
 @MainActor
+private func listPicker(_ candidates: [SwitchCandidate]) -> PickerModel {
+    let layout = SwitchPanelLayout(
+        area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: candidates.map(\.size), thumbnailWidth: nil, style: .list)
+    return PickerModel(candidates: candidates, selected: 0, layout: layout)
+}
+
+@MainActor
 @Test func switchSearchPreservesWindowOrderAndSelection() {
     let candidates = [
         SwitchCandidate(identity: identity(1), title: "Budget 2027", applicationName: "Numbers", icon: nil, size: .zero),
         SwitchCandidate(identity: identity(2), title: "Launch checklist", applicationName: "Safari", icon: nil, size: .zero),
         SwitchCandidate(identity: identity(3), title: "Launch budget", applicationName: "Safari", icon: nil, size: .zero),
     ]
-    let makeLayout = { (windows: [CGSize]) in
-        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
-    }
-    let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
+    let model = listPicker(candidates)
     model.query = "SAFARI launch"
     #expect(model.displayedIndices == [1, 2])
     #expect(model.selected == 1)
@@ -88,10 +92,7 @@ func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
     let candidates = titles.enumerated().map { index, title in
         SwitchCandidate(identity: identity(UInt32(index + 1)), title: title, applicationName: "Notes", icon: nil, size: .zero)
     }
-    let makeLayout = { (windows: [CGSize]) in
-        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
-    }
-    let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
+    let model = listPicker(candidates)
     model.query = "LAUNCH"
     #expect(model.displayedIndices == [3, 2, 4, 1, 0])
     #expect(model.selected == 3 && model.selectedPosition == 0)
@@ -108,10 +109,7 @@ func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
     let candidates = titles.enumerated().map { index, title in
         SwitchCandidate(identity: identity(UInt32(index + 1)), title: title, applicationName: "Notes", icon: nil, size: .zero)
     }
-    let makeLayout = { (windows: [CGSize]) in
-        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
-    }
-    let model = PickerModel(candidates: candidates, selected: 0, layout: makeLayout(candidates.map(\.size)), makeLayout: makeLayout)
+    let model = listPicker(candidates)
     model.query = "LAUNCH budget"
     #expect(model.displayedIndices == [3, 2, 4, 0, 1])
     #expect(model.selected == 3 && model.selectedPosition == 0)
@@ -243,16 +241,29 @@ func switcherKeepsSiblingWindowsAfterAnIncompleteIDRead(_ timeout: Bool) throws 
 }
 
 @MainActor
+@Test(arguments: [SwitchStyle.thumbnails, .icons, .list])
+func recoveredWindowsReflowLikeOpeningWithAllWindows(_ style: SwitchStyle) {
+    let area = CGRect(x: 100, y: 50, width: 1440, height: 900)
+    let windows = (1...4).map { id in
+        SwitchCandidate(
+            identity: identity(UInt32(id)), title: "Window \(id)", applicationName: "Terminal", icon: nil,
+            size: CGSize(width: 1280, height: 720))
+    }
+    let initial = SwitchPanelLayout(area: area, windows: [windows[0].size], thumbnailWidth: 240, style: style)
+    let model = PickerModel(candidates: [windows[0]], selected: 0, layout: initial)
+    #expect(model.appendRecovered(windows))
+    let expected = SwitchPanelLayout(area: area, windows: windows.map(\.size), thumbnailWidth: 240, style: style)
+    #expect(model.layout.frame == expected.frame)
+    #expect(model.layout.rows == expected.rows)
+    #expect(model.selected == 0)
+}
+
+@MainActor
 @Test func recoveredWindowsPreserveSelectionAndSearch() {
     let candidates = (1...3).map { id in
         SwitchCandidate(identity: identity(UInt32(id)), title: "Window \(id)", applicationName: "Terminal", icon: nil, size: .zero)
     }
-    let makeLayout = { (windows: [CGSize]) in
-        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
-    }
-    let model = PickerModel(
-        candidates: Array(candidates.prefix(2)), selected: 0,
-        layout: makeLayout([.zero, .zero]), makeLayout: makeLayout)
+    let model = listPicker(Array(candidates.prefix(2)))
     model.query = "Terminal"
     model.moveRow(1)
     #expect(model.appendRecovered(candidates))
