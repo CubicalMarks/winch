@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Darwin
 import Foundation
@@ -77,6 +78,15 @@ func switcherOnlyClosesOrQuitsOnDeliberateHeldPresses(_ key: String) {
     #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: true) == .ignoreRepeat)
     #expect(SwitchHeldKey.action(key, holding: true, searching: true, repeating: false) == nil)
     #expect(SwitchHeldKey.action(key, holding: false, searching: false, repeating: false) == nil)
+}
+
+@Test func confirmingCloseDoesNotRequireSiblingWindowIDs() {
+    // Application elements give us distinct AX handles without requiring window access.
+    let target = AccessibleWindow(AXUIElementCreateApplication(getpid()))
+    let sibling = AccessibleWindow(AXUIElementCreateApplication(getppid()))
+    #expect(!SwitchRemoval.confirmsClose(of: target, in: nil))
+    #expect(!SwitchRemoval.confirmsClose(of: target, in: [sibling, target]))
+    #expect(SwitchRemoval.confirmsClose(of: target, in: [sibling]))
 }
 
 @MainActor
@@ -710,6 +720,20 @@ func scrollingAwayDisablesCloseAndQuitWithoutChangingSelection(_ style: SwitchSt
     let top = layout.padding + layout.cards[0].height
     #expect(!layout.isVisible(0, in: top..<(top + 20)))
     #expect(layout.isVisible(1, in: top..<(top + 20)))
+}
+
+@MainActor
+@Test func closingNinthCardScrollsToItsReplacementAfterReflow() {
+    let windows = pickerWindows(11)
+    let model = PickerModel(
+        candidates: windows, selected: 8, area: CGRect(x: 0, y: 0, width: 1200, height: 720), thumbnailWidth: 280, isSearching: false)
+    model.updateViewport(0..<(model.layout.frame.height - model.layout.footerHeight))
+    let before = model.scrollSelection
+    #expect(model.visibleSelection == windows[8].identity)
+    #expect(model.remove(.close(windows[8].identity)))
+    #expect(model.selected == 8 && model.visibleSelection == nil)
+    #expect(model.scrollSelection != before)
+    #expect(model.scrollSelection?.rowStart == 8)
 }
 
 @MainActor

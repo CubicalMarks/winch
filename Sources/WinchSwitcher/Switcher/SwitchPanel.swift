@@ -3,6 +3,8 @@ import Carbon.HIToolbox
 import SwiftUI
 import Winch
 
+private let pickerTransitionDuration: TimeInterval = 0.12
+
 enum SwitchHeldKey: String {
     case search = "s"
     case close = "w"
@@ -94,8 +96,12 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     }
 
     private var searchFieldFrame: CGRect {
-        let width = max(1, min(320, layout.frame.width - 2 * layout.padding))
-        return CGRect(x: (layout.frame.width - width) / 2, y: 12, width: width, height: 24)
+        let width = max(1, min(320, panel.frame.width - 2 * layout.padding))
+        return CGRect(x: (panel.frame.width - width) / 2, y: 12, width: width, height: 24)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        searchField?.frame = searchFieldFrame
     }
 
     private func installSearchField(in container: NSView) -> NSSearchField {
@@ -260,7 +266,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         pendingRemoval = removal
         let deadline = ContinuousClock.now + .seconds(2)
         confirmation = Task { [weak self] in
-            let removed = await waitForSwitchRemoval(until: deadline, confirmed: confirmed)
+            let removed = await SwitchRemoval.waitForConfirmation(until: deadline, confirmed: confirmed)
             guard let self, !self.finished else { return }
             self.pendingRemoval = nil
             guard removed else { return }
@@ -269,8 +275,15 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     }
 
     private func refreshLayout() {
-        panel.setFrame(layout.frame, display: true)
-        searchField?.frame = searchFieldFrame
+        if panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = pickerTransitionDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                panel.animator().setFrame(layout.frame, display: true)
+            }
+        } else {
+            panel.setFrame(layout.frame, display: true)
+        }
         preparePreviews()
     }
 
@@ -630,6 +643,18 @@ final class PickerModel: ObservableObject {
         return displayedIndices.firstIndex(of: selected)
     }
 
+    struct ScrollSelection: Equatable {
+        let position: Int
+        let rowStart: Int
+        let query: String
+    }
+
+    var scrollSelection: ScrollSelection? {
+        // Closing a card can repack the rows without changing the selected index.
+        guard let position = selectedPosition, let row = layout.rows.first(where: { $0.contains(position) }) else { return nil }
+        return ScrollSelection(position: position, rowStart: row.lowerBound, query: query)
+    }
+
     func moveRow(_ offset: Int) {
         if let position = selectedPosition, let next = layout.adjacentCard(from: position, rowOffset: offset) {
             selected = displayedIndices[next]
@@ -669,16 +694,10 @@ private struct CardHighlight: ViewModifier {
 }
 
 private struct PickerGrid: View {
-    private struct ScrollSelection: Equatable {
-        let position: Int?
-        let query: String
-    }
-
     private static let panelCornerRadius: CGFloat = 19
     private static let panelBorderOpacity = 0.15
     private static let thumbnailCornerRadius: CGFloat = 4
     private static let thumbnailBackgroundOpacity = 0.32
-    private static let previewFadeDuration: TimeInterval = 0.12
 
     @ObservedObject var model: PickerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -704,10 +723,8 @@ private struct PickerGrid: View {
                     } action: { _, bounds in
                         model.updateViewport(bounds)
                     }
-                    .onChange(of: ScrollSelection(position: model.selectedPosition, query: model.query), initial: true) { _, selection in
-                        if let position = selection.position, let row = layout.rows.first(where: { $0.contains(position) }) {
-                            reader.scrollTo(row.lowerBound)
-                        }
+                    .onChange(of: model.scrollSelection, initial: true) { _, selection in
+                        if let selection { reader.scrollTo(selection.rowStart) }
                     }
                 }
             } else {
@@ -831,7 +848,7 @@ private struct PickerGrid: View {
         return ZStack {
             Color(cgColor: switchPreviewMatte).opacity(Self.thumbnailBackgroundOpacity)
             if let preview {
-                SwitchThumbnail(image: preview, duration: reduceMotion ? 0 : Self.previewFadeDuration)
+                SwitchThumbnail(image: preview, duration: reduceMotion ? 0 : pickerTransitionDuration)
                     .frame(width: size.width, height: size.height)
                     .transition(reduceMotion ? .identity : .opacity)
             } else {
@@ -840,7 +857,7 @@ private struct PickerGrid: View {
         }
         .frame(width: size.width, height: size.height)
         .clipShape(RoundedRectangle(cornerRadius: Self.thumbnailCornerRadius))
-        .animation(reduceMotion ? nil : .easeOut(duration: Self.previewFadeDuration), value: preview != nil)
+        .animation(reduceMotion ? nil : .easeOut(duration: pickerTransitionDuration), value: preview != nil)
         .id(candidate.identity)
     }
 

@@ -63,35 +63,38 @@ enum SwitchRemoval: Equatable {
         case .close(let identity):
             let windows = Desktop.readAccessibleWindows(for: identity.pid, budget: .init(duration: .milliseconds(100)))
             guard let window = windows?.first(where: { $0.id == identity.id }), window.requestClose() else { return nil }
+            let target = SwitchAccessibilityWindow(window: window)
             return { remaining in
                 if app.isTerminated { return true }
-                return await Self.isClosed(identity, remaining: remaining)
+                return await Self.isClosed(target, pid: identity.pid, remaining: remaining)
             }
         }
     }
 
     @concurrent
-    private static func isClosed(_ identity: WindowIdentity, remaining: Duration) async -> Bool {
+    private static func isClosed(_ target: SwitchAccessibilityWindow, pid: pid_t, remaining: Duration) async -> Bool {
         let budget = AccessibilityReadBudget(duration: min(remaining, .milliseconds(100)))
-        guard let windows = Desktop.readAccessibleWindows(for: identity.pid, budget: budget) else { return false }
-        return windows.allSatisfy { window in
-            guard let id = window.id else { return false }
-            return id != identity.id
-        }
+        return confirmsClose(of: target.window, in: Desktop.readAccessibleWindows(for: pid, budget: budget))
     }
-}
 
-@MainActor
-func waitForSwitchRemoval(
-    until deadline: ContinuousClock.Instant, confirmed: @MainActor (Duration) async -> Bool
-) async -> Bool {
-    while !Task.isCancelled {
-        let remaining = ContinuousClock.now.duration(to: deadline)
-        guard remaining > .zero else { break }
-        if await confirmed(remaining) { return true }
-        try? await Task.sleep(until: min(deadline, ContinuousClock.now + .milliseconds(50)), clock: .continuous)
+    static func confirmsClose(of target: AccessibleWindow, in windows: [AccessibleWindow]?) -> Bool {
+        // Compare the exact element we pressed. Unrelated windows may have unreadable IDs.
+        guard let windows else { return false }
+        return !windows.contains(where: target.matches)
     }
-    return false
+
+    @MainActor
+    static func waitForConfirmation(
+        until deadline: ContinuousClock.Instant, confirmed: @MainActor (Duration) async -> Bool
+    ) async -> Bool {
+        while !Task.isCancelled {
+            let remaining = ContinuousClock.now.duration(to: deadline)
+            guard remaining > .zero else { break }
+            if await confirmed(remaining) { return true }
+            try? await Task.sleep(until: min(deadline, ContinuousClock.now + .milliseconds(50)), clock: .continuous)
+        }
+        return false
+    }
 }
 
 func orderedSwitchWindows(
