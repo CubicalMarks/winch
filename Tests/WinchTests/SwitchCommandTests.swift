@@ -251,31 +251,9 @@ func switcherKeepsSiblingWindowsAfterAnIncompleteIDRead(_ timeout: Bool) throws 
     #expect(snapshot.titles[1] == (timeout ? nil : "First"))
 }
 
-@Test func switcherRecoversMinimizedWindowOnInactiveDesktop() throws {
-    let request = SwitchAppRequest(pid: 10, visible: [1], inactive: [3], hidden: false)
-    let initial = readSwitchAppSnapshots(
-        [request], budgetExpired: { false }, windowsForApp: { _ -> [DiscoveryWindowFixture]? in nil })
-    let retry = switchRetryRequests([request], snapshots: initial)
-    let recovered = readSwitchAppSnapshots(
-        retry, budgetExpired: { false },
-        windowsForApp: { _ in
-            [
-                DiscoveryWindowFixture(isMinimized: false, readID: { 1 }, readTitle: { "Visible" }),
-                DiscoveryWindowFixture(isMinimized: true, readID: { 3 }, readTitle: { "Minimized" }),
-            ]
-        })
-    let windows = try #require(recovered[10]?.restorable)
-    #expect(windows.map(\.id) == [3])
-    let window = try #require(windows.first)
-    #expect(
-        offscreenSwitchWindow(
-            pid: window.pid, id: window.id, frame: window.frame, scope: .all,
-            belongsToInactiveSpace: true, includesFrame: { _ in false })?.otherDesktop == true)
-}
-
 @Test(arguments: [true, false])
 func switcherRecoversMinimizedWindowsAfterAnIncompleteRead(_ hasSibling: Bool) {
-    let request = SwitchAppRequest(pid: 10, visible: hasSibling ? [1] : [], inactive: [], hidden: false)
+    let request = SwitchAppRequest(pid: 10, visible: hasSibling ? [1] : [], inactive: [3], hidden: false)
     let initial = readSwitchAppSnapshots(
         [request], budgetExpired: { false },
         windowsForApp: { _ -> [DiscoveryWindowFixture]? in
@@ -285,8 +263,13 @@ func switcherRecoversMinimizedWindowsAfterAnIncompleteRead(_ hasSibling: Bool) {
     let retry = switchRetryRequests([request], snapshots: initial)
     let recovered = readSwitchAppSnapshots(
         retry, budgetExpired: { false },
-        windowsForApp: { _ in [DiscoveryWindowFixture(isMinimized: true, readID: { 2 }, readTitle: { nil })] })
-    #expect(recovered[10]?.restorable.map(\.id) == [2])
+        windowsForApp: { _ in
+            [1, 2, 3].map { id in
+                DiscoveryWindowFixture(isMinimized: id != 1, readID: { CGWindowID(id) }, readTitle: { nil })
+            }
+        })
+    // Include the minimized window on the inactive desktop, but skip the visible sibling.
+    #expect(recovered[10]?.restorable.map(\.id) == [2, 3])
 }
 
 @MainActor
@@ -647,9 +630,9 @@ private func identity(_ id: UInt32, pid: pid_t = 100) -> WindowIdentity {
 @MainActor
 @Test(arguments: [false, true])
 func delayedRecoveryDoesNotReintroduceClosedWindows(_ quit: Bool) {
-    let a = SwitchCandidate(identity: identity(1), title: "Closing", applicationName: "Editor", icon: nil, size: .zero)
-    let b = SwitchCandidate(identity: identity(2, pid: 200), title: "Keeping", applicationName: "Mail", icon: nil, size: .zero)
-    let sibling = SwitchCandidate(identity: identity(3), title: "Sibling", applicationName: "Editor", icon: nil, size: .zero)
+    let windows = pickerWindows(2)
+    let (a, sibling) = (windows[0], windows[1])
+    let b = SwitchCandidate(identity: identity(3, pid: 200), title: "Mail", applicationName: "Mail", icon: nil, size: .zero)
     let model = listPicker([a, b])
     #expect(model.remove(quit ? .quit(a.identity.pid) : .close(a.identity)))
     let added = model.appendRecovered([a, b, sibling])
@@ -673,13 +656,14 @@ func delayedRecoveryDoesNotReintroduceClosedWindows(_ quit: Bool) {
 }
 
 @MainActor
-@Test func scrollingLoadsUnselectedRowsAndTracksFilteredResults() {
-    let windows = (1...20).map { id in
+@Test func scrolledPreviewsSurviveReflowAndFollowSearch() {
+    let windows = (1...21).map { id in
         SwitchCandidate(
             identity: identity(UInt32(id)), title: "Window \(id)", applicationName: id.isMultiple(of: 2) ? "Mail" : "Notes", icon: nil,
             size: .zero)
     }
-    let model = PickerModel(candidates: windows, selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500), thumbnailWidth: 280)
+    let model = PickerModel(
+        candidates: Array(windows.prefix(20)), selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500), thumbnailWidth: 280)
     let layout = model.layout
     var visible: [CGWindowID] = []
     var nearby: [CGWindowID] = []
@@ -691,6 +675,11 @@ func delayedRecoveryDoesNotReintroduceClosedWindows(_ quit: Bool) {
     model.updateViewport(top..<(top + 2 * layout.cards[0].height + layout.spacing))
     #expect(visible == [3, 4] && nearby == [2, 5])
     #expect(model.selected == 0)
+    #expect(model.remove(.close(windows[19].identity)))
+    #expect(model.previewViewport.visible.map(\.id) == [3, 4])
+    #expect(model.appendRecovered([windows[20]]))
+    #expect(model.previewViewport.visible.map(\.id) == [3, 4])
+    #expect(model.previewViewport.prefetch.map(\.id) == [2, 5])
     model.query = "Mail"
     #expect(visible == [6, 8] && nearby == [4, 10])
     model.query = "missing"
@@ -734,25 +723,4 @@ func scrollingAwayDisablesCloseAndQuitWithoutChangingSelection(_ style: SwitchSt
     #expect(model.selected == 8 && model.visibleSelection == nil)
     #expect(model.scrollSelection != before)
     #expect(model.scrollSelection?.rowStart == 8)
-}
-
-@MainActor
-@Test func reflowKeepsTheScrolledPreviewViewport() {
-    let windows = pickerWindows(30)
-    let model = PickerModel(candidates: windows, selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500), thumbnailWidth: 280)
-    let layout = model.layout
-    #expect(model.previewViewport.visible.first == windows[0].identity)
-    let stride = layout.cards[0].height + layout.spacing
-    let top = layout.padding + 12 * stride
-    model.updateViewport(top..<(top + 2 * stride + 1))
-    let visible = model.previewViewport.visible
-    let nearby = model.previewViewport.prefetch
-    #expect(visible.map(\.id) == [13, 14, 15])
-    #expect(nearby.map(\.id) == [12, 16])
-    #expect(model.remove(.close(windows[29].identity)))
-    #expect(model.previewViewport.visible == visible)
-    let recovered = SwitchCandidate(identity: identity(31), title: "Recovered", applicationName: "Editor", icon: nil, size: .zero)
-    #expect(model.appendRecovered([recovered]))
-    #expect(model.previewViewport.visible == visible)
-    #expect(model.previewViewport.prefetch == nearby)
 }

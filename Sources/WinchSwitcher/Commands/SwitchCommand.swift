@@ -50,6 +50,7 @@ struct SwitchCommand: Equatable {
         Keys
           Tab or arrows to select, Return to switch, Escape to cancel.
           With -hold, W closes the selected window and Q quits its app.
+          W can close windows on other Spaces without switching to them.
           Type to search by app or title. With -hold, press S first, then
           release the modifier and type. Selecting a minimized window restores it.
         """

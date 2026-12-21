@@ -230,7 +230,7 @@ winch-switch -style=list</code></pre></div>
 <p><strong>Choose windows</strong></p>
 <ul>
 <li><code>-desktop=current</code> (default) includes active Spaces on all displays. <code>-desktop=screen</code> limits results to the picker display’s active Space. Both include hidden apps. Selecting a hidden or minimized window unhides its app or restores it from the Dock and focuses it.</li>
-<li><code>-desktop=all</code> uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. A small number beside the title identifies an inactive Space when the window belongs to just one. Inactive windows may show only the app name until macOS supplies a title or preview.</li>
+<li><code>-desktop=all</code> uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. A small number beside the title identifies an inactive Space when the window belongs to just one. Inactive windows may show only the app name until macOS supplies a title or preview. <strong>W</strong> can close a window on another Space without switching to it. If Winch can’t reach the window’s close button, it leaves the window alone.</li>
 <li>Visible windows on active Spaces come first, then visible windows elsewhere, then minimized and hidden windows. Each group sorts by focus, recency and macOS front-to-back order. <code>-app</code> keeps each app’s highest-ranked window. Login-session shared memory tracks up to 32 recent window identities.</li>
 </ul>
 <p><strong>Appearance and permissions</strong></p>

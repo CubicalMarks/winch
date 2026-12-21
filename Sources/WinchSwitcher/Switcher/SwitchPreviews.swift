@@ -205,11 +205,11 @@ final class SwitchPreviewSession {
         readFromCache.formUnion(unread)
         var cached: [WindowIdentity: CGImage] = [:]
         for (identity, entry) in cache?.entries(for: unread) ?? [:] {
-            guard let request = requests[identity], let image = decodeSwitchPreview(entry.data, fitting: request.pixelSize) else {
-                continue
-            }
+            guard let request = requests[identity] else { continue }
+            let decoded = decodeSwitchPreview(entry.data, fitting: request.pixelSize)
+            guard let image = usablePreview(decoded, provisional: entry.state == .provisional) else { continue }
             cached[identity] = image
-            if entry.isFresh || request.visibility != .onScreen { handled.insert(identity) }
+            if entry.state == .fresh || request.visibility != .onScreen { handled.insert(identity) }
         }
         return cached
     }
@@ -251,8 +251,9 @@ final class SwitchPreviewSession {
                 // Skip queued work on dismissal but let submitted screenshots finish.
                 guard self?.state == .running else { return }
                 let jobStarted = ContinuousClock.now
-                let image = await captureSwitchPreview(window, fitting: request.pixelSize)
+                let capture = await captureSwitchPreview(window, fitting: request.pixelSize)
                 guard let self, !Task.isCancelled, self.state == .running else { return }
+                let image = usablePreview(capture, provisional: provisional)
                 self.activeCaptures -= 1
                 self.trace(
                     "capture duration_ms=\(Self.milliseconds(since: jobStarted)) "
@@ -311,6 +312,39 @@ final class SwitchCaptureDrain {
             // ScreenCaptureKit's async continuations resume on the main actor.
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.005))
         }
+    }
+}
+
+// Off-screen captures can return a uniform placeholder. Check for detail
+// at low resolution, allowing for minor compression noise.
+func usablePreview(_ image: CGImage?, provisional: Bool) -> CGImage? {
+    guard provisional, let image else { return image }
+    let side = 32
+    var samples = [UInt8](repeating: 0, count: side * side)
+    return samples.withUnsafeMutableBytes { pixels in
+        guard
+            let context = CGContext(
+                data: pixels.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return image }
+        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        context.setFillColor(switchPreviewMatte)
+        context.fill(bounds)
+        context.draw(image, in: bounds)
+        // Rounded corners expose the matte even on a blank window.
+        let corner = 4
+        var low = UInt8.max
+        var high = UInt8.min
+        for y in 0..<side {
+            let inset = y < corner || y >= side - corner ? corner : 0
+            for x in inset..<(side - inset) {
+                let value = pixels[y * side + x]
+                low = min(low, value)
+                high = max(high, value)
+                if high - low > 3 { return image }
+            }
+        }
+        return nil
     }
 }
 

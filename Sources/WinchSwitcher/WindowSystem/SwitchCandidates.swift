@@ -54,26 +54,29 @@ enum SwitchRemoval: Equatable {
     // A successful request can still lead to a save prompt. Wait for the app to
     // confirm the window is gone before changing the picker.
     @MainActor
-    func request(for candidate: SwitchCandidate) -> (@MainActor (Duration) async -> Bool)? {
-        guard let app = candidate.liveApplication else { return nil }
+    func request(for candidate: SwitchCandidate) async -> (@MainActor (Duration) async -> Bool)? {
+        guard !Task.isCancelled, includes(candidate.identity), let app = candidate.liveApplication else { return nil }
         switch self {
         case .quit:
             guard app.terminate() else { return nil }
             return { _ in app.isTerminated }
         case .close(let identity):
-            let windows = Desktop.readAccessibleWindows(for: identity.pid, budget: .init(duration: .milliseconds(100)))
-            guard let window = windows?.first(where: { $0.id == identity.id }), window.requestClose() else { return nil }
+            guard let (window, unlisted) = await AccessibleWindow.closeTarget(identity, otherDesktop: candidate.otherDesktop),
+                !Task.isCancelled, candidate.liveApplication != nil, window.requestClose()
+            else { return nil }
             let target = SwitchAccessibilityWindow(window: window)
             return { remaining in
                 if app.isTerminated { return true }
-                return await Self.isClosed(target, pid: identity.pid, remaining: remaining)
+                return await Self.isClosed(target, pid: identity.pid, unlisted: unlisted, remaining: remaining)
             }
         }
     }
 
     @concurrent
-    private static func isClosed(_ target: SwitchAccessibilityWindow, pid: pid_t, remaining: Duration) async -> Bool {
+    private static func isClosed(_ target: SwitchAccessibilityWindow, pid: pid_t, unlisted: Bool, remaining: Duration) async -> Bool {
         let budget = AccessibilityReadBudget(duration: min(remaining, .milliseconds(100)))
+        // Absence from AXWindows proves nothing if the window was never listed.
+        if unlisted { return target.window.isInvalid(budget: budget) }
         return confirmsClose(of: target.window, in: Desktop.readAccessibleWindows(for: pid, budget: budget))
     }
 

@@ -259,13 +259,15 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private func requestRemoval(_ removal: SwitchRemoval) {
         guard pendingRemoval == nil else { return }
         let candidate = model.candidates[model.selected]
-        guard let confirmed = removal.request(for: candidate) else {
-            NSSound.beep()
-            return
-        }
         pendingRemoval = removal
-        let deadline = ContinuousClock.now + .seconds(2)
-        confirmation = Task { [weak self] in
+        confirmation = Task.immediate { [weak self] in
+            guard let confirmed = await removal.request(for: candidate) else {
+                guard let self, !self.finished else { return }
+                self.pendingRemoval = nil
+                NSSound.beep()
+                return
+            }
+            let deadline = ContinuousClock.now + .seconds(2)
             let removed = await SwitchRemoval.waitForConfirmation(until: deadline, confirmed: confirmed)
             guard let self, !self.finished else { return }
             self.pendingRemoval = nil

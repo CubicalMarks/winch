@@ -29,12 +29,7 @@ final class SharedSwitchPreviewCache {
     static let imageLimit = 256 * 1024
     private static let legacyCapacity = 24
     // The aligned length is a separate commit field.
-    private static let encodingOffset = MemoryLayout<UInt32>.size
-    // Keep the existing slot layout and the original tag for regular JPEGs.
-    private enum Encoding: UInt32 {
-        case jpeg = 1
-        case provisionalJPEG = 2
-    }
+    private static let stateOffset = MemoryLayout<UInt32>.size
     private static let headerOffset = MemoryLayout<Header>.alignment
     private static let bytesOffset = headerOffset + MemoryLayout<Header>.stride
     private static let slotSize = bytesOffset + imageLimit
@@ -57,7 +52,13 @@ final class SharedSwitchPreviewCache {
 
     struct Entry {
         let data: Data
-        let isFresh: Bool
+        // Preserve the original JPEG tags in shared memory.
+        enum State: UInt32 {
+            case fresh = 1
+            case provisional = 2
+            case stale = 3
+        }
+        let state: State
     }
 
     func entry(for identity: WindowIdentity) -> Entry? {
@@ -70,15 +71,13 @@ final class SharedSwitchPreviewCache {
         guard !remaining.isEmpty else { return images }
         for index in 0..<Self.capacity {
             let slot = pointer(to: index)
-            let length = compatibleLength(in: slot)
-            guard length > 0 else { continue }
+            let length = slot.load(as: UInt32.self)
+            guard length > 0, var state = storedState(in: slot) else { continue }
             let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
             let identity = header.identity
             guard isValid(header, length: length, now: now), remaining.remove(identity) != nil else { continue }
-            images[identity] = Entry(
-                data: Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length)),
-                isFresh: slot.load(fromByteOffset: Self.encodingOffset, as: UInt32.self) == Encoding.jpeg.rawValue
-                    && now.timeIntervalSinceReferenceDate - header.captured < 2)
+            if state == .fresh && now.timeIntervalSinceReferenceDate - header.captured >= 2 { state = .stale }
+            images[identity] = Entry(data: Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length)), state: state)
             if remaining.isEmpty { break }
         }
         return images
@@ -89,18 +88,18 @@ final class SharedSwitchPreviewCache {
         guard !identities.isEmpty else { return }
         for index in 0..<Self.capacity {
             let slot = pointer(to: index)
-            guard compatibleLength(in: slot) > 0,
+            guard slot.load(as: UInt32.self) > 0, storedState(in: slot) == .fresh,
                 identities.contains(slot.load(fromByteOffset: Self.headerOffset, as: Header.self).identity)
             else { continue }
-            slot.storeBytes(of: Encoding.provisionalJPEG.rawValue, toByteOffset: Self.encodingOffset, as: UInt32.self)
+            slot.storeBytes(of: Entry.State.stale.rawValue, toByteOffset: Self.stateOffset, as: UInt32.self)
         }
     }
 
     func save(_ data: Data, for identity: WindowIdentity, provisional: Bool = false, now: Date = Date()) {
-        store(data, for: identity, captured: now, now: now, encoding: provisional ? .provisionalJPEG : .jpeg)
+        store(data, for: identity, captured: now, now: now, state: provisional ? .provisional : .fresh)
     }
 
-    private func store(_ data: Data, for identity: WindowIdentity, captured: Date, now: Date, encoding: Encoding) {
+    private func store(_ data: Data, for identity: WindowIdentity, captured: Date, now: Date, state: Entry.State) {
         guard (1...Self.imageLimit).contains(data.count) else { return }
         var replacement = 0
         var oldest: TimeInterval = .infinity
@@ -128,7 +127,7 @@ final class SharedSwitchPreviewCache {
                 pid: identity.pid, window: identity.id
             ), toByteOffset: Self.headerOffset, as: Header.self
         )
-        slot.storeBytes(of: encoding.rawValue, toByteOffset: Self.encodingOffset, as: UInt32.self)
+        slot.storeBytes(of: state.rawValue, toByteOffset: Self.stateOffset, as: UInt32.self)
         // A process killed before publishing the byte count leaves an empty slot.
         slot.storeBytes(of: UInt32(data.count), as: UInt32.self)
     }
@@ -144,13 +143,17 @@ final class SharedSwitchPreviewCache {
             let data = Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
             store(
                 data, for: header.identity, captured: Date(timeIntervalSinceReferenceDate: header.captured), now: now,
-                encoding: .provisionalJPEG)
+                state: .provisional)
         }
         shm_unlink(name)
     }
 
+    private func storedState(in slot: UnsafeRawPointer) -> Entry.State? {
+        Entry.State(rawValue: slot.load(fromByteOffset: Self.stateOffset, as: UInt32.self))
+    }
+
     private func compatibleLength(in slot: UnsafeRawPointer) -> UInt32 {
-        guard Encoding(rawValue: slot.load(fromByteOffset: Self.encodingOffset, as: UInt32.self)) != nil else { return 0 }
+        guard storedState(in: slot) != nil else { return 0 }
         return slot.load(as: UInt32.self)
     }
 
