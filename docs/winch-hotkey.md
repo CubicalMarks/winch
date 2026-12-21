@@ -9,6 +9,7 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Shortcut | Action |
 | --- | --- |
 | Command–Tab | Switch windows across Spaces, replacing the macOS app switcher |
+| Shift–Command–Tab | Focus the previous window across Spaces. Press again to switch back |
 | Option–Tab | Switch windows on active Spaces |
 | Control–Command–Arrows | Focus in the chosen direction |
 | Control–Option–Arrows | Move by 64 points |
@@ -18,6 +19,8 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Control–Option–Return | Fill the display |
 | Control–Option–Backspace | Undo the last window change |
 | Control–Option–Z | Toggle Zen. Press again to restore the other windows |
+
+Shift–Command–Tab runs `winch focus last` even while the picker is open. Use Left Arrow to cycle backwards in the picker.
 
 The starter shortcuts use `-smooth` for snapping, centering, filling the display and undo. Arrow keys move and resize windows immediately. Remove `-smooth` from any binding to make it instant.
 

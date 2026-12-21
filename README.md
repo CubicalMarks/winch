@@ -235,7 +235,9 @@ cmd - tab : winch-switch -desktop=all -hold=cmd
 alt - tab : winch-switch -hold=option
 ```
 
-Hold the modifier, tap Tab to cycle and release to focus. To restore the macOS app switcher, comment out the Command–Tab line and reload the listener.
+Hold the modifier, tap Tab to cycle and release to focus. Use Left Arrow to cycle backwards. The starter config binds Shift–Command–Tab to `winch focus last` to switch back without opening the picker.
+
+To restore the macOS app switcher in both directions, comment out the Command–Tab and Shift–Command–Tab lines and reload the listener.
 
 ### Switch desktops instantly
 

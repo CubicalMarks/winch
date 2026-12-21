@@ -209,6 +209,7 @@ check_listener() {
 
 offer_shortcuts() {
     echo "  ⌘ Tab       Switch windows across Spaces (replaces the Mac app switcher)"
+    echo "  ⇧ ⌘ Tab     Focus the previous window across Spaces"
     echo "  ⌥ Tab       Switch windows on active Spaces"
     echo "  ⌃ ⌘ arrows  Focus windows"
     echo "  ⌃ ⌥ arrows  Move windows"

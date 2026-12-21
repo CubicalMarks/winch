@@ -247,7 +247,8 @@ winch-switch -style=list</code></pre></div>
 <p>The <a href="#configuration">default hotkey config</a> includes both shortcuts. Command–Tab covers all desktops and Option–Tab covers active Spaces.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">cmd - tab : winch-switch -desktop=all -hold=cmd
 alt - tab : winch-switch -hold=option</code></pre></div>
-<p>Hold the modifier, tap Tab to cycle and release to focus. To restore the macOS app switcher, comment out the Command–Tab line and reload the listener.</p>
+<p>Hold the modifier, tap Tab to cycle and release to focus. Use Left Arrow to cycle backwards. The starter config binds Shift–Command–Tab to <code>winch focus last</code> to switch back without opening the picker.</p>
+<p>To restore the macOS app switcher in both directions, comment out the Command–Tab and Shift–Command–Tab lines and reload the listener.</p>
 <h3 id="switch-desktops-instantly"><a href="#switch-desktops-instantly">Switch desktops instantly</a></h3>
 <p>Jump to an adjacent, numbered or last-used Space on the pointer’s display, even if it’s empty.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch desktop prev
@@ -351,6 +352,10 @@ winch snap topLeft -gap 12</code></pre></div>
 <td>Switch windows across Spaces, replacing the macOS app switcher</td>
 </tr>
 <tr>
+<td>Shift–Command–Tab</td>
+<td>Focus the previous window across Spaces. Press again to switch back</td>
+</tr>
+<tr>
 <td>Option–Tab</td>
 <td>Switch windows on active Spaces</td>
 </tr>
@@ -387,6 +392,7 @@ winch snap topLeft -gap 12</code></pre></div>
 <td>Toggle Zen. Press again to restore the other windows</td>
 </tr>
 </tbody></table>
+<p>Shift–Command–Tab runs <code>winch focus last</code> even while the picker is open. Use Left Arrow to cycle backwards in the picker.</p>
 <p>The starter shortcuts use <code>-smooth</code> for snapping, centering, filling the display and undo. Arrow keys move and resize windows immediately. Remove <code>-smooth</code> from any binding to make it instant.</p>
 <p><strong>Fn–Control–Arrows override <a href="https://support.apple.com/guide/mac-help/mchl9674d0b0/mac">macOS window tiling</a>.</strong> To keep native tiling, or if your keyboard handles Fn internally, replace <code>fn</code> with <code>shift</code> in the four resize bindings. If you use Control–Option for VoiceOver, remap those shortcuts before starting the listener.</p>
 <p>Create <code>$XDG_CONFIG_HOME/winch/hotkeys.conf</code>, using <code>~/.config/winch/hotkeys.conf</code> when <code>XDG_CONFIG_HOME</code> is unset or empty. The listener uses the first readable file, starting with the user config and then searching <code>XDG_CONFIG_DIRS</code> in order. The system default is <code>/etc/xdg</code>. Relative XDG paths are ignored. <a href="https://specifications.freedesktop.org/basedir/latest/">XDG Base Directory Specification</a></p>
