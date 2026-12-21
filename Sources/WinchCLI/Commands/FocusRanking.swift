@@ -159,20 +159,8 @@ func rankedCandidates(
     stackEntryID: CGWindowID? = nil,
     traversal: WindowHistory.FocusStackTraversal? = nil
 ) -> [Window] {
-    // Desktop supplies windows in Core Graphics' front-to-back order.
     guard let focusedWindowID, let focusedFrame = windows.first(where: { $0.id == focusedWindowID })?.frame else {
-        guard let display = displayIndex(for: sourceFrame, in: displays) else { return windows }
-
-        var preferred: [Window] = []
-        var other: [Window] = []
-        for window in windows {
-            if displayIndex(for: window.frame, in: displays) == display {
-                preferred.append(window)
-            } else {
-                other.append(window)
-            }
-        }
-        return preferred + other
+        return frontmostCandidates(in: windows, from: sourceFrame, displays: displays)
     }
 
     let zOrder = Dictionary(windows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: min)
@@ -225,7 +213,18 @@ func rankedCandidates(
             visitedStack = cycle.visited
         }
 
-        let stackInsertion = directional.firstIndex(where: isNestedInStack) ?? directional.endIndex
+        // A target outside the focused stack can still overlap a peer on the way to it.
+        let stackInsertion =
+            directional.firstIndex { target in
+                if isNestedInStack(target) { return true }
+                let edge = direction.farEdgePosition(of: target.frame)
+                return remainingStack.contains { peer in
+                    let peerEdge = direction.farEdgePosition(of: peer.frame)
+                    return peerEdge - focusedFarEdge >= minimumExposedEdgeDepth
+                        && edge - peerEdge >= minimumExposedEdgeDepth
+                        && windowsShareStack(peer.frame, target.frame)
+                }
+            } ?? directional.endIndex
 
         // An edge tie can split the same stack between the forward and enclosing slots.
         let localTargets = frontmostStacks(in: directional + enclosingByDistance, zOrder: zOrder)

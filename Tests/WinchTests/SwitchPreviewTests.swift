@@ -64,33 +64,23 @@ import Testing
     #expect(batch.selected == selected)
 }
 
-@Test func missingPreviewPrecedesSelectedCachedPreviewAwaitingReveal() {
-    let missing = previewIdentity(1)
-    let selected = previewIdentity(2)
-    var batch = SwitchPreviewBatch<String>(selected: selected)
-    let displayed = batch.receive("stale", for: selected)
-    #expect(!displayed)
-    #expect(batch.capturePriority(for: [missing]) == [missing, selected])
-    batch.reveal()
-    #expect(batch.capturePriority(for: [missing]) == [missing, selected])
-}
-
-@Test func missingPreviewsKeepCapturePriorityAfterTheReveal() {
+@Test func missingPreviewsLeadAndPrefetchWaitsForReveal() {
     let warm = previewIdentity(1)
     let cold = previewIdentity(2)
     let other = previewIdentity(3)
-    let visible = [warm, other, cold]
-    var batch = SwitchPreviewBatch(selected: warm, cached: [warm: "cached"])
-
-    #expect(batch.capturePriority(for: visible) == [other, cold, warm])
+    let next = previewIdentity(4)
+    let visible = [other, cold]
+    let nearby = [warm, next]
+    var batch = SwitchPreviewBatch<String>(selected: warm)
+    let displayed = batch.receive("stale", for: warm)
+    #expect(!displayed)
+    #expect(batch.capturePriority(for: visible, prefetch: nearby) == [other, cold, warm])
     batch.reveal()
-    #expect(batch.capturePriority(for: visible) == [other, cold, warm])
+    #expect(batch.capturePriority(for: visible, prefetch: nearby) == [other, cold, warm, next])
     batch.selected = cold
-    #expect(batch.capturePriority(for: visible) == [cold, other, warm])
-
-    let showedAfterCapture = batch.receive("fresh", for: cold)
-    #expect(showedAfterCapture)
-    #expect(batch.capturePriority(for: visible) == [other, cold, warm])
+    #expect(batch.capturePriority(for: visible) == [cold, other])
+    _ = batch.receive("fresh", for: cold)
+    #expect(batch.capturePriority(for: visible) == [other, cold])
 }
 
 @Test func freshCapturesReplaceDisplayedPreviewsRegardlessOfResolution() throws {
@@ -177,13 +167,36 @@ import Testing
     #expect(cache.entry(for: first)?.data == Data([3]))
 }
 
-private func previewJPEG() throws -> Data {
+private func previewJPEG(blank: Bool = false) throws -> Data {
     let context = try #require(
         CGContext(
             data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    context.setFillColor(CGColor(gray: 0.4, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+    if !blank {
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 3, y: 29, width: 5, height: 1))
+    }
     let image = try #require(context.makeImage())
     return try #require(encodeSwitchPreview(image))
+}
+
+@Test func roundedCornersDoNotCountAsPreviewContent() throws {
+    let bounds = CGRect(x: 0, y: 0, width: 280, height: 158)
+    let context = try #require(
+        CGContext(
+            data: nil, width: 280, height: 158, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.clear(bounds)
+    context.setFillColor(CGColor(gray: 0.5, alpha: 1))
+    context.addPath(CGPath(roundedRect: bounds, cornerWidth: 16, cornerHeight: 16, transform: nil))
+    context.fillPath()
+    let image = try #require(context.makeImage())
+    let data = try #require(encodeSwitchPreview(image))
+    let cached = try #require(decodeSwitchPreview(data, fitting: bounds.size))
+    #expect(usablePreview(image, provisional: true) == nil)
+    #expect(usablePreview(cached, provisional: true) == nil)
 }
 
 @Test @MainActor func offscreenPreviewsAreCapturedOnceAndRefreshedOnReturn() throws {
@@ -194,23 +207,32 @@ private func previewJPEG() throws -> Data {
     let data = try previewJPEG()
     func session(_ visibility: SwitchPreviewRequest.Visibility) throws -> SwitchPreviewSession {
         let request = SwitchPreviewRequest(identity: id, pixelSize: CGSize(width: 32, height: 32), visibility: visibility)
-        return SwitchPreviewSession(requests: [request], initial: [id], selected: id, cache: try SharedSwitchPreviewCache(name: name)) {
+        return SwitchPreviewSession(requests: [request], visible: [id], selected: id, cache: try SharedSwitchPreviewCache(name: name)) {
             _ in
         }
     }
     #expect(try session(.otherDesktop).pendingCaptures == [id])
+    let gray = try previewJPEG(blank: true)
+    cache.save(gray, for: id)
+    #expect(try session(.otherDesktop).openingPreviews[id] != nil)
+    cache.save(gray, for: id, provisional: true)
+    let blank = try session(.otherDesktop)
+    #expect(blank.openingPreviews.isEmpty)
+    #expect(blank.pendingCaptures == [id])
     cache.save(data, for: id, provisional: true)
     let away = try session(.otherDesktop)
     #expect(away.openingPreviews[id] != nil)
     #expect(away.pendingCaptures.isEmpty)
     #expect(try session(.onScreen).pendingCaptures == [id])
-    cache.save(data, for: id)
-    #expect(try session(.otherDesktop).pendingCaptures.isEmpty)
+    // A uniform on-screen capture is valid even while minimized and awaiting refresh.
+    cache.save(gray, for: id)
     #expect(try session(.onScreen).pendingCaptures.isEmpty)
     let hidden = try session(.hiddenOrMinimized)
     #expect(hidden.pendingCaptures.isEmpty)
     #expect(hidden.openingPreviews[id] != nil)
-    #expect(try session(.onScreen).pendingCaptures == [id])
+    let restored = try session(.onScreen)
+    #expect(restored.openingPreviews[id] != nil)
+    #expect(restored.pendingCaptures == [id])
 }
 
 @Test @MainActor func switcherRefreshesOnlyMissingStaleOrUnusablePreviews() throws {
@@ -223,30 +245,38 @@ private func previewJPEG() throws -> Data {
     let broken = previewIdentity(4)
     let resized = previewIdentity(5)
     let later = previewIdentity(6)
+    let focused = previewIdentity(7)
     let data = try previewJPEG()
     let now = Date()
-    cache.save(data, for: stale, now: now.addingTimeInterval(-300))
-    cache.save(data, for: fresh, now: now.addingTimeInterval(-299))
+    cache.save(data, for: stale, now: now.addingTimeInterval(-2))
+    cache.save(data, for: focused, now: now.addingTimeInterval(-2))
+    cache.save(data, for: fresh, now: now.addingTimeInterval(-1.99))
     let entries = cache.entries(for: [fresh, stale], now: now)
-    #expect(entries[fresh]?.isFresh == true)
-    #expect(entries[stale]?.isFresh == false)
+    #expect(entries[fresh]?.state == .fresh)
+    #expect(entries[stale]?.state == .stale)
     cache.save(data, for: fresh)
     cache.save(data, for: later)
     cache.save(data, for: resized)
     cache.save(Data([0]), for: broken)
-    let visible = [fresh, stale, missing, broken, resized]
+    let visible = [fresh, stale, missing, broken, resized, focused]
     let requests = (visible + [later]).map {
-        SwitchPreviewRequest(identity: $0, pixelSize: CGSize(width: $0 == resized ? 64 : 32, height: 32))
+        SwitchPreviewRequest(identity: $0, pixelSize: CGSize(width: $0 == resized ? 64 : 32, height: 32), wasFocused: $0 == focused)
     }
     let away = SwitchPreviewRequest(identity: stale, pixelSize: CGSize(width: 32, height: 32), visibility: .otherDesktop)
-    let offscreen = SwitchPreviewSession(requests: [away], initial: [stale], selected: stale, cache: cache) { _ in }
+    let offscreen = SwitchPreviewSession(requests: [away], visible: [stale], selected: stale, cache: cache) { _ in }
     #expect(offscreen.pendingCaptures.isEmpty)
-    let mixed = SwitchPreviewSession(requests: requests, initial: visible, selected: fresh, cache: cache) { _ in }
-    #expect(Set(mixed.openingPreviews.keys) == [fresh, stale])
-    #expect(mixed.pendingCaptures == [missing, broken, resized, stale])
-    let warm = SwitchPreviewSession(requests: requests, initial: [fresh], selected: fresh, cache: cache) { _ in }
+    let mixed = SwitchPreviewSession(requests: requests, visible: visible, selected: fresh, cache: cache) { _ in }
+    #expect(Set(mixed.openingPreviews.keys) == [fresh, stale, focused])
+    #expect(mixed.pendingCaptures == [focused, missing, broken, resized, stale])
+    var published: [WindowIdentity: CGImage] = [:]
+    cache.save(data, for: focused)
+    let warm = SwitchPreviewSession(requests: requests, visible: [fresh, focused], selected: fresh, cache: cache) { published = $0 }
     #expect(warm.pendingCaptures.isEmpty)
+    warm.start()
+    defer { warm.stop() }
+    // A fully cached opening has no work left. Selection should publish without waiting for the timer.
     warm.select(later)
+    #expect(published[later] != nil)
     #expect(warm.pendingCaptures.isEmpty)
 }
 
@@ -276,4 +306,58 @@ private func previewJPEG() throws -> Data {
 
 private func previewIdentity(_ id: UInt32) -> WindowIdentity {
     WindowIdentity(pid: 100, id: id, launchedAt: Date(timeIntervalSinceReferenceDate: 123))
+}
+
+@Test func previewReflowKeepsPendingImagesAndDropsRemovedOnes() {
+    let first = previewIdentity(1)
+    let removed = previewIdentity(2)
+    let new = previewIdentity(3)
+    var batch = SwitchPreviewBatch(selected: removed, cached: [removed: "old"])
+    _ = batch.receive("pending", for: first)
+    batch.update(selected: first, keeping: [first, new], cached: [new: "cached"])
+    #expect(batch.displayed == [new: "cached"])
+    let changed = batch.reveal()
+    #expect(changed)
+    #expect(batch.displayed == [first: "pending", new: "cached"])
+}
+
+@Test @MainActor func scrollingKeepsLoadedPreviewsAndSkipsDistantRows() throws {
+    let name = "/winch-p-test-\(UUID().uuidString.prefix(12))"
+    defer { _ = shm_unlink(name) }
+    let cache = try SharedSwitchPreviewCache(name: name)
+    let ids = (1...5).map { previewIdentity(UInt32($0)) }
+    let data = try previewJPEG()
+    for id in ids { cache.save(data, for: id) }
+    let requests = ids.map { SwitchPreviewRequest(identity: $0, pixelSize: CGSize(width: 32, height: 32)) }
+    var displayed: [WindowIdentity: CGImage] = [:]
+    let session = SwitchPreviewSession(requests: requests, visible: [ids[0]], selected: ids[0], cache: cache) { displayed = $0 }
+    session.start()
+    defer { session.stop() }
+    session.setViewport(visible: [ids[2]], prefetch: [ids[1], ids[3]])
+    #expect(Set(displayed.keys) == Set(ids.prefix(4)))
+    let loaded = try #require(displayed[ids[2]])
+    session.setViewport(visible: [ids[0]], prefetch: [ids[1]])
+    session.setViewport(visible: [ids[3]], prefetch: [ids[2], ids[4]])
+    #expect(displayed[ids[2]] === loaded)
+    #expect(Set(displayed.keys) == Set(ids))
+    session.update(requests: Array(requests.dropFirst()), visible: [ids[2]], selected: ids[2])
+    #expect(displayed[ids[0]] == nil && displayed[ids[2]] === loaded)
+    let new = previewIdentity(6)
+    cache.save(data, for: new)
+    let added = SwitchPreviewRequest(identity: new, pixelSize: requests[0].pixelSize)
+    session.update(requests: Array(requests.dropFirst()) + [added], visible: [new], selected: new)
+    #expect(displayed[new] != nil && session.pendingCaptures.isEmpty)
+}
+
+@Test @MainActor func previewSessionIgnoresUpdatesAfterStopping() {
+    let id = previewIdentity(1)
+    let request = SwitchPreviewRequest(identity: id, pixelSize: CGSize(width: 32, height: 32))
+    var publications = 0
+    let session = SwitchPreviewSession(requests: [request], visible: [id], selected: id, cache: nil) { _ in publications += 1 }
+    #expect(publications == 0)
+    session.stop()
+    session.start()
+    session.update(requests: [], visible: [], selected: id)
+    #expect(publications == 0)
+    #expect(session.pendingCaptures == [id])
 }

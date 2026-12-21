@@ -171,13 +171,13 @@ If no visible window has focus, any direction picks the frontmost window on the 
 
 **Overlapping windows**
 
-- **Stacks** form when windows overlap by at least 90% of the larger window’s area. Winch starts with the frontmost window and cycles in stable order.
+- **Stacks** form when windows overlap by at least 90% of the larger window’s area. Winch starts with the frontmost window and cycles in stable order. When two stacks share a window and each step exposes at least 16 points in the requested direction, Winch visits the remaining windows in the current stack first.
 - **Nested windows** have at least 99% of their area inside a larger stack member. Winch skips those centered behind the focused window. A center at least 10% of the focused width or height ahead can take priority over a peer. For smaller advances, the nested window must be in front of the next peer. The next press resumes the cycle.
 - **Fallback** — If focus fails, Winch tries overlapping windows on this display that share at least half the shorter span on the perpendicular axis. Centers at least 10% of the focused width or height ahead come first. Closer centers in either direction qualify if the window extends at least 16 points past the focused edge.
 
 ### Clear the current Space with Zen
 
-Press **Control–Option–Z** with the default shortcuts or run `winch zen` to keep the focused window visible. On its Space, Winch minimizes the same app’s other windows and hides other apps with windows there. Hiding an app affects all its Spaces. With separate Spaces per display, Zen uses the focused window’s display.
+Press **Control–Option–Z** with the default shortcuts or run `winch zen` to keep the focused window visible. If no visible window has focus, Zen first focuses the frontmost window on the pointer’s display, falling back to other displays just like directional focus. On its Space, Winch minimizes the same app’s other windows and hides other apps with windows there. Hiding an app affects all its Spaces. With separate Spaces per display, Zen uses the focused window’s display.
 
 Run it again from any Space to restore the windows, keeping your current focus. Winch tries to restore visible windows’ stacking order, skips closed or restored items and retries unreadable windows or unconfirmed hides on the next press.
 
@@ -204,12 +204,13 @@ winch-switch -style=list
 
 - Cycle with Tab or Shift-Tab, move with arrows, select with Return or a click, and cancel with Escape. Without `-hold`, repeated launches are ignored.
 - Type an app name or window title to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names or titles rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.
+- With `-hold`, keep holding Command or Option and press **W** to close the selected window or **Q** to quit its app. In `-app` mode, W brings the app’s next window into the same slot if one is available. Both keys work only while the selected card is visible. Winch leaves save prompts to the app. Each press acts once. During search, W and Q type normally.
 - With `-hold`, press **S** while holding Command or Option, release the modifier, then type. Return switches and Escape cancels.
 
 **Choose windows**
 
 - `-desktop=current` (default) includes active Spaces on all displays. `-desktop=screen` limits results to the picker display’s active Space. Both include hidden apps. Selecting a hidden or minimized window unhides its app or restores it from the Dock and focuses it.
-- `-desktop=all` uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. A small number beside the title identifies an inactive Space when the window belongs to just one. Inactive windows may show only the app name until macOS supplies a title or preview.
+- `-desktop=all` uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. A small number beside the title identifies an inactive Space when the window belongs to just one. Inactive windows may show only the app name until macOS supplies a title or preview. **W** can close a window on another Space without switching to it. If Winch can’t reach the window’s close button, it leaves the window alone.
 - Visible windows on active Spaces come first, then visible windows elsewhere, then minimized and hidden windows. Each group sorts by focus, recency and macOS front-to-back order. `-app` keeps each app’s highest-ranked window. Login-session shared memory tracks up to 32 recent window identities.
 
 **Appearance and permissions**
@@ -222,11 +223,13 @@ winch-switch -style=list
 
 **Preview cache**
 
-The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear as soon as they’re ready, even if you haven’t selected the window.
+The picker opens with cached thumbnails or app icons. It shows the first batch of new previews together as soon as capture finishes or after 100 ms, whichever comes first. As you scroll, Winch loads previews for visible rows and prefetches one row above and below. Later previews appear as soon as they’re ready.
 
-Winch reuses on-screen thumbnails for five minutes. Older thumbnails stay visible while Winch refreshes them in the background. Off-screen windows keep their cached thumbnails. If a thumbnail is missing, Winch tries an off-screen capture and refreshes it the next time you open the picker with that window on-screen. If the picker sees a hidden or minimized window, it refreshes the thumbnail the next time it sees the window on-screen. The new image fades in over the old one unless Reduce Motion is on.
+Winch refreshes on-screen thumbnails in the background, starting with the window you were using. It skips captures less than two seconds old. New images fade over the old ones unless Reduce Motion is on.
 
-Winch captures missing previews before refreshing older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.
+Off-screen windows keep their cached thumbnails. If a thumbnail is missing, Winch tries an off-screen capture and refreshes it the next time you open the picker with that window on-screen. If the picker sees a hidden or minimized window, it refreshes the thumbnail the next time it sees the window on-screen.
+
+After the previously focused window, Winch prioritizes missing previews over older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.
 
 **Hold to switch**
 

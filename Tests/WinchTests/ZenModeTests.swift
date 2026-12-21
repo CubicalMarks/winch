@@ -20,6 +20,43 @@ import Testing
     #expect(WindowCommand(arguments: ["zen", "on"]) == nil)
 }
 
+@Test func zenFallsBackToAnotherDisplayWhenLocalWindowsCannotTakeFocus() {
+    let main = CGRect(x: 0, y: 0, width: 1200, height: 900)
+    let other = main.offsetBy(dx: main.width, dy: 0)
+    let windows = [
+        Window(pid: 100, frame: other, id: 1),
+        Window(pid: 200, frame: CGRect(x: 0, y: 0, width: 20, height: 20), id: 2),
+        Window(pid: 300, frame: main, id: 3),
+    ]
+    var attempts: [CGWindowID] = []
+    let selected = zenFocus(onScreen: windows, focused: nil, pointer: .zero, displays: [main, other]) { candidate in
+        attempts.append(candidate.id)
+        guard candidate.id == 1 else { return nil }
+        return WindowIdentity(pid: candidate.pid, id: candidate.id, launchedAt: .distantPast)
+    }
+    #expect(attempts == [3, 1])
+    #expect(selected?.id == 1)
+}
+
+@Test func zenKeepsVisibleFocusAndRequiresAConfirmedReplacementForStaleFocus() {
+    let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
+    let front = Window(pid: 100, frame: frame, id: 1)
+    let back = Window(pid: 200, frame: frame, id: 2)
+    let current = WindowIdentity(pid: back.pid, id: back.id, launchedAt: .distantPast)
+    var attempts: [CGWindowID] = []
+    func select(_ windows: [Window]) -> WindowIdentity? {
+        zenFocus(onScreen: windows, focused: current, pointer: .zero, displays: [frame]) { candidate in
+            attempts.append(candidate.id)
+            return nil
+        }
+    }
+    #expect(select([front, back]) == current)
+    #expect(select([]) == nil)
+    #expect(attempts.isEmpty)
+    #expect(select([front]) == nil)
+    #expect(attempts == [front.id])
+}
+
 @Test(arguments: [true, false])
 func zenTargetsOnlyTheFocusedSpaceWhenDisplaysHaveSeparateSpaces(_ separateSpaces: Bool) throws {
     let displays = [CGRect(x: -1200, y: 0, width: 1200, height: 900), CGRect(x: 0, y: 0, width: 1600, height: 900)]

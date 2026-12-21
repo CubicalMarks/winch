@@ -49,6 +49,8 @@ struct SwitchCommand: Equatable {
 
         Keys
           Tab or arrows to select, Return to switch, Escape to cancel.
+          With -hold, W closes the selected window and Q quits its app.
+          W can close windows on other Spaces without switching to them.
           Type to search by app or title. With -hold, press S first, then
           release the modifier and type. Selecting a minimized window restores it.
         """
@@ -112,7 +114,7 @@ struct SwitchCommand: Equatable {
         return true
     }
 
-    private static let discoveryTimeout: Duration = .milliseconds(180)
+    static let discoveryTimeout: Duration = .milliseconds(180)
 
     static func requestPreviewPermission(
         budget: inout AccessibilityReadBudget, request: () -> Bool = CGRequestScreenCaptureAccess
@@ -172,11 +174,11 @@ struct SwitchCommand: Equatable {
         let windows = requestPermission ? SwitchWindowList(scope: desktopScope) : windowRead.wait()
         timing?.mark("window_server")
         let whileReadingApps = desktopScope == .screen ? nil : selectDisplay
-        let candidates = desktop.switchCandidates(
+        let (candidates, retry) = desktop.switchCandidates(
             windows: windows, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
-            byApplication: byApplication, budget: discoveryBudget, timing: timing, whileReadingApps: whileReadingApps
+            budget: discoveryBudget, timing: timing, whileReadingApps: whileReadingApps
         ) { frame in
-            guard desktopScope == .screen, let display else { return true }
+            guard self.desktopScope == .screen, let display else { return true }
             return displayIndex(for: frame, in: display.bounds) == display.index
         }
         timing?.report(windows: candidates.count)
@@ -190,8 +192,12 @@ struct SwitchCommand: Equatable {
         let controller = SwitchPanel(
             candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
             hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor,
-            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles, style: panelStyle
+            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles, style: panelStyle, byApplication: byApplication
         )
+        let recovery = retry.map { read in
+            Task { controller.appendRecovered(await read()) }
+        }
+        defer { recovery?.cancel() }
         let selection = try controller.pick { (selection) throws(WinchError) in
             try focus(selection, from: source, in: desktop, using: desktops)
         }
@@ -206,12 +212,7 @@ struct SwitchCommand: Equatable {
         _ selection: SwitchCandidate, from source: WindowIdentity?, in desktop: Desktop, using desktops: Spaces?
     ) throws(WinchError) {
         let identity = selection.identity
-        guard let application = selection.application, !application.isTerminated,
-            selection.matchesProcess(
-                kernelLaunch: processLaunchDate(for: identity.pid),
-                appLaunch: NSRunningApplication(processIdentifier: identity.pid)?.windowIdentityLaunchDate
-            )
-        else { throw WinchError("The selected window is no longer available.") }
+        guard let application = selection.liveApplication else { throw WinchError("The selected window is no longer available.") }
 
         let window = try desktop.windowForFocus(identity, app: application, onOtherSpace: selection.otherDesktop, spaces: desktops)
 

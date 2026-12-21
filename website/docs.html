@@ -201,12 +201,12 @@ winch focus last</code></pre></div>
 </ul>
 <p><strong>Overlapping windows</strong></p>
 <ul>
-<li><strong>Stacks</strong> form when windows overlap by at least 90% of the larger window’s area. Winch starts with the frontmost window and cycles in stable order.</li>
+<li><strong>Stacks</strong> form when windows overlap by at least 90% of the larger window’s area. Winch starts with the frontmost window and cycles in stable order. When two stacks share a window and each step exposes at least 16 points in the requested direction, Winch visits the remaining windows in the current stack first.</li>
 <li><strong>Nested windows</strong> have at least 99% of their area inside a larger stack member. Winch skips those centered behind the focused window. A center at least 10% of the focused width or height ahead can take priority over a peer. For smaller advances, the nested window must be in front of the next peer. The next press resumes the cycle.</li>
 <li><strong>Fallback</strong> — If focus fails, Winch tries overlapping windows on this display that share at least half the shorter span on the perpendicular axis. Centers at least 10% of the focused width or height ahead come first. Closer centers in either direction qualify if the window extends at least 16 points past the focused edge.</li>
 </ul>
 <h3 id="clear-the-current-space-with-zen"><a href="#clear-the-current-space-with-zen">Clear the current Space with Zen</a></h3>
-<p>Press <strong>Control–Option–Z</strong> with the default shortcuts or run <code>winch zen</code> to keep the focused window visible. On its Space, Winch minimizes the same app’s other windows and hides other apps with windows there. Hiding an app affects all its Spaces. With separate Spaces per display, Zen uses the focused window’s display.</p>
+<p>Press <strong>Control–Option–Z</strong> with the default shortcuts or run <code>winch zen</code> to keep the focused window visible. If no visible window has focus, Zen first focuses the frontmost window on the pointer’s display, falling back to other displays just like directional focus. On its Space, Winch minimizes the same app’s other windows and hides other apps with windows there. Hiding an app affects all its Spaces. With separate Spaces per display, Zen uses the focused window’s display.</p>
 <p>Run it again from any Space to restore the windows, keeping your current focus. Winch tries to restore visible windows’ stacking order, skips closed or restored items and retries unreadable windows or unconfirmed hides on the next press.</p>
 <p>When restoring minimized windows, Winch briefly places a snapshot over the focused window to reduce flicker. This uses the same Screen Recording permission as <code>winch-switch</code> thumbnails. Zen works without it, but the transition may be less smooth.</p>
 <p>One dedicated shared-memory record per login lets each invocation exit when done.</p>
@@ -224,12 +224,13 @@ winch-switch -style=list</code></pre></div>
 <ul>
 <li>Cycle with Tab or Shift-Tab, move with arrows, select with Return or a click, and cancel with Escape. Without <code>-hold</code>, repeated launches are ignored.</li>
 <li>Type an app name or window title to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names or titles rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.</li>
+<li>With <code>-hold</code>, keep holding Command or Option and press <strong>W</strong> to close the selected window or <strong>Q</strong> to quit its app. In <code>-app</code> mode, W brings the app’s next window into the same slot if one is available. Both keys work only while the selected card is visible. Winch leaves save prompts to the app. Each press acts once. During search, W and Q type normally.</li>
 <li>With <code>-hold</code>, press <strong>S</strong> while holding Command or Option, release the modifier, then type. Return switches and Escape cancels.</li>
 </ul>
 <p><strong>Choose windows</strong></p>
 <ul>
 <li><code>-desktop=current</code> (default) includes active Spaces on all displays. <code>-desktop=screen</code> limits results to the picker display’s active Space. Both include hidden apps. Selecting a hidden or minimized window unhides its app or restores it from the Dock and focuses it.</li>
-<li><code>-desktop=all</code> uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. A small number beside the title identifies an inactive Space when the window belongs to just one. Inactive windows may show only the app name until macOS supplies a title or preview.</li>
+<li><code>-desktop=all</code> uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. A small number beside the title identifies an inactive Space when the window belongs to just one. Inactive windows may show only the app name until macOS supplies a title or preview. <strong>W</strong> can close a window on another Space without switching to it. If Winch can’t reach the window’s close button, it leaves the window alone.</li>
 <li>Visible windows on active Spaces come first, then visible windows elsewhere, then minimized and hidden windows. Each group sorts by focus, recency and macOS front-to-back order. <code>-app</code> keeps each app’s highest-ranked window. Login-session shared memory tracks up to 32 recent window identities.</li>
 </ul>
 <p><strong>Appearance and permissions</strong></p>
@@ -241,9 +242,10 @@ winch-switch -style=list</code></pre></div>
 <li><strong>Screen Recording</strong> — Without access, <code>winch-switch</code> shows icons instead of thumbnails and Winch skips snapshots during Zen restores and desktop moves. Zen and desktop moves never request access. <code>winch-switch</code> requests access the first time you use thumbnails, before the picker opens. If you release the modifier during the prompt, press the shortcut again. macOS may attribute the request to your terminal or shortcut runner. Grant access to the app macOS shows. For the Winch login agent, run <code>winch-hotkey -reload</code> after granting access. From a terminal, use <code>winch-switch -request-preview-access</code>.</li>
 </ul>
 <p><strong>Preview cache</strong></p>
-<p>The picker opens with cached thumbnails or app icons. For cards showing icons, previews ready within 150 ms appear together. Later previews appear as soon as they’re ready, even if you haven’t selected the window.</p>
-<p>Winch reuses on-screen thumbnails for five minutes. Older thumbnails stay visible while Winch refreshes them in the background. Off-screen windows keep their cached thumbnails. If a thumbnail is missing, Winch tries an off-screen capture and refreshes it the next time you open the picker with that window on-screen. If the picker sees a hidden or minimized window, it refreshes the thumbnail the next time it sees the window on-screen. The new image fades in over the old one unless Reduce Motion is on.</p>
-<p>Winch captures missing previews before refreshing older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.</p>
+<p>The picker opens with cached thumbnails or app icons. It shows the first batch of new previews together as soon as capture finishes or after 100 ms, whichever comes first. As you scroll, Winch loads previews for visible rows and prefetches one row above and below. Later previews appear as soon as they’re ready.</p>
+<p>Winch refreshes on-screen thumbnails in the background, starting with the window you were using. It skips captures less than two seconds old. New images fade over the old ones unless Reduce Motion is on.</p>
+<p>Off-screen windows keep their cached thumbnails. If a thumbnail is missing, Winch tries an off-screen capture and refreshes it the next time you open the picker with that window on-screen. If the picker sees a hidden or minimized window, it refreshes the thumbnail the next time it sees the window on-screen.</p>
+<p>After the previously focused window, Winch prioritizes missing previews over older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.</p>
 <p><strong>Hold to switch</strong></p>
 <p>The <a href="#configuration">default hotkey config</a> includes both shortcuts. Command–Tab covers all desktops and Option–Tab covers active Spaces.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">cmd - tab : winch-switch -desktop=all -hold=cmd

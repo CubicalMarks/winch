@@ -115,6 +115,7 @@ enum CommandHelp: String, CaseIterable {
         case .focus:
             details = """
                 Focus a neighbour or a window by ID.
+                Visit shared windows before moving on to the next stack.
                 last returns to the most recent available window in Winch history.
                 It can switch Spaces, unhide apps and restore minimized windows.
                 Closed windows drop out of history. Repeat to switch back.
@@ -187,6 +188,8 @@ enum CommandHelp: String, CaseIterable {
         case .zen:
             details = """
                 Keep the focused window and hide the others on its Space.
+                If none has focus, pick the frontmost window, preferring the
+                display under the pointer.
                 Hiding an app affects all its Spaces. Run again to restore.
 
                 Example

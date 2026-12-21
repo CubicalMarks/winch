@@ -82,7 +82,55 @@ package struct AccessibleWindow {
     package var title: String? { accessibilityAttribute(element, kAXTitleAttribute, budget: budget) }
     package var isMinimized: Bool { minimizedState ?? false }
 
-    var minimizedState: Bool? { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) }
+    package var minimizedState: Bool? { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) }
+
+    @concurrent
+    package static func closeTarget(
+        _ identity: WindowIdentity, otherDesktop: Bool
+    ) async -> sending (window: AccessibleWindow, unlisted: Bool)? {
+        let budget = AccessibilityReadBudget(duration: .milliseconds(100))
+        if let window = Desktop.readAccessibleWindows(for: identity.pid, budget: budget)?.first(where: { $0.id == identity.id }) {
+            return (window, false)
+        }
+
+        // AXWindows can omit windows on inactive Spaces. Use the remaining budget
+        // to resolve only the requested window.
+        guard otherDesktop, !Task.isCancelled else { return nil }
+        typealias Create = @convention(c) (CFData) -> Unmanaged<AXUIElement>?
+        guard let library = dlopen(nil, RTLD_LAZY) else { return nil }
+        defer { dlclose(library) }
+        guard let symbol = dlsym(library, "_AXUIElementCreateWithRemoteToken") else { return nil }
+        let create = unsafeBitCast(symbol, to: Create.self)
+
+        // AppKit remote token: PID, zero, "coco", then a 64-bit AX element number.
+        var token: [UInt32] = [UInt32(identity.pid), 0, 0x636f_636f, 0, 0]
+        while !budget.isExpired && !Task.isCancelled {
+            defer { token[3] += 1 }
+            guard let element = token.withUnsafeBytes({ create(Data($0) as CFData)?.takeRetainedValue() }) else { continue }
+            let window = AccessibleWindow(element, budget: budget)
+            guard window.id == identity.id,
+                let role: String = accessibilityAttribute(element, kAXRoleAttribute, budget: budget),
+                role == kAXWindowRole
+            else { continue }
+            return (window, true)
+        }
+        return nil
+    }
+
+    package func isInvalid(budget: AccessibilityReadBudget) -> Bool {
+        guard budget.prepare(element) else { return false }
+        var role: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .invalidUIElement
+    }
+
+    package func requestClose() -> Bool {
+        guard let button: AXUIElement = accessibilityAttribute(element, kAXCloseButtonAttribute, budget: budget),
+            budget?.prepare(button) != false
+        else { return false }
+        let result = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        // The app may still be handling the press when the messaging timeout expires.
+        return result == .success || result == .cannotComplete
+    }
 
     func minimize() -> Bool {
         AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success

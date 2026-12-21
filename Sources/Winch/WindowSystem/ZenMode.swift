@@ -99,6 +99,20 @@ func completeZenRestore(
     if !errors.isEmpty { throw WinchError(errors.joined(separator: "\n")) }
 }
 
+func zenFocus(
+    onScreen windows: [Window], focused: WindowIdentity?, pointer: CGPoint, displays: [CGRect],
+    focus: (Window) -> WindowIdentity?
+) -> WindowIdentity? {
+    if let focused, windows.contains(where: { $0.id == focused.id && $0.pid == focused.pid }) { return focused }
+
+    let candidates = frontmostCandidates(
+        in: windows.filter { $0.frame.isNavigationSize }, from: CGRect(origin: pointer, size: .zero), displays: displays)
+    for candidate in candidates {
+        if let identity = focus(candidate) { return identity }
+    }
+    return nil
+}
+
 func zenTargets(
     onScreen windows: [Window], focused: WindowIdentity, separateSpaces: Bool, displays: [CGRect]
 ) -> (applications: [pid_t], siblingWindows: [CGWindowID], frontToBack: [Window])? {
@@ -146,10 +160,21 @@ extension Desktop {
                 return
             }
 
-            guard let focused = focusedWindowIdentity,
+            let displays = activeDisplayBounds()
+            let visible = visibleWindows()
+            let current = focusedWindowIdentity
+            let selected = zenFocus(onScreen: visible, focused: current, pointer: pointerLocation ?? .zero, displays: displays) {
+                candidate in
+                guard let identity = identity(for: candidate), let window = findWindow(candidate),
+                    focus(window, for: candidate.pid, visibleTarget: identity)
+                else { return nil }
+                return identity
+            }
+            // Activating another app can change which windows are visible and their order.
+            guard let focused = selected,
                 let targets = zenTargets(
-                    onScreen: visibleWindows(), focused: focused,
-                    separateSpaces: NSScreen.screensHaveSeparateSpaces, displays: activeDisplayBounds()
+                    onScreen: focused == current ? visible : visibleWindows(), focused: focused,
+                    separateSpaces: NSScreen.screensHaveSeparateSpaces, displays: displays
                 )
             else { throw WinchError("No focused window on the current Space for Zen.") }
 

@@ -3,6 +3,20 @@ import Carbon.HIToolbox
 import SwiftUI
 import Winch
 
+private let pickerTransitionDuration: TimeInterval = 0.12
+
+enum SwitchHeldKey: String {
+    case search = "s"
+    case close = "w"
+    case quit = "q"
+    case ignoreRepeat
+
+    static func action(_ character: String?, holding: Bool, searching: Bool, repeating: Bool) -> Self? {
+        guard holding, !searching, let character, let key = Self(rawValue: character.lowercased()) else { return nil }
+        return repeating ? .ignoreRepeat : key
+    }
+}
+
 @MainActor
 final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private static let modifierReleasePollInterval: TimeInterval = 0.1
@@ -15,11 +29,13 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private let hold: SwitchHold?
     private let cycles: SwitchCycleSocket?
     private let showsPreviews: Bool
-    private let layout: SwitchPanelLayout
+    private var layout: SwitchPanelLayout { model.fullLayout }
     private let backingScale: CGFloat
     private let fadeDuration: TimeInterval
     private var searchField: NSSearchField?
     private var searchTriggerKey: Int?
+    private var pendingRemoval: SwitchRemoval?
+    private var confirmation: Task<Void, Never>?
     private var previewSession: SwitchPreviewSession?
     private var finished = false
     private var confirmedIndex: Int?
@@ -32,24 +48,16 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     init(
         candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, hold: SwitchHold?, showPreviews: Bool,
         thumbnailWidth: CGFloat = CGFloat(SwitchCommand.defaultThumbnailWidth), backingScale: CGFloat = 1,
-        fadeDuration: TimeInterval = 0, cycles: SwitchCycleSocket? = nil, style: SwitchStyle = .thumbnails
+        fadeDuration: TimeInterval = 0, cycles: SwitchCycleSocket? = nil, style: SwitchStyle = .thumbnails, byApplication: Bool = false
     ) {
-        let previewWidth = showPreviews ? thumbnailWidth : nil
-        let initialLayout = SwitchPanelLayout(
-            area: area, windows: candidates.map(\.size), thumbnailWidth: previewWidth, style: style)
-        let makeLayout = { (windows: [CGSize]) in
-            SwitchPanelLayout(
-                area: area, windows: windows, thumbnailWidth: previewWidth, style: style,
-                maximumWidth: initialLayout.frame.width)
-        }
         model = PickerModel(
-            candidates: candidates, selected: initialIndex, layout: initialLayout, isSearching: hold == nil, makeLayout: makeLayout)
+            candidates: candidates, selected: initialIndex, area: area, thumbnailWidth: showPreviews ? thumbnailWidth : nil,
+            style: style, isSearching: hold == nil, byApplication: byApplication)
         self.hold = hold
         self.cycles = cycles
         showsPreviews = showPreviews
         self.backingScale = backingScale
         self.fadeDuration = fadeDuration
-        layout = initialLayout
         super.init()
     }
 
@@ -87,14 +95,17 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         panel.contentView = container
     }
 
+    private var searchFieldFrame: CGRect {
+        let width = max(1, min(320, panel.frame.width - 2 * layout.padding))
+        return CGRect(x: (panel.frame.width - width) / 2, y: 12, width: width, height: 24)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        searchField?.frame = searchFieldFrame
+    }
+
     private func installSearchField(in container: NSView) -> NSSearchField {
-        let searchWidth = max(1, min(320, container.bounds.width - 2 * layout.padding))
-        let searchHeight: CGFloat = 24
-        let search = NSSearchField(
-            frame: CGRect(
-                x: (container.bounds.width - searchWidth) / 2, y: 12,
-                width: searchWidth, height: searchHeight
-            ))
+        let search = NSSearchField(frame: searchFieldFrame)
         search.placeholderString = "Search windows"
         search.setAccessibilityLabel("Search windows")
         search.alphaValue = 0
@@ -150,7 +161,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             let key = Int(event.keyCode)
             let flags = event.modifierFlags
             let type = event.type
-            let startsSearch = type == .keyDown && event.charactersIgnoringModifiers?.lowercased() == "s"
+            let character = type == .keyDown ? event.charactersIgnoringModifiers : nil
             let repeats = type == .keyDown && event.isARepeat
             let consumed = MainActor.assumeIsolated {
                 guard let self, !self.finished else { return false }
@@ -166,8 +177,18 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                     if type == .keyUp { return true }
                 }
                 guard type == .keyDown else { return false }
-                if startsSearch, !self.model.isSearching, let hold = self.hold, flags.contains(hold.modifier) {
-                    self.beginHeldSearch(key: key)
+                if let hold = self.hold,
+                    let action = SwitchHeldKey.action(
+                        character, holding: flags.contains(hold.modifier), searching: self.model.isSearching, repeating: repeats)
+                {
+                    switch action {
+                    case .search: self.beginHeldSearch(key: key)
+                    case .close, .quit:
+                        if let target = self.model.visibleSelection {
+                            self.requestRemoval(action == .close ? .close(target) : .quit(target.pid))
+                        }
+                    case .ignoreRepeat: break
+                    }
                     return true
                 }
                 return self.handle(key: key, shiftHeld: flags.contains(.shift))
@@ -230,6 +251,44 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         return confirmedIndex.map { model.candidates[$0] }
     }
 
+    func appendRecovered(_ windows: [SwitchCandidate]) {
+        guard !finished, model.appendRecovered(windows) else { return }
+        refreshLayout()
+    }
+
+    private func requestRemoval(_ removal: SwitchRemoval) {
+        guard pendingRemoval == nil else { return }
+        let candidate = model.candidates[model.selected]
+        pendingRemoval = removal
+        confirmation = Task.immediate { [weak self] in
+            guard let confirmed = await removal.request(for: candidate) else {
+                guard let self, !self.finished else { return }
+                self.pendingRemoval = nil
+                NSSound.beep()
+                return
+            }
+            let deadline = ContinuousClock.now + .seconds(2)
+            let removed = await SwitchRemoval.waitForConfirmation(until: deadline, confirmed: confirmed)
+            guard let self, !self.finished else { return }
+            self.pendingRemoval = nil
+            guard removed else { return }
+            if self.model.remove(removal) { self.refreshLayout() } else { self.finish(nil) }
+        }
+    }
+
+    private func refreshLayout() {
+        if panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = pickerTransitionDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                panel.animator().setFrame(layout.frame, display: true)
+            }
+        } else {
+            panel.setFrame(layout.frame, display: true)
+        }
+        preparePreviews()
+    }
+
     private func preparePreviews() {
         guard showsPreviews, !finished else { return }
         let candidates = model.candidates
@@ -239,16 +298,24 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             return SwitchPreviewRequest(
                 identity: candidate.identity,
                 pixelSize: CGSize(width: size.width * backingScale, height: size.height * backingScale),
-                visibility: candidate.hiddenOrMinimized ? .hiddenOrMinimized : (candidate.otherDesktop ? .otherDesktop : .onScreen)
+                visibility: candidate.hiddenOrMinimized ? .hiddenOrMinimized : (candidate.otherDesktop ? .otherDesktop : .onScreen),
+                wasFocused: candidate.wasFocused
             )
         }
-        let selected = model.selected
-        let initial = layout.initialPreviewIndices(around: selected).map { candidates[$0].identity }
-        let session = SwitchPreviewSession(requests: requests, initial: initial, selected: candidates[selected].identity) { [weak model] in
+        let selected = candidates[model.selected].identity
+        let (visible, nearby) = model.previewViewport
+        if let previewSession {
+            previewSession.update(requests: requests, visible: visible, prefetch: nearby, selected: selected)
+            return
+        }
+        let session = SwitchPreviewSession(requests: requests, visible: visible, prefetch: nearby, selected: selected) { [weak model] in
             model?.previews = $0
         }
         previewSession = session
         if !session.openingPreviews.isEmpty { model.previews = session.openingPreviews }
+        model.viewportChanged = { [weak session] visible, nearby in
+            session?.setViewport(visible: visible, prefetch: nearby)
+        }
         model.selectionChanged = { [weak session] identity in session?.select(identity) }
     }
 
@@ -314,6 +381,9 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private func finish(_ index: Int?, animated: Bool = true) {
         guard !finished else { return }
         finished = true
+        confirmation?.cancel()
+        // Releasing the modifier while the app is closing must not refocus it.
+        let index = index.flatMap { pendingRemoval?.includes(model.candidates[$0].identity) == true ? nil : $0 }
         confirmedIndex = index
         cycles?.finish()
         previewSession?.stop()
@@ -395,16 +465,25 @@ private struct WindowSearchField {
 
 @MainActor
 final class PickerModel: ObservableObject {
-    let candidates: [SwitchCandidate]
-    private let initialLayout: SwitchPanelLayout
-    private let makeLayout: ([CGSize]) -> SwitchPanelLayout
-    private lazy var searchFields = candidates.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
+    private(set) var candidates: [SwitchCandidate]
+    private let byApplication: Bool
+    private var siblings: [SwitchCandidate]
+    private var removals: [SwitchRemoval] = []
+    private(set) var fullLayout: SwitchPanelLayout
+    private lazy var searchFields = candidates.map(Self.searchField)
+
+    private nonisolated static func searchField(_ candidate: SwitchCandidate) -> (WindowSearchField, WindowSearchField) {
+        (WindowSearchField(candidate.title), WindowSearchField(candidate.applicationName))
+    }
     private(set) var displayedIndices: [Int]
     private(set) var layout: SwitchPanelLayout
     @Published var isSearching: Bool
     @Published var showsSearchField = false
     @Published var query = "" {
-        didSet { filterCandidates() }
+        didSet {
+            filterCandidates()
+            notifyViewportChanged()
+        }
     }
     @Published var selected: Int {
         didSet {
@@ -413,25 +492,126 @@ final class PickerModel: ObservableObject {
     }
     @Published var previews: [WindowIdentity: CGImage] = [:]
     var selectionChanged: ((WindowIdentity) -> Void)?
+    var viewportChanged: (([WindowIdentity], [WindowIdentity]) -> Void)?
+    private var viewport: Range<CGFloat>?
+
+    var visibleSelection: WindowIdentity? {
+        guard let position = selectedPosition else { return nil }
+        if layout.requiresScrolling {
+            guard let viewport, layout.isVisible(position, in: viewport) else { return nil }
+        }
+        return candidates[selected].identity
+    }
+
+    private var visibleRows: Range<Int> {
+        guard layout.requiresScrolling else { return layout.rows.indices }
+        if let viewport { return layout.visibleRows(in: viewport) }
+        return layout.initialVisibleRows(around: selectedPosition ?? 0)
+    }
+
+    var previewViewport: (visible: [WindowIdentity], prefetch: [WindowIdentity]) {
+        let rows = visibleRows
+        func identity(at index: Int) -> WindowIdentity { candidates[displayedIndices[index]].identity }
+        let visible = layout.rows[rows].flatMap { $0 }.map { identity(at: $0) }
+        let nearby = layout.adjacentPreviewIndices(to: rows).map { identity(at: $0) }
+        return (visible, nearby)
+    }
+
+    func updateViewport(_ bounds: Range<CGFloat>) {
+        let previous = visibleRows
+        viewport = bounds
+        if previous != visibleRows { notifyViewportChanged() }
+    }
+
+    private func notifyViewportChanged() {
+        guard let viewportChanged else { return }
+        let (visible, nearby) = previewViewport
+        viewportChanged(visible, nearby)
+    }
+
+    private static func group(
+        _ windows: [SwitchCandidate], byApplication: Bool, existing: [SwitchCandidate] = []
+    ) -> (cards: [SwitchCandidate], siblings: [SwitchCandidate]) {
+        guard byApplication else { return (windows, []) }
+        var represented = Set(existing.map { $0.identity.pid })
+        var cards: [SwitchCandidate] = []
+        var siblings: [SwitchCandidate] = []
+        for window in windows {
+            if represented.insert(window.identity.pid).inserted {
+                cards.append(window)
+            } else {
+                siblings.append(window)
+            }
+        }
+        return (cards, siblings)
+    }
 
     init(
-        candidates: [SwitchCandidate], selected: Int, layout: SwitchPanelLayout, isSearching: Bool = true,
-        makeLayout: @escaping ([CGSize]) -> SwitchPanelLayout
+        candidates windows: [SwitchCandidate], selected: Int, area: CGRect, thumbnailWidth: CGFloat?,
+        style: SwitchStyle = .thumbnails, isSearching: Bool = true, byApplication: Bool = false
     ) {
+        self.byApplication = byApplication
+        let (candidates, siblings) = Self.group(windows, byApplication: byApplication)
+        self.siblings = siblings
         self.candidates = candidates
-        self.selected = selected
-        self.layout = layout
+        self.selected = candidates.indices.contains(selected) ? selected : 0
         self.isSearching = isSearching
-        initialLayout = layout
-        self.makeLayout = makeLayout
+        let layout = SwitchPanelLayout(area: area, windows: candidates.map(\.size), thumbnailWidth: thumbnailWidth, style: style)
+        self.layout = layout
+        fullLayout = layout
         displayedIndices = Array(candidates.indices)
     }
 
-    private func filterCandidates() {
+    func appendRecovered(_ windows: [SwitchCandidate]) -> Bool {
+        var known = Set((candidates + siblings).map(\.identity))
+        // Recovery can have read a window just before W or Q removed it.
+        let recovered = windows.filter { window in
+            known.insert(window.identity).inserted && !removals.contains { $0.includes(window.identity) }
+        }
+        let (missing, extra) = Self.group(recovered, byApplication: byApplication, existing: candidates)
+        siblings += extra
+        guard !missing.isEmpty else { return false }
+        objectWillChange.send()
+        searchFields += missing.map(Self.searchField)
+        candidates += missing
+        reflow()
+        return true
+    }
+
+    // Keep the same selection if it survived, otherwise prefer the following window.
+    func remove(_ removal: SwitchRemoval) -> Bool {
+        if case .close(let id) = removal, let slot = candidates.firstIndex(where: { $0.identity == id }),
+            let next = siblings.firstIndex(where: { $0.identity.pid == id.pid })
+        {
+            objectWillChange.send()
+            removals.append(removal)
+            candidates[slot] = siblings.remove(at: next)
+            searchFields[slot] = Self.searchField(candidates[slot])
+            reflow()
+            return true
+        }
+        siblings.removeAll { removal.includes($0.identity) }
+        let remaining = candidates.indices.filter { !removal.includes(candidates[$0].identity) }
+        guard let last = remaining.indices.last else { return false }
+        removals.append(removal)
+        let next = remaining.firstIndex { $0 >= selected } ?? last
+        candidates = remaining.map { candidates[$0] }
+        searchFields = candidates.map(Self.searchField)
+        selected = next
+        reflow()
+        return true
+    }
+
+    private func reflow() {
+        fullLayout = fullLayout.reflow(windows: candidates.map(\.size))
+        filterCandidates(keepSelection: true)
+    }
+
+    private func filterCandidates(keepSelection: Bool = false) {
         let terms = WindowSearchField.normalize(query).split(whereSeparator: \.isWhitespace)
         if terms.isEmpty {
             displayedIndices = Array(candidates.indices)
-            layout = initialLayout
+            layout = fullLayout
             return
         }
 
@@ -450,16 +630,31 @@ final class PickerModel: ObservableObject {
         }.sorted {
             ($0.phraseCost, $0.termCost, $0.index) < ($1.phraseCost, $1.termCost, $1.index)
         }.map(\.index)
-        if displayedIndices != matches {
-            layout = matches.elementsEqual(candidates.indices) ? initialLayout : makeLayout(matches.map { candidates[$0].size })
+        if keepSelection || displayedIndices != matches {
+            layout =
+                matches.elementsEqual(candidates.indices)
+                ? fullLayout : fullLayout.reflow(windows: matches.map { candidates[$0].size }, maximumWidth: fullLayout.frame.width)
         }
         displayedIndices = matches
+        if keepSelection && matches.contains(selected) { return }
         if let first = matches.first, selected != first { selected = first }
     }
 
     var selectedPosition: Int? {
         if query.isEmpty { return selected }
         return displayedIndices.firstIndex(of: selected)
+    }
+
+    struct ScrollSelection: Equatable {
+        let position: Int
+        let rowStart: Int
+        let query: String
+    }
+
+    var scrollSelection: ScrollSelection? {
+        // Closing a card can repack the rows without changing the selected index.
+        guard let position = selectedPosition, let row = layout.rows.first(where: { $0.contains(position) }) else { return nil }
+        return ScrollSelection(position: position, rowStart: row.lowerBound, query: query)
     }
 
     func moveRow(_ offset: Int) {
@@ -501,16 +696,10 @@ private struct CardHighlight: ViewModifier {
 }
 
 private struct PickerGrid: View {
-    private struct ScrollSelection: Equatable {
-        let position: Int?
-        let query: String
-    }
-
     private static let panelCornerRadius: CGFloat = 19
     private static let panelBorderOpacity = 0.15
     private static let thumbnailCornerRadius: CGFloat = 4
     private static let thumbnailBackgroundOpacity = 0.32
-    private static let previewFadeDuration: TimeInterval = 0.12
 
     @ObservedObject var model: PickerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -531,10 +720,13 @@ private struct PickerGrid: View {
                             .padding(layout.padding)
                     }
                     .scrollIndicators(.hidden)
-                    .onChange(of: ScrollSelection(position: model.selectedPosition, query: model.query), initial: true) { _, selection in
-                        if let position = selection.position, let row = layout.rows.first(where: { $0.contains(position) }) {
-                            reader.scrollTo(row.lowerBound)
-                        }
+                    .onScrollGeometryChange(for: Range<CGFloat>.self) { geometry in
+                        geometry.visibleRect.minY..<geometry.visibleRect.maxY
+                    } action: { _, bounds in
+                        model.updateViewport(bounds)
+                    }
+                    .onChange(of: model.scrollSelection, initial: true) { _, selection in
+                        if let selection { reader.scrollTo(selection.rowStart) }
                     }
                 }
             } else {
@@ -544,8 +736,15 @@ private struct PickerGrid: View {
             }
             HStack(spacing: 18) {
                 if let hold, !model.isSearching {
-                    Label("Release \(hold.label) to switch", systemImage: hold.symbol)
-                    Text("S to search")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 18) {
+                            Label("Release \(hold.label) to switch", systemImage: hold.symbol)
+                            Text("S to search")
+                            Text("W to close")
+                            Text("Q to quit app")
+                        }.fixedSize()
+                        Text("S Search    W Close    Q Quit app")
+                    }
                 } else {
                     Label("Return to switch", systemImage: "return")
                     Text("Type to search")
@@ -651,9 +850,8 @@ private struct PickerGrid: View {
         return ZStack {
             Color(cgColor: switchPreviewMatte).opacity(Self.thumbnailBackgroundOpacity)
             if let preview {
-                SwitchThumbnail(image: preview, duration: reduceMotion ? 0 : Self.previewFadeDuration)
+                SwitchThumbnail(image: preview, duration: reduceMotion ? 0 : pickerTransitionDuration)
                     .frame(width: size.width, height: size.height)
-                    .id(candidate.identity)
                     .transition(reduceMotion ? .identity : .opacity)
             } else {
                 appIcon(candidate, size: min(52, size.width * 0.6, size.height * 0.6))
@@ -661,7 +859,8 @@ private struct PickerGrid: View {
         }
         .frame(width: size.width, height: size.height)
         .clipShape(RoundedRectangle(cornerRadius: Self.thumbnailCornerRadius))
-        .animation(reduceMotion ? nil : .easeOut(duration: Self.previewFadeDuration), value: preview != nil)
+        .animation(reduceMotion ? nil : .easeOut(duration: pickerTransitionDuration), value: preview != nil)
+        .id(candidate.identity)
     }
 
     private func appIcon(_ candidate: SwitchCandidate, size: CGFloat) -> some View {
@@ -703,7 +902,7 @@ private struct SwitchThumbnail: NSViewRepresentable {
             fade.fromValue = previous
             fade.toValue = image
             fade.duration = duration
-            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             layer.add(fade, forKey: "contents")
         } else {
             layer.removeAnimation(forKey: "contents")
