@@ -223,13 +223,20 @@ function showPicker() {
     preview.textContent = item.icon
     const label = document.createElement('span')
     label.textContent = style === 'list' ? item.app + ' · ' + item.title : item.title
+    if (item.space !== front.space) {
+      const badge = document.createElement('span')
+      badge.className = 'space-number'
+      badge.textContent = item.space
+      label.append(badge)
+      card.setAttribute('aria-label', item.app + ', ' + item.title + ', desktop ' + item.space)
+    }
     card.append(preview, label)
     card.addEventListener('click', () => closePicker(item))
     matches.append(card)
   }
   if (results.length) highlight(0)
   else selection.textContent = 'No matching windows'
-  picker.querySelector('code').textContent = 'winch-switch'
+  picker.querySelector('.prompt code').textContent = 'winch-switch'
     + (allSpaces.checked ? ' -desktop=all' : '')
     + (style === 'thumbnails' ? '' : ' -style=' + style)
 }
@@ -360,3 +367,25 @@ shortcutPicker.addEventListener('keydown', event => {
   }
 })
 runBinding(hotkeys.querySelector('[data-binding$="snap left"]'))
+
+// Filter the sample list locally. Only the final pipeline goes to the clipboard.
+const filters = document.querySelector('#pipes .filters')
+const rows = document.querySelectorAll('#pipes .rows > div')
+filters.hidden = false
+for (const button of filters.children) {
+  button.addEventListener('click', () => {
+    for (const option of filters.children) option.setAttribute('aria-pressed', String(option === button))
+    const ids = []
+    for (const row of rows) {
+      const [id, app] = row.children
+      const matched = app.textContent === button.textContent
+      row.classList.toggle('matched', matched)
+      if (matched) ids.push(id.textContent)
+    }
+    const query = 'winch find -app ' + button.textContent
+    document.querySelector('#query').textContent = query
+    document.querySelector('#ids').textContent = ids.join('\n')
+    document.querySelector('#pipes .snippet span').textContent = query
+    document.querySelector('#pipes .snippet button').textContent = 'Copy'
+  })
+}

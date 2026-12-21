@@ -411,8 +411,11 @@ winch-hotkey</code></pre></div>
 </ul>
 <h3 id="identify-a-shortcut"><a href="#identify-a-shortcut">Identify a shortcut</a></h3>
 <ul>
-<li><code>winch-hotkey -watch</code> opens the key inspector. Hold modifiers to see them light up, then press a key. The full shortcut stays visible after release. Click the copy button to copy the binding. A checkmark confirms the copy. Clicking away pauses inspection.</li>
-<li><code>winch-hotkey -watch-cli</code> stays in the foreground terminal. Run it directly in a focused local terminal with Accessibility access. A click ends the test. If you switch windows, the next key passes through and ends the test.</li>
+<li><p><code>winch-hotkey -watch</code> opens the key inspector. Hold modifiers to see them light up, then press a key. The full shortcut stays visible after release. Click the copy button to copy the binding. A checkmark confirms the copy. Clicking away pauses inspection.</p>
+<p><img src="key-inspector.png" alt="Key inspector showing Shift–Command–Tab as 0x30 and shift + cmd - tab."></p>
+</li>
+<li><p><code>winch-hotkey -watch-cli</code> stays in the foreground terminal. Run it directly in a focused local terminal with Accessibility access. A click ends the test. If you switch windows, the next key passes through and ends the test.</p>
+</li>
 </ul>
 <p>Both modes require Accessibility access and intercept shortcuts while focused. They print the physical key code and binding to standard output, separated by a tab. Copy the second column into your config and add a command.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">0x30	tab

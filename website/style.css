@@ -114,9 +114,10 @@ a:hover { text-decoration: underline }
   box-shadow: 3px 3px 0 #b56408;
 }
 .hero .label, .actions { justify-content: center }
-h1, h2 { margin: 22px 0; line-height: 1.04; letter-spacing: -.07em }
+h1, h2, h3 { font-weight: 500 }
+h1, h2 { margin: 22px 0; line-height: 1.04; letter-spacing: -.05em }
 h1 { font-size: min(7.5vw, 94px) }
-em { font-family: Georgia, "Times New Roman", serif; font-weight: normal; letter-spacing: -.065em }
+em { font-family: Georgia, "Times New Roman", serif; font-weight: normal; letter-spacing: -.045em }
 .intro { font-size: clamp(18px, 1.6vw, 22px); color: var(--muted); letter-spacing: -.02em }
 .actions { gap: 16px; margin-top: 32px }
 .button {
@@ -294,13 +295,13 @@ dd code { font-size: .9em }
 }
 .prompt::before { content: "$ "; color: var(--lime); font-family: var(--mono) }
 #install { align-items: start }
-#install .button { width: fit-content }
+#install .button { width: fit-content; margin-bottom: 26px }
 #install details { margin-top: 20px }
 #install details > div { padding-bottom: 20px }
 #install summary, article summary { font-size: 17px; padding-block: 12px }
 #install .snippet:has(button:not([hidden])) pre { padding-bottom: 54px }
 .steps p { font-size: 16px; margin: 10px 0 0 }
-h3 { margin: 26px 0 0; letter-spacing: -.03em }
+h3 { margin: 26px 0 0; letter-spacing: -.01em }
 h3:first-child { margin: 0 }
 code { font-family: var(--mono) }
 .snippet { position: relative }
@@ -484,7 +485,7 @@ footer .brand { font-size: 24px }
 @media (max-width: 520px) {
   .demo-tabs button { padding-inline: 2px; font-size: clamp(12px, 3.5vw, 16px) }
   :is(#matches, #shortcut-picker) button { padding: 5px 2px }
-  .picker-screen { min-height: 250px; padding: 3% }
+  .picker-screen { aspect-ratio: auto; min-height: 250px; padding: 3% }
   .picker-options { gap: 12px; margin-block: 18px }
 }
 
@@ -511,6 +512,14 @@ kbd {
   padding-inline: 5px;
 }
 .bindings button:active kbd { transform: translateY(2px); border-bottom-width: 1px }
+.inspector { margin: 28px 0 0; text-align: center; font-size: 15px }
+img[src="key-inspector.png"] {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 14px auto;
+  border-radius: 5% / 11%;
+}
 .binding-preview { display: grid; gap: 10px; padding: 18px; font-size: clamp(13px, 1.15vw, 16px) }
 .binding-preview span { font: 13px var(--mono); color: #b7c8b3 }
 .binding-preview code { color: var(--lime); overflow-wrap: anywhere }
@@ -537,4 +546,64 @@ kbd {
   .bindings button { font-size: 12px; padding: 5px 1px }
   .bindings span { gap: 3px }
   kbd { min-width: 24px; padding-inline: 3px; line-height: 22px }
+}
+
+.space-number {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  margin-left: .45em;
+  width: 1.45em;
+  height: 1.45em;
+  border: 1px solid;
+  border-radius: 50%;
+  font-size: .85em;
+  line-height: 1;
+}
+#pipes {
+  border-bottom: 1px solid var(--line);
+  padding-block: clamp(44px, 6vw, 80px);
+}
+#pipes h2 { word-spacing: .09em }
+#pipes p:not(.label) { color: var(--muted) }
+.filters:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 }
+.filters button { padding: 11px 10px; font-size: 14px }
+.filters button:hover { border-color: var(--text) }
+.session {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #547060;
+  border-radius: 14px;
+  background: #081b14;
+  color: var(--paper);
+  font: clamp(13px, 1.2vw, 16px)/1.65 var(--mono);
+  --pad: clamp(16px, 2vw, 28px);
+}
+.session-bar {
+  text-align: center;
+  background: var(--ink);
+  color: #c6d6c6;
+  padding: 10px;
+  font-size: 13px;
+}
+.transcript { padding: var(--pad) }
+.shell-line::before, .session .snippet code::before { content: "$ "; color: var(--lime) }
+.rows { margin: 6px 0 18px; color: #adc2b6 }
+.rows > div { display: grid; grid-template-columns: 5ch 10ch 1fr }
+.rows .matched, #ids { color: var(--lime) }
+#ids { white-space: pre; min-height: 3.3em }
+.session .snippet {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  background: var(--ink);
+  border-top: 1px solid #547060;
+  padding: 16px var(--pad);
+}
+.session .snippet button { position: static; order: 1; min-width: 10ch }
+.session .snippet span { display: inline-block }
+@media (max-width: 520px) {
+  .session .snippet { flex-wrap: wrap }
+  .session .snippet button { margin-left: auto }
 }

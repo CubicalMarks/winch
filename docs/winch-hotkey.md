@@ -52,6 +52,9 @@ Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the f
 ## Identify a shortcut
 
 - `winch-hotkey -watch` opens the key inspector. Hold modifiers to see them light up, then press a key. The full shortcut stays visible after release. Click the copy button to copy the binding. A checkmark confirms the copy. Clicking away pauses inspection.
+
+  ![Key inspector showing Shift–Command–Tab as 0x30 and shift + cmd - tab.](../website/key-inspector.png)
+
 - `winch-hotkey -watch-cli` stays in the foreground terminal. Run it directly in a focused local terminal with Accessibility access. A click ends the test. If you switch windows, the next key passes through and ends the test.
 
 Both modes require Accessibility access and intercept shortcuts while focused. They print the physical key code and binding to standard output, separated by a tab. Copy the second column into your config and add a command.

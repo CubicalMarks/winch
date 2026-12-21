@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Winch — Window management for macOS</title>
-  <meta name="description" content="Focus, move, resize and snap macOS windows from the command line. Bind commands to global shortcuts and switch windows across Spaces with Winch.">
+  <meta name="description" content="Find macOS windows by app or title, pipe their IDs into shell commands and switch across Spaces. Bind any command to a global shortcut with Winch.">
   <link rel="canonical" href="https://winch.terminal.se/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Winch">
   <meta property="og:url" content="https://winch.terminal.se/">
   <meta property="og:title" content="Winch — Window management for macOS">
-  <meta property="og:description" content="Focus, move, resize and snap macOS windows from the command line. Bind commands to global shortcuts and switch windows across Spaces with Winch.">
+  <meta property="og:description" content="Find macOS windows by app or title, pipe their IDs into shell commands and switch across Spaces. Bind any command to a global shortcut with Winch.">
   <meta property="og:image" content="https://winch.terminal.se/social.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
@@ -18,7 +18,7 @@
   <meta property="og:image:alt" content="Winch — Your desktop, on command. A pixel-art winch pulls a terminal window into line with two others.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Winch — Window management for macOS">
-  <meta name="twitter:description" content="Focus, move, resize and snap macOS windows from the command line. Bind commands to global shortcuts and switch windows across Spaces with Winch.">
+  <meta name="twitter:description" content="Find macOS windows by app or title, pipe their IDs into shell commands and switch across Spaces. Bind any command to a global shortcut with Winch.">
   <meta name="twitter:image" content="https://winch.terminal.se/social.png">
   <meta name="twitter:image:alt" content="Winch — Your desktop, on command. A pixel-art winch pulls a terminal window into line with two others.">
   <script type="application/ld+json">
@@ -70,7 +70,7 @@
       <div class="wrap">
         <p class="label">Window management for macOS</p>
         <h1>Your desktop, <em>on command.</em></h1>
-        <p class="intro">Focus, move, resize, and snap windows from your terminal.<br> Bind any command to a global keyboard shortcut.</p>
+        <p class="intro">Find, move and snap windows from your terminal.<br> Pipe commands together or bind them to global shortcuts.</p>
         <div class="actions">
           <a class="button" href="#install"><span aria-hidden="true">&gt;_</span> Install Winch</a>
           <a class="button secondary" href="#commands">See commands <span aria-hidden="true">↓</span></a>
@@ -123,14 +123,14 @@
         <div>
           <p class="label">Interactive demo</p>
           <h2>Find a window.</h2>
-          <p><code>winch-switch</code> finds windows across Spaces by app or title. In the search field, use ↑ and ↓ to browse, Return to switch, or Escape to cancel.</p>
+          <p><code>winch-switch</code> finds windows across Spaces by app or title. Circled numbers mark windows on other desktops. Use the arrow keys to browse and Return to switch.</p>
           <div class="picker-options">
             <div role="group" aria-label="Switcher style">
               <button data-style="thumbnails" aria-pressed="true">Previews</button>
               <button data-style="icons" aria-pressed="false">Icons</button>
               <button data-style="list" aria-pressed="false">List</button>
             </div>
-            <label><input type="checkbox" id="all-spaces"> Include other Spaces</label>
+            <label><input type="checkbox" id="all-spaces" checked> Include other Spaces</label>
             <input id="window-search" type="search" aria-label="Search sample windows" placeholder="Search windows…" autocomplete="off">
             <div id="picker-actions">
               <button id="previous-window">← Prev</button>
@@ -146,7 +146,7 @@
             <div id="matches"></div>
             <div id="selection" role="status"></div>
           </div>
-          <div class="prompt"><code>winch-switch</code></div>
+          <div class="prompt"><code>winch-switch -desktop=all</code></div>
         </div>
       </div>
       <div class="wrap split" id="hotkeys-panel" role="tabpanel" aria-labelledby="hotkeys-tab" hidden>
@@ -170,49 +170,100 @@
           </div>
           <a href="docs.html#configuration">Configure hotkeys →</a>
         </div>
-        <div class="demo">
-          <div class="screen">
-            <div class="window terminal active" aria-hidden="true"><i></i>&gt;_</div>
-            <div class="window document" aria-hidden="true"><i></i><b></b><b></b><b></b></div>
-            <div id="shortcut-picker" class="thumbnails" role="group" aria-label="Choose a window" hidden>
-              <button class="shell"><span class="mini"></span>Terminal</button>
-              <button class="paper"><span class="mini"></span>README.md</button>
+        <div>
+          <div class="demo">
+            <div class="screen">
+              <div class="window terminal active" aria-hidden="true"><i></i>&gt;_</div>
+              <div class="window document" aria-hidden="true"><i></i><b></b><b></b><b></b></div>
+              <div id="shortcut-picker" class="thumbnails" role="group" aria-label="Choose a window" hidden>
+                <button class="shell"><span class="mini"></span>Terminal</button>
+                <button class="paper"><span class="mini"></span>README.md</button>
+              </div>
+            </div>
+            <div class="binding-preview" role="status">
+              <span>hotkeys.conf</span>
+              <code></code>
+              <small></small>
             </div>
           </div>
-          <div class="binding-preview" role="status">
-            <span>hotkeys.conf</span>
-            <code></code>
-            <small></small>
+          <figure class="inspector">
+            <figcaption>Run <a href="docs.html#identify-a-shortcut"><code>winch-hotkey -watch</code></a> to try a shortcut and copy its binding.</figcaption>
+            <img src="key-inspector.png" width="440" height="200" alt="Key inspector showing Shift–Command–Tab as 0x30 and shift + cmd - tab.">
+          </figure>
+        </div>
+      </div>
+    </section>
+    <section class="wrap split" id="pipes">
+      <div>
+        <p class="label">Shell pipelines</p>
+        <h2>Find it. <em>Pipe it.</em></h2>
+        <p>Find windows by app, title or desktop. Move, resize or inspect them together.</p>
+        <p><code>winch find</code> prints one window ID per line. Pipe those IDs into another command to act on every match.</p>
+        <div class="filters" role="group" aria-label="Filter sample windows by app" hidden>
+          <button aria-pressed="true">Safari</button>
+          <button aria-pressed="false">Terminal</button>
+          <button aria-pressed="false">Finder</button>
+        </div>
+        <a href="docs.html#find-and-target-windows">More ways to target windows →</a>
+      </div>
+      <div class="session">
+        <div class="session-bar">Example session</div>
+        <div class="transcript">
+          <div class="shell-line">winch list</div>
+          <div class="rows">
+            <div class="matched"><span>192</span><span>Safari</span>Winch docs</div>
+            <div><span>305</span><span>Terminal</span>swift test</div>
+            <div><span>417</span><span>Finder</span>Projects</div>
+            <div class="matched"><span>518</span><span>Safari</span>GitHub</div>
           </div>
+          <div aria-live="polite" aria-atomic="true">
+            <div class="shell-line" id="query">winch find -app Safari</div>
+            <div id="ids">192<br>518</div>
+          </div>
+        </div>
+        <div class="snippet">
+          <button hidden aria-live="polite">Copy</button>
+          <code><span>winch find -app Safari</span> | <span>winch move desktop 2</span></code>
         </div>
       </div>
     </section>
     <div class="wrap features">
       <div>
-        <code>winch undo</code>
-        <h3>Step back a move</h3>
-        <p>Restore the last position and size of the focused window. Repeat to walk back through its history.</p>
+        <code>winch snap left -smooth</code>
+        <h3>Slide into place</h3>
+        <p>Animate a snap, move, resize or undo in 80 milliseconds. Try <code>-smooth 150</code> for a slower glide.</p>
       </div>
       <div>
-        <code>winch-switch -desktop=all</code>
-        <h3>Search across Spaces</h3>
-        <p>Type an app name or window title in the visual picker. Press Return to jump straight to that window.</p>
+        <code>winch focus last</code>
+        <h3>Jump straight back</h3>
+        <p>Winch and the switcher share focus history. With the starter shortcuts, ⇧⌘Tab takes you back, even across Spaces.</p>
       </div>
       <div>
-        <code>winch-hotkey</code>
-        <h3>Bind your own keys</h3>
-        <p>Set global shortcuts in a plain text file. Snap a window, jump to another desktop, or run a shell command.</p>
+        <code>winch-hotkey -watch</code>
+        <h3>Try a shortcut</h3>
+        <p>Press a key combination in the inspector to see its key code and copy the binding into your config. Press Escape to finish.</p>
       </div>
     </div>
     <section class="wrap" id="reference">
       <p class="label">Command reference</p>
       <h2>Find a command.</h2>
       <details>
+        <summary>Find &amp; inspect windows</summary>
+        <div>
+          <dl>
+            <dt>winch list</dt><dd>List IDs, apps and titles on active Spaces. Add <code>-json</code> for structured output.</dd>
+            <dt>winch find -app Safari -title GitHub</dt><dd>Print IDs that match both filters. Add <code>-desktop all</code> to search inactive Spaces too.</dd>
+            <dt>winch focused | winch inspect</dt><dd>Inspect the focused window. Pipe in IDs from <code>winch find</code> to inspect several windows.</dd>
+            <dt>winch snap right -id 192</dt><dd>Target a specific window using its current ID from <code>winch list</code>.</dd>
+          </dl>
+        </div>
+      </details>
+      <details>
         <summary>Focus &amp; Zen</summary>
         <div>
           <dl>
             <dt>winch focus right</dt><dd>Focus a window to the right. You can also use <code>left</code>, <code>up</code> or <code>down</code>.</dd>
-            <dt>winch focus last</dt><dd>Return to the previous window. Repeat to switch back.</dd>
+            <dt>winch focus last</dt><dd>Return to the previous window across Spaces. Repeat to switch back. Closed windows drop out of history.</dd>
             <dt>winch zen</dt><dd>Keep the focused window in view and clear the others from this Space. Run again to restore them. Hiding an app also hides its windows on other Spaces.</dd>
           </dl>
         </div>
@@ -223,7 +274,7 @@
           <dl>
             <dt>winch move left -step 40</dt><dd>Move 40 screen points. Use any direction. The default step is 10. Add <code>-force</code> to move past a display edge where allowed.</dd>
             <dt>winch move edge down</dt><dd>Align with the bottom edge. Use <code>up</code>, <code>left</code> or <code>right</code> for the other edges.</dd>
-            <dt>winch move center</dt><dd>Center the window on its display, keeping its size.</dd>
+            <dt>winch move center</dt><dd>Center the window on its display, keeping its size. Add <code>-smooth</code> to animate the move.</dd>
             <dt>winch summon</dt><dd>Bring the center of the window to your pointer.</dd>
           </dl>
         </div>
@@ -254,6 +305,7 @@
         <summary>Desktops &amp; window picker</summary>
         <div>
           <dl>
+            <dt>winch desktop last</dt><dd>Return to the Space Winch last left on the display under the pointer.</dd>
             <dt>winch desktop 2</dt><dd>Jump to the second Space on the display under the pointer. Use <code>prev</code> or <code>next</code> for adjacent Spaces.</dd>
             <dt>winch-switch</dt><dd>Type to search windows on active Spaces. Use Tab or the arrow keys to select, Return to switch and Escape to cancel.</dd>
             <dt>winch-switch -desktop=all</dt><dd>Include other Spaces. Use <code>-desktop=screen</code> to limit results to the current screen’s active Space.</dd>
@@ -266,12 +318,13 @@
         <summary>Global shortcuts</summary>
         <div>
           <dl>
+            <dt>winch-hotkey -watch</dt><dd>Test shortcuts in the inspector. Use <code>-watch-cli</code> in a focused terminal. Both intercept shortcuts until you press Escape or leave the active window.</dd>
             <dt>winch-hotkey -check</dt><dd>Validate bindings and shell syntax in your <a href="docs.html#configuration">hotkey config</a>.</dd>
             <dt>winch-hotkey</dt><dd>Run the shortcut listener in the foreground or use a <a href="docs.html#start-at-login-with-launchd">LaunchAgent</a> to start it automatically at login. Use <code>-config PATH</code> to load a specific file.</dd>
           </dl>
         </div>
       </details>
-      <a href="docs.html#use">Full documentation</a>
+      <a href="docs.html#use">Full documentation</a> · <code>man winch</code>
     </section>
     <section class="wrap split" id="install">
       <div>
@@ -301,6 +354,8 @@ make install</code></pre>
             <p>See the <a href="https://github.com/CubicalMarks/winch/blob/main/developer/building.md">developer guide</a> for custom paths, signing and tests.</p>
           </div>
         </details>
+        <h3>Manage Winch</h3>
+        <p>Open Winch.app or run <code>winch-manage</code> in Terminal to edit shortcuts, reload the listener or check for updates. Winch checks only when you ask. <a href="docs.html#manage-winch">App menu guide</a></p>
         <h3>Allow Accessibility access</h3>
         <p>Enable your terminal in System Settings → Privacy &amp; Security → Accessibility. Run <code>winch snap left</code> to snap it to the left half of your display.</p>
         <h3>Set up shortcuts</h3>
