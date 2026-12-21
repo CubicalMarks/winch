@@ -36,6 +36,22 @@ struct Hotkey: Hashable {
         self.modifiers = modifiers.intersection(Self.modifierMask)
     }
 
+    var hexCode: String { String(format: "0x%02X", keyCode) }
+
+    var keyName: String { Self.keyCodes.first { $0.value == Int(keyCode) }?.key ?? hexCode }
+
+    static func modifierNames(_ flags: CGEventFlags) -> [String] {
+        ["fn", "ctrl", "alt", "shift", "cmd"].filter { name in
+            guard let flag = modifiers[name] else { return false }
+            return flags.contains(flag)
+        }
+    }
+
+    var binding: String {
+        let names = Self.modifierNames(modifiers)
+        return names.isEmpty ? keyName : names.joined(separator: " + ") + " - " + keyName
+    }
+
     private static func hexKeyCode(_ key: String) -> CGKeyCode? {
         guard key.hasPrefix("0x") else { return nil }
         return CGKeyCode(key.dropFirst(2), radix: 16)

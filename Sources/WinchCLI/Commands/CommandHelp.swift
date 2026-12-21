@@ -115,9 +115,9 @@ enum CommandHelp: String, CaseIterable {
         case .focus:
             details = """
                 Focus a neighbour or a window by ID.
-                last returns to the window you left with winch focus or winch-switch.
+                last returns to the most recent available window in Winch history.
                 It can switch Spaces, unhide apps and restore minimized windows.
-                Repeat to switch back.
+                Closed windows drop out of history. Repeat to switch back.
                 Direct focus takes exactly one distinct ID.
 
                 Example

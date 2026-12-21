@@ -62,13 +62,6 @@ package final class Spaces {
         dlclose(skyLight)
     }
 
-    package func windowsOnOtherDesktops(in windows: [Window], excluding visible: [Window]) -> [Window] {
-        let visibleIDs = Set(visible.map(\.id))
-        return windows.filter { window in
-            !visibleIDs.contains(window.id) && isWindowOnInactiveDesktop(window.id)
-        }
-    }
-
     static func desktopNumbers(from displays: [[String: Any]]) -> [UInt64: Int] {
         var numbers: [UInt64: Int] = [:]
         for display in displays {
@@ -85,8 +78,13 @@ package final class Spaces {
         return (number, !ids.isEmpty && ids.allSatisfy(inactive.contains))
     }
 
-    package func isWindowOnInactiveDesktop(_ id: CGWindowID) -> Bool {
-        !inactive.isEmpty && location(of: id).inactive
+    package func inactiveLocation(of id: CGWindowID) -> (number: Int?, inactive: Bool) {
+        guard !inactive.isEmpty else { return (nil, false) }
+        return location(of: id)
+    }
+
+    func isWindowOnInactiveDesktop(_ id: CGWindowID) -> Bool {
+        inactiveLocation(of: id).inactive
     }
 
     package func isWindowOrderedIn(_ id: CGWindowID) -> Bool? {

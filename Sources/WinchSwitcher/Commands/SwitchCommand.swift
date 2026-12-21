@@ -36,7 +36,7 @@ struct SwitchCommand: Equatable {
           -app                     Show one window per application.
           -desktop=current         Active Spaces on all displays (default).
           -desktop=screen          Active Space on the picker’s display.
-          -desktop=all             Include inactive Spaces.
+          -desktop=all             Include inactive Spaces and show their numbers.
           -hold=cmd|option         Cycle on repeat and switch on release.
 
         Appearance

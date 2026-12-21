@@ -10,9 +10,16 @@ struct SwitchCandidate {
     let icon: NSImage?
     let size: CGSize
     var otherDesktop = false
+    var inactiveDesktopNumber: Int?
     var hiddenOrMinimized = false
     var application: NSRunningApplication?
     var kernelLaunch: Date?
+
+    var accessibilityLabel: String {
+        let label = "\(title), \(applicationName)"
+        guard let desktopNumber = inactiveDesktopNumber else { return label }
+        return "\(label), Desktop \(desktopNumber)"
+    }
 
     func matchesProcess(kernelLaunch observedKernelLaunch: Date?, appLaunch: @autoclosure () -> Date?) -> Bool {
         // Keep the existing identity for history and cached previews. Validate the
@@ -224,7 +231,15 @@ extension Desktop {
         includesFrame: (CGRect) -> Bool
     ) -> [SwitchCandidate] {
         let visible = windows.visible.filter { includesFrame($0.frame) }
-        let inactive = scope == .all ? desktops?.windowsOnOtherDesktops(in: windows.all, excluding: windows.visible) ?? [] : []
+        var desktopNumbers: [CGWindowID: Int] = [:]
+        func onOtherDesktop(_ id: CGWindowID) -> Bool {
+            guard let location = desktops?.inactiveLocation(of: id), location.inactive else { return false }
+            desktopNumbers[id] = location.number
+            return true
+        }
+
+        let visibleIDs = scope == .all ? Set(windows.visible.map(\.id)) : []
+        let inactive = windows.all.filter { !visibleIDs.contains($0.id) && onOtherDesktop($0.id) }
         timing?.mark("space_membership")
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         let hidden = Dictionary(regularApps.map { ($0.processIdentifier, $0.isHidden) }, uniquingKeysWith: { first, _ in first })
@@ -265,7 +280,7 @@ extension Desktop {
                 guard
                     let (window, otherDesktop) = offscreenSwitchWindow(
                         pid: restorable.pid, id: restorable.id, frame: restorable.frame, scope: scope,
-                        belongsToInactiveSpace: desktops?.isWindowOnInactiveDesktop(restorable.id) == true, includesFrame: includesFrame
+                        belongsToInactiveSpace: onOtherDesktop(restorable.id), includesFrame: includesFrame
                     )
                 else { continue }
                 listed.insert(restorable.id)
@@ -316,7 +331,8 @@ extension Desktop {
             return SwitchCandidate(
                 identity: identity, title: title.flatMap { $0.isEmpty ? nil : $0 } ?? name,
                 applicationName: name, icon: icon, size: window.frame.size, otherDesktop: otherDesktops.contains(identity),
-                hiddenOrMinimized: hiddenOrMinimized.contains(identity), application: app, kernelLaunch: kernelLaunch
+                inactiveDesktopNumber: desktopNumbers[window.id], hiddenOrMinimized: hiddenOrMinimized.contains(identity),
+                application: app, kernelLaunch: kernelLaunch
             )
         }
         timing?.mark("decorate_windows")

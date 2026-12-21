@@ -157,7 +157,7 @@ winch focus down
 winch focus last
 ```
 
-`focus last` returns to the window you left with `winch focus` or `winch-switch`. It switches Spaces, unhides the app or restores a minimized window as needed. Repeat to switch back.
+`focus last` tries windows from `winch focus` and `winch-switch` in most-recent-first order, skipping the current window. Winch switches Spaces, unhides apps and restores minimized windows as needed. Winch skips closed windows. If a focus request fails temporarily, Winch stops and keeps the window in history for the next attempt. Repeat to toggle between the two most recent available windows.
 
 If no visible window has focus, any direction picks the frontmost window on the pointer’s display. If that display is empty, Winch picks the frontmost window elsewhere.
 
@@ -207,7 +207,7 @@ winch-switch -style=list
 **Choose windows**
 
 - `-desktop=current` (default) includes active Spaces on all displays. `-desktop=screen` limits results to the picker display’s active Space. Both include hidden apps. Selecting a hidden or minimized window unhides its app or restores it from the Dock and focuses it.
-- `-desktop=all` uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. Inactive windows may show only the app name until macOS supplies a title or preview.
+- `-desktop=all` uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. A small number beside the title identifies an inactive Space when the window belongs to just one. Inactive windows may show only the app name until macOS supplies a title or preview.
 - Visible windows on active Spaces come first, then visible windows elsewhere, then minimized and hidden windows. Each group sorts by focus, recency and macOS front-to-back order. `-app` keeps each app’s highest-ranked window. Login-session shared memory tracks up to 32 recent window identities.
 
 **Appearance and permissions**
@@ -356,11 +356,13 @@ Restore the focused window’s position and size before its last move, summon, r
 
 If Winch cannot restore a change, it reports the failure and clears the undo history for that window. Other windows keep their history. If Winch cannot identify the focused window, acquire the lock or access history, it leaves history untouched.
 
-Shared memory holds the last 50 frame and desktop changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.
+Shared memory holds the last 50 frame and desktop changes across windows and up to 32 recently focused windows without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.
 
 ## Global hotkeys
 
 New login agents restart automatically after exit and wait for missing permissions or a corrected config at startup. Use **Manage startup** in Winch.app to stop shortcuts.
+
+Use `winch-hotkey -watch` to [identify a shortcut](docs/winch-hotkey.md#identify-a-shortcut) in the key inspector or `winch-hotkey -watch-cli` to stay in the terminal. Both intercept shortcuts while focused and print the key code and binding syntax. Press Escape to finish. Control–C also exits in terminal mode.
 
 Use `winch-hotkey -status` to check the login listener and `winch-hotkey -config-path` to find its shortcuts. To validate a LaunchAgent before registering it, run `winch-hotkey -check-agent PLIST`.
 

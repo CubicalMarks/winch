@@ -4,12 +4,18 @@ import WinchVersion
 
 let usage = """
     Usage: winch-hotkey [-config PATH] [-check]
+           winch-hotkey -watch | -watch-cli
            winch-hotkey -reload | -status | -config-path | -check-agent PLIST
            winch-hotkey -help | -version
 
     Listener
       -config PATH        Read bindings from PATH instead of searching.
       -check              Validate bindings and shell syntax without starting.
+      -watch              Test shortcuts in the key inspector.
+      -watch-cli          Test shortcuts in the foreground terminal.
+
+    Both watch modes intercept shortcuts. Escape exits either mode.
+    Control–C exits only in terminal mode.
 
     Login agent
       -reload             Check bindings and restart the listener.
@@ -25,6 +31,7 @@ let usage = """
       ctrl + alt - 1 : winch snap left -cycle
     """
 
+@MainActor
 func run(arguments: [String]) throws {
     if arguments == ["-version"] {
         print(WinchVersion.banner("winch-hotkey"))
@@ -37,6 +44,12 @@ func run(arguments: [String]) throws {
     }
 
     switch arguments {
+    case ["-watch"]:
+        try HotkeyWatch.run()
+        return
+    case ["-watch-cli"]:
+        try HotkeyWatch.runInTerminal()
+        return
     case ["-reload"]:
         try HotkeyAgent.reload()
         return

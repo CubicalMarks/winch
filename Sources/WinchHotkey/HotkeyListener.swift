@@ -29,7 +29,7 @@ struct HotkeyPresses {
 
     func eventKey(keyCode: CGKeyCode, flags: CGEventFlags) -> Hotkey {
         var modifiers = flags.subtracting(.maskSecondaryFn)
-        if usesFn && fnDown { modifiers.insert(.maskSecondaryFn) }
+        if fnDown { modifiers.insert(.maskSecondaryFn) }
         return Hotkey(keyCode: keyCode, modifiers: modifiers)
     }
 
@@ -97,17 +97,25 @@ enum HotkeyPermission: String, LocalizedError {
 final class HotkeyListener {
     private var presses: HotkeyPresses
     private var tap: CFMachPort?
+    private let watch: (@MainActor (CGEventType, Hotkey, Bool) -> Bool)?
     private let commandQueue = DispatchQueue(label: "winch-hotkey.commands", qos: .userInteractive)
 
     init(bindings: [Hotkey: String]) {
+        watch = nil
         presses = HotkeyPresses(bindings: bindings)
     }
 
-    func run() throws {
+    init(watch: @escaping @MainActor (CGEventType, Hotkey, Bool) -> Bool) {
+        self.watch = watch
+        presses = HotkeyPresses(bindings: [:])
+    }
+
+    func run(loop: () -> Void = CFRunLoopRun) throws {
         guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
 
         var events: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
-        if presses.usesFn { events |= 1 << CGEventType.flagsChanged.rawValue }
+        if presses.usesFn || watch != nil { events |= 1 << CGEventType.flagsChanged.rawValue }
+        if watch != nil { events |= 1 << CGEventType.leftMouseDown.rawValue }
         func makeTap() -> CFMachPort? {
             CGEvent.tapCreate(
                 tap: .cgSessionEventTap,
@@ -148,10 +156,10 @@ final class HotkeyListener {
         }
 
         // Setup matches this PID against launchd before reporting that shortcuts work.
-        if let file = ProcessInfo.processInfo.environment["WINCH_READY_FILE"] {
+        if watch == nil, let file = ProcessInfo.processInfo.environment["WINCH_READY_FILE"] {
             try? String(getpid()).write(toFile: file, atomically: true, encoding: .utf8)
         }
-        CFRunLoopRun()
+        loop()
         guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
         if hadInputAccess && !CGPreflightListenEventAccess() { throw HotkeyPermission.inputMonitoring }
     }
@@ -169,13 +177,16 @@ final class HotkeyListener {
 
         let keyCode = CGKeyCode(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
         let isRepeat = type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        if type == .flagsChanged { presses.flagsChanged(keyCode: keyCode, flags: event.flags) }
+        let key = presses.eventKey(keyCode: keyCode, flags: event.flags)
+        if let watch {
+            let consumed = MainActor.assumeIsolated { watch(type, key, isRepeat) }
+            return consumed ? nil : Unmanaged.passUnretained(event)
+        }
+
         let decision: HotkeyPresses.Decision
         switch type {
-        case .flagsChanged:
-            presses.flagsChanged(keyCode: keyCode, flags: event.flags)
-            return Unmanaged.passUnretained(event)
         case .keyDown:
-            let key = presses.eventKey(keyCode: keyCode, flags: event.flags)
             decision = presses.keyDown(key, isRepeat: isRepeat)
         case .keyUp:
             decision = presses.keyUp(keyCode)

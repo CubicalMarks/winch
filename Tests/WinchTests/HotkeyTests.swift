@@ -1,3 +1,4 @@
+import ApplicationServices
 import Carbon
 import CoreGraphics
 import Foundation
@@ -130,6 +131,92 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
             throw error
         }
     }
+}
+
+@Test func watchedKeysRoundTripThroughTheBindingParser() throws {
+    var presses = HotkeyPresses(bindings: [:])
+    let flags: CGEventFlags = [.maskControl, .maskSecondaryFn, .maskNumericPad]
+    let arrow = presses.eventKey(keyCode: CGKeyCode(kVK_LeftArrow), flags: flags)
+    presses.flagsChanged(keyCode: CGKeyCode(kVK_Function), flags: .maskSecondaryFn)
+    let fnArrow = presses.eventKey(keyCode: CGKeyCode(kVK_LeftArrow), flags: flags)
+    let iso = Hotkey(keyCode: 0x0A, modifiers: .maskCommand)
+    let tab = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: [])
+    #expect(arrow.binding == "ctrl - left")
+    #expect(fnArrow.binding == "fn + ctrl - left")
+    #expect(iso.binding == "cmd - 0x0A")
+    #expect(tab.binding == "tab")
+    #expect(tab.hexCode == "0x30")
+    for key in [arrow, fnArrow, iso, tab] {
+        let config = try HotkeyConfiguration(file: configFile, source: "\(key.binding) : winch undo")
+        #expect(config.bindings[key] == "winch undo")
+    }
+}
+
+@Test @MainActor func watchTerminalCanWalkPastTheFirstProcess() {
+    #expect(HotkeyWatch.isAncestor(getppid(), startingAt: getpid()))
+    #expect(!HotkeyWatch.isAncestor(getpid(), startingAt: 1))
+}
+
+@Test func keyInspectorShowsModifiersAndKeepsTheLastChordUntilTheNextPress() {
+    var keys = WatchedKeys()
+    keys.modifiersChanged(.maskShift)
+    #expect(keys.held == .maskShift)
+    let tab = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: [.maskCommand, .maskShift])
+    keys.keyDown(tab)
+    #expect(keys.pressed)
+    keys.modifiersChanged(.maskCommand)
+    keys.keyUp(tab.keyCode)
+    keys.modifiersChanged([])
+    #expect(!keys.pressed)
+    #expect(keys.key == tab)
+    keys.modifiersChanged(.maskAlternate)
+    #expect(keys.key == nil)
+    #expect(keys.held == .maskAlternate)
+}
+
+@Test func terminalWatchRequiresTheSameFocusedWindow() throws {
+    var focused: AXUIElement?
+    #expect(TerminalWindow(focusedWindow: { focused }) == nil)
+    focused = AXUIElementCreateApplication(getpid())
+    let window = try #require(TerminalWindow(focusedWindow: { focused }))
+    focused = AXUIElementCreateApplication(getpid())
+    #expect(window.isFocused)
+    focused = AXUIElementCreateApplication(getppid())
+    #expect(!window.isFocused)
+    focused = nil
+    #expect(!window.isFocused)
+}
+
+@Test func bothWatchModesSwallowTheWholeShortcutAndReportItOnce() {
+    let key = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: .maskCommand)
+    var keys = WatchedKeys()
+    #expect(keys.inspect(.keyDown, key: key) == .show("0x30\tcmd - tab"))
+    #expect(keys.pressed)
+    #expect(keys.inspect(.keyDown, key: key, isRepeat: true) == .consume)
+    #expect(keys.inspect(.keyUp, key: key) == .consume)
+    #expect(!keys.pressed)
+    #expect(keys.inspect(.leftMouseDown, key: key) == .pass)
+}
+
+@Test func watchKeepsModifierEventsAndInterceptsTheExitKey() {
+    let key = Hotkey(keyCode: CGKeyCode(kVK_Escape), modifiers: .maskAlternate)
+    var keys = WatchedKeys()
+    #expect(keys.inspect(.flagsChanged, key: key) == .pass)
+    #expect(keys.held == .maskAlternate)
+    #expect(keys.inspect(.keyDown, key: key) == .show("0x35\talt - escape"))
+    let escape = Hotkey(keyCode: key.keyCode, modifiers: [])
+    #expect(keys.inspect(.keyDown, key: escape) == .finish)
+}
+
+@Test func controlCIsInspectableInTheWindowAndQuitsOnlyInTheTerminal() {
+    let key = Hotkey(keyCode: CGKeyCode(kVK_ANSI_C), modifiers: .maskControl)
+    var window = WatchedKeys()
+    var terminal = WatchedKeys(quitOnControlC: true)
+    #expect(window.inspect(.keyDown, key: key) == .show("0x08\tctrl - c"))
+    #expect(window.key?.binding == "ctrl - c")
+    #expect(terminal.inspect(.keyDown, key: key) == .finish)
+    let copy = Hotkey(keyCode: key.keyCode, modifiers: .maskCommand)
+    #expect(terminal.inspect(.keyDown, key: copy) == .show("0x08\tcmd - c"))
 }
 
 @Test func hotkeyRepeatsOnlyTheOriginalChordWhileHeld() throws {
