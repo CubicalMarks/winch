@@ -143,6 +143,9 @@ A saved number cannot prove that the window still has its original owner.
 .Bl -tag -width Ds
 .It Cm focus Ar direction Ns | Ns Cm last
 Focus a window to the left, right, up or down.
+When two stacks share a window and each step exposes at least 16 points
+in the requested direction, visit the remaining windows in the current
+stack first.
 .Cm last
 returns to the most recent other window focused by
 .Nm Cm focus

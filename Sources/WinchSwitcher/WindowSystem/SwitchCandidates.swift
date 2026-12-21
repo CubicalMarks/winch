@@ -154,15 +154,22 @@ struct SwitchAppRequest: Sendable {
 }
 
 func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
-    _ requests: [SwitchAppRequest], budgetExpired: @Sendable () -> Bool, windowsForApp: @Sendable (pid_t) -> [Accessible]
+    _ requests: [SwitchAppRequest], budgetExpired: @Sendable () -> Bool, windowsForApp: @Sendable (pid_t) -> [Accessible]?
 ) -> [pid_t: SwitchAppSnapshot] {
     let identified = readSwitchApps(requests) { request in
         var snapshot = SwitchAppSnapshot()
         var titleWindows: [(CGWindowID, Accessible)] = []
-        guard !budgetExpired() else { return (request.pid, snapshot, titleWindows) }
-        for window in windowsForApp(request.pid) {
-            if budgetExpired() { break }
-            guard let id = window.id else { continue }
+        let windows = budgetExpired() ? nil : windowsForApp(request.pid)
+        var incomplete = windows == nil
+        for window in windows ?? [] {
+            if budgetExpired() {
+                incomplete = true
+                break
+            }
+            guard let id = window.id else {
+                incomplete = true
+                continue
+            }
             if request.visible.contains(id) || request.inactive.contains(id) {
                 snapshot.listed[id] = !request.visible.contains(id) && window.isMinimized
             } else if let hidden = request.hidden, hidden || window.isMinimized,
@@ -173,6 +180,11 @@ func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
                 continue
             }
             titleWindows.append((id, window))
+        }
+        // During minimization an app may stop answering Accessibility. Keep its
+        // on-screen windows from WindowServer, but don't infer off-screen ones.
+        if incomplete && request.hidden == false {
+            for id in request.visible { snapshot.listed[id] = false }
         }
         return (request.pid, snapshot, titleWindows)
     }
@@ -212,7 +224,7 @@ private func readSwitchAppSnapshots(_ requests: [SwitchAppRequest], budget: Acce
     readSwitchAppSnapshots(
         requests, budgetExpired: { budget.isExpired },
         windowsForApp: { pid in
-            (Desktop.readAccessibleWindows(for: pid, budget: budget) ?? []).map { SwitchAccessibilityWindow(window: $0) }
+            Desktop.readAccessibleWindows(for: pid, budget: budget)?.map { SwitchAccessibilityWindow(window: $0) }
         }
     )
 }

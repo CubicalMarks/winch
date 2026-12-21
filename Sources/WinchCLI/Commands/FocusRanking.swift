@@ -213,7 +213,18 @@ func rankedCandidates(
             visitedStack = cycle.visited
         }
 
-        let stackInsertion = directional.firstIndex(where: isNestedInStack) ?? directional.endIndex
+        // A target outside the focused stack can still overlap a peer on the way to it.
+        let stackInsertion =
+            directional.firstIndex { target in
+                if isNestedInStack(target) { return true }
+                let edge = direction.farEdgePosition(of: target.frame)
+                return remainingStack.contains { peer in
+                    let peerEdge = direction.farEdgePosition(of: peer.frame)
+                    return peerEdge - focusedFarEdge >= minimumExposedEdgeDepth
+                        && edge - peerEdge >= minimumExposedEdgeDepth
+                        && windowsShareStack(peer.frame, target.frame)
+                }
+            } ?? directional.endIndex
 
         // An edge tie can split the same stack between the forward and enclosing slots.
         let localTargets = frontmostStacks(in: directional + enclosingByDistance, zOrder: zOrder)

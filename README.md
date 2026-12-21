@@ -171,7 +171,7 @@ If no visible window has focus, any direction picks the frontmost window on the 
 
 **Overlapping windows**
 
-- **Stacks** form when windows overlap by at least 90% of the larger window’s area. Winch starts with the frontmost window and cycles in stable order.
+- **Stacks** form when windows overlap by at least 90% of the larger window’s area. Winch starts with the frontmost window and cycles in stable order. When two stacks share a window and each step exposes at least 16 points in the requested direction, Winch visits the remaining windows in the current stack first.
 - **Nested windows** have at least 99% of their area inside a larger stack member. Winch skips those centered behind the focused window. A center at least 10% of the focused width or height ahead can take priority over a peer. For smaller advances, the nested window must be in front of the next peer. The next press resumes the cycle.
 - **Fallback** — If focus fails, Winch tries overlapping windows on this display that share at least half the shorter span on the perpendicular axis. Centers at least 10% of the focused width or height ahead come first. Closer centers in either direction qualify if the window extends at least 16 points past the focused edge.
 

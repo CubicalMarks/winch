@@ -47,6 +47,43 @@ import Testing
     #expect(atEnd.map(\.id) == [1, 2])
 }
 
+@Test(arguments: [Direction.left, .right, .up, .down], [false, true])
+func visitsStaggeredWindowsOneStepAtATime(_ direction: Direction, _ reverseDepth: Bool) {
+    let frame = CGRect(x: 100, y: 100, width: 688, height: 541)
+    let step: CGFloat = direction == .left || direction == .up ? -29 : 29
+    let front = Window(pid: 1, frame: frame, id: 3)
+    let middle = Window(pid: 1, frame: frame.offsetBy(dx: step, dy: step), id: 2)
+    let back = Window(pid: 1, frame: frame.offsetBy(dx: 2 * step, dy: 2 * step), id: 1)
+
+    let order = reverseDepth ? [front, back, middle] : [front, middle, back]
+    let first = rankedCandidates(in: order, from: frame, toward: direction, focusedWindowID: front.id)
+    #expect(first.map(\.id) == [middle.id, back.id])
+    let second = rankedCandidates(in: [middle, front, back], from: middle.frame, toward: direction, focusedWindowID: middle.id)
+    #expect(second.first?.id == back.id)
+
+    // A genuinely separate window still takes priority over cycling a stack.
+    let separate = Window(pid: 2, frame: frame.offsetBy(dx: step * 30, dy: step * 30), id: 4)
+    let outside = rankedCandidates(in: [front, middle, separate], from: frame, toward: direction, focusedWindowID: front.id)
+    #expect(outside.first?.id == separate.id)
+}
+
+@Test(arguments: [Direction.left, .right, .up, .down])
+func keepsForwardPeersTogetherAcrossTheStackBoundary(_ direction: Direction) {
+    let frame = CGRect(x: 100, y: 100, width: 1000, height: 800)
+    let sign: CGFloat = direction == .left || direction == .up ? -1 : 1
+    let focused = Window(pid: 1, frame: frame, id: 1)
+    let others = [20, 41, 61, 80].enumerated().map { index, distance in
+        let offset = sign * CGFloat(distance)
+        return Window(pid: 1, frame: frame.offsetBy(dx: offset, dy: offset), id: UInt32(index + 2))
+    }
+
+    // Only the first two share the focused stack. The next two form their own stack.
+    let forward = rankedCandidates(in: [focused] + others, from: frame, toward: direction, focusedWindowID: focused.id)
+    #expect(forward.map(\.id) == [2, 3, 4, 5])
+    let reversed = rankedCandidates(in: [focused] + others.reversed(), from: frame, toward: direction, focusedWindowID: focused.id)
+    #expect(reversed.map(\.id) == [2, 3, 5, 4])
+}
+
 @Test func prefersDirectionalWindowsBeforeCyclingTheStack() {
     let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
     let focused = Window(pid: 1, frame: frame, id: 1)

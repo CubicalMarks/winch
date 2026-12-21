@@ -141,6 +141,47 @@ func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
         ) == [current, currentPeer, remote, minimizedElsewhere, hidden])
 }
 
+@Test func switcherKeepsVisibleWindowsWhenAnAppStopsRespondingDuringMinimization() throws {
+    let requests = [
+        SwitchAppRequest(pid: 10, visible: [1, 2], inactive: [3], hidden: false),
+        SwitchAppRequest(pid: 20, visible: [4], inactive: [], hidden: false),
+        SwitchAppRequest(pid: 30, visible: [5], inactive: [], hidden: nil),
+        SwitchAppRequest(pid: 40, visible: [6], inactive: [], hidden: true),
+    ]
+    let snapshots = readSwitchAppSnapshots(
+        requests, budgetExpired: { false },
+        windowsForApp: { pid -> [DiscoveryWindowFixture]? in pid == 20 ? [] : nil }
+    )
+    let stalled = try #require(snapshots[10])
+    #expect(stalled.listed == [1: false, 2: false])
+    #expect(stalled.restorable.isEmpty)
+    for pid: pid_t in [20, 30, 40] {
+        #expect(snapshots[pid]?.listed.isEmpty == true)
+    }
+}
+
+@Test(arguments: [true, false])
+func switcherKeepsSiblingWindowsAfterAnIncompleteIDRead(_ timeout: Bool) throws {
+    let expired = Mutex(false)
+    let request = SwitchAppRequest(pid: 10, visible: [1, 2], inactive: [], hidden: false)
+    let snapshots = readSwitchAppSnapshots(
+        [request], budgetExpired: { expired.withLock { $0 } },
+        windowsForApp: { _ in
+            [
+                DiscoveryWindowFixture(
+                    isMinimized: false,
+                    readID: {
+                        expired.withLock { $0 = timeout }
+                        return 1
+                    }, readTitle: { "First" }),
+                DiscoveryWindowFixture(isMinimized: false, readID: { nil }, readTitle: { nil }),
+            ]
+        })
+    let snapshot = try #require(snapshots[10])
+    #expect(snapshot.listed == [1: false, 2: false])
+    #expect(snapshot.titles[1] == (timeout ? nil : "First"))
+}
+
 @Test func slowTitleReadLeavesAllIdentifiedWindowsInTheSwitcher() throws {
     struct ReadState {
         var identified: Set<CGWindowID> = []
@@ -193,7 +234,7 @@ func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
 
 private struct DiscoveryWindowFixture: SwitchDiscoveryWindow {
     let isMinimized: Bool
-    let readID: @Sendable () -> CGWindowID
+    let readID: @Sendable () -> CGWindowID?
     let readTitle: @Sendable () -> String?
 
     var id: CGWindowID? { readID() }
