@@ -49,6 +49,7 @@ const content = rendered
   .replace('<p><a href="LICENSE">MIT License</a></p>', () => '<h3>MIT License</h3>\n' + license)
   .replaceAll('href="docs/winch-hotkey.md#', 'href="#')
   .replaceAll('href="docs/winch-hotkey.md"', 'href="#winch-hotkey"')
+  .replaceAll('src="../website/', 'src="')
   .replaceAll('href="../README.md#', 'href="#')
   .replaceAll(/href="(?:docs\/)?examples\//g, 'download href="examples/')
   .replace(/<pre><code([^>]*)>([\s\S]*?)\n<\/code><\/pre>/g, (_, attributes, code) =>
