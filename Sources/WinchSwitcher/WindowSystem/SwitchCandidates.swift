@@ -95,7 +95,7 @@ func waitForSwitchRemoval(
 }
 
 func orderedSwitchWindows(
-    _ available: [WindowIdentity], focused: WindowIdentity?, recent: [WindowIdentity], byApplication: Bool,
+    _ available: [WindowIdentity], focused: WindowIdentity?, recent: [WindowIdentity],
     otherDesktops: Set<WindowIdentity> = [], hiddenOrMinimized: Set<WindowIdentity> = []
 ) -> [WindowIdentity] {
     let availableSet = Set(available)
@@ -113,10 +113,7 @@ func orderedSwitchWindows(
             active.append(window)
         }
     }
-    let ranked = active + inactive + offscreen
-    guard byApplication else { return ranked }
-    var seenApplications: Set<pid_t> = []
-    return ranked.filter { seenApplications.insert($0.pid).inserted }
+    return active + inactive + offscreen
 }
 
 func switchDisplayIndex(focusedFrame: CGRect?, pointer: @autoclosure () -> CGPoint?, displays: [CGRect]) -> Int? {
@@ -306,10 +303,10 @@ private func readSwitchAppSnapshots(_ requests: [SwitchAppRequest], budget: Acce
 }
 
 func switchRetryRequests(
-    _ requests: [SwitchAppRequest], snapshots: [pid_t: SwitchAppSnapshot], excluding representedApps: Set<pid_t>
+    _ requests: [SwitchAppRequest], snapshots: [pid_t: SwitchAppSnapshot]
 ) -> [SwitchAppRequest] {
     requests.compactMap { request in
-        guard snapshots[request.pid]?.needsRetry == true, !representedApps.contains(request.pid) else { return nil }
+        guard snapshots[request.pid]?.needsRetry == true else { return nil }
         // The retry only collects restorable windows. The original lists may be stale.
         return SwitchAppRequest(pid: request.pid, visible: [], inactive: [], hidden: request.hidden)
     }
@@ -329,7 +326,6 @@ extension Desktop {
         scope: SwitchDesktopScope,
         focused: WindowIdentity?,
         recent: [WindowIdentity],
-        byApplication: Bool,
         budget: AccessibilityReadBudget,
         timing: SwitchDiscoveryTiming?,
         whileReadingApps: (@MainActor () -> Void)?,
@@ -338,7 +334,7 @@ extension Desktop {
         let visible = windows.visible.filter { includesFrame($0.frame) }
         let regularApps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         var resolver = SwitchResolver(
-            desktops: desktops, scope: scope, focused: focused, recent: recent, byApplication: byApplication,
+            desktops: desktops, scope: scope, focused: focused, recent: recent,
             regularApps: regularApps, includesFrame: includesFrame)
         let visibleIDs = scope == .all ? Set(windows.visible.map(\.id)) : []
         let inactive = windows.all.filter { !visibleIDs.contains($0.id) && resolver.onOtherDesktop($0.id) }
@@ -367,7 +363,7 @@ extension Desktop {
 
         let candidates = resolver.resolve(snapshots, visible: visible, inactive: inactive, timing: timing)
         let retry = switchRetryRequests(
-            requests, snapshots: snapshots, excluding: byApplication ? Set(candidates.map { $0.identity.pid }) : [])
+            requests, snapshots: snapshots)
         guard !retry.isEmpty else { return (candidates, nil) }
 
         // Only wait inline if there is nothing to present while the app finishes minimizing.
@@ -394,7 +390,6 @@ private struct SwitchResolver {
     let scope: SwitchDesktopScope
     let focused: WindowIdentity?
     let recent: [WindowIdentity]
-    let byApplication: Bool
     let regularApps: [NSRunningApplication]
     let includesFrame: (CGRect) -> Bool
     var desktopNumbers: [CGWindowID: Int] = [:]
@@ -462,7 +457,7 @@ private struct SwitchResolver {
         timing?.mark("resolve_windows")
         var presentation: [pid_t: (name: String, icon: NSImage?)] = [:]
         let candidates: [SwitchCandidate] = orderedSwitchWindows(
-            available, focused: focused, recent: recent, byApplication: byApplication,
+            available, focused: focused, recent: recent,
             otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
         )
         .compactMap { identity in

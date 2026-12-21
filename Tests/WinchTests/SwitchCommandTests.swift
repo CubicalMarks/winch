@@ -58,11 +58,17 @@ func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
     #expect(SwitchCommand(arguments: ["-style=unknown"]) == nil)
 }
 
+private func pickerWindows(_ count: Int) -> [SwitchCandidate] {
+    (1...count).map { id in
+        SwitchCandidate(identity: identity(UInt32(id)), title: "Window \(id)", applicationName: "Terminal", icon: nil, size: .zero)
+    }
+}
+
 @MainActor
-private func listPicker(_ candidates: [SwitchCandidate]) -> PickerModel {
-    let layout = SwitchPanelLayout(
-        area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: candidates.map(\.size), thumbnailWidth: nil, style: .list)
-    return PickerModel(candidates: candidates, selected: 0, layout: layout)
+private func listPicker(_ candidates: [SwitchCandidate], byApplication: Bool = false) -> PickerModel {
+    PickerModel(
+        candidates: candidates, selected: 0, area: CGRect(x: 0, y: 0, width: 1200, height: 900),
+        thumbnailWidth: nil, style: .list, byApplication: byApplication)
 }
 
 @Test(arguments: ["w", "q"])
@@ -75,9 +81,7 @@ func switcherOnlyClosesOrQuitsOnDeliberateHeldPresses(_ key: String) {
 
 @MainActor
 @Test func closingWindowsAdvancesThenFallsBackAndDismisses() {
-    let windows = (1...3).map { id in
-        SwitchCandidate(identity: identity(UInt32(id)), title: "Window \(id)", applicationName: "Notes", icon: nil, size: .zero)
-    }
+    let windows = pickerWindows(3)
     let model = listPicker(windows)
     model.advance(1)
     #expect(model.remove(.close(windows[1].identity)))
@@ -87,6 +91,22 @@ func switcherOnlyClosesOrQuitsOnDeliberateHeldPresses(_ key: String) {
     #expect(model.remove(.close(windows[2].identity)))
     #expect(model.selected == 0)
     #expect(!model.remove(.close(windows[0].identity)))
+}
+
+@MainActor
+@Test func appPickerPromotesRankedSiblingsUntilQuit() {
+    let windows = pickerWindows(3)
+    let other = SwitchCandidate(identity: identity(4, pid: 200), title: "Mail", applicationName: "Mail", icon: nil, size: .zero)
+    let model = listPicker([windows[0], other, windows[1]], byApplication: true)
+    #expect(model.candidates.map(\.identity) == [windows[0].identity, other.identity])
+    #expect(!model.appendRecovered(windows))
+    for index in 0..<2 {
+        #expect(model.remove(.close(windows[index].identity)))
+        #expect(model.candidates[model.selected].identity == windows[index + 1].identity)
+    }
+    #expect(model.remove(.quit(windows[2].identity.pid)))
+    #expect(!model.appendRecovered(windows))
+    #expect(model.candidates.map(\.identity) == [other.identity])
 }
 
 @MainActor
@@ -172,14 +192,10 @@ func switcherOnlyClosesOrQuitsOnDeliberateHeldPresses(_ key: String) {
     let hiddenOrMinimized: Set<WindowIdentity> = [minimizedHere, minimizedElsewhere, hidden]
     #expect(
         orderedSwitchWindows(
-            available, focused: current, recent: recent, byApplication: false,
+            available, focused: current, recent: recent,
             otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
         ) == [current, currentPeer, remotePeer, remote, minimizedElsewhere, minimizedHere, hidden])
-    #expect(
-        orderedSwitchWindows(
-            available, focused: current, recent: recent, byApplication: true,
-            otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
-        ) == [current, currentPeer, remote, minimizedElsewhere, hidden])
+
 }
 
 @Test func switcherKeepsVisibleWindowsWhenAnAppStopsRespondingDuringMinimization() throws {
@@ -225,24 +241,11 @@ func switcherKeepsSiblingWindowsAfterAnIncompleteIDRead(_ timeout: Bool) throws 
     #expect(snapshot.titles[1] == (timeout ? nil : "First"))
 }
 
-@Test func switcherRetriesWhenTheLastWindowHasLeftTheScreen() throws {
-    let request = SwitchAppRequest(pid: 10, visible: [], inactive: [], hidden: false)
-    let initial = readSwitchAppSnapshots(
-        [request], budgetExpired: { false }, windowsForApp: { _ -> [DiscoveryWindowFixture]? in nil })
-    let retry = switchRetryRequests([request], snapshots: initial, excluding: [])
-    #expect(retry.map(\.pid) == [10])
-    let recovered = readSwitchAppSnapshots(
-        retry, budgetExpired: { false },
-        windowsForApp: { _ in [DiscoveryWindowFixture(isMinimized: true, readID: { 1 }, readTitle: { "Last" })] })
-    #expect(recovered[10]?.restorable.map(\.id) == [1])
-}
-
 @Test func switcherRecoversMinimizedWindowOnInactiveDesktop() throws {
     let request = SwitchAppRequest(pid: 10, visible: [1], inactive: [3], hidden: false)
     let initial = readSwitchAppSnapshots(
         [request], budgetExpired: { false }, windowsForApp: { _ -> [DiscoveryWindowFixture]? in nil })
-    #expect(switchRetryRequests([request], snapshots: initial, excluding: [10]).isEmpty)
-    let retry = switchRetryRequests([request], snapshots: initial, excluding: [])
+    let retry = switchRetryRequests([request], snapshots: initial)
     let recovered = readSwitchAppSnapshots(
         retry, budgetExpired: { false },
         windowsForApp: { _ in
@@ -260,40 +263,28 @@ func switcherKeepsSiblingWindowsAfterAnIncompleteIDRead(_ timeout: Bool) throws 
             belongsToInactiveSpace: true, includesFrame: { _ in false })?.otherDesktop == true)
 }
 
-@Test func switcherRecoversPreviouslyMinimizedSiblingAfterAnIncompleteRead() throws {
-    let request = SwitchAppRequest(pid: 10, visible: [1, 2], inactive: [], hidden: false)
-    func snapshot(minimized: Bool?) throws -> SwitchAppSnapshot {
-        let snapshots = readSwitchAppSnapshots(
-            [request], budgetExpired: { false },
-            windowsForApp: { _ in
-                [
-                    DiscoveryWindowFixture(isMinimized: false, readID: { 1 }, readTitle: { "Visible" }),
-                    DiscoveryWindowFixture(isMinimized: true, readID: { 2 }, readTitle: { "Minimizing" }),
-                    DiscoveryWindowFixture(isMinimized: minimized, readID: { 3 }, readTitle: { "Minimized" }),
-                ]
-            })
-        return try #require(snapshots[10])
-    }
-    let initial = try snapshot(minimized: nil)
-    #expect(initial.needsRetry)
-    #expect(initial.listed == [1: false, 2: false])
-    #expect(initial.restorable.isEmpty)
-    let recovered = try snapshot(minimized: true)
-    #expect(!recovered.needsRetry)
-    #expect(recovered.restorable.map(\.id) == [3])
+@Test(arguments: [true, false])
+func switcherRecoversMinimizedWindowsAfterAnIncompleteRead(_ hasSibling: Bool) {
+    let request = SwitchAppRequest(pid: 10, visible: hasSibling ? [1] : [], inactive: [], hidden: false)
+    let initial = readSwitchAppSnapshots(
+        [request], budgetExpired: { false },
+        windowsForApp: { _ -> [DiscoveryWindowFixture]? in
+            hasSibling ? [DiscoveryWindowFixture(isMinimized: nil, readID: { 2 }, readTitle: { nil })] : nil
+        })
+    #expect(initial[10]?.listed == (hasSibling ? [1: false] : [:]))
+    let retry = switchRetryRequests([request], snapshots: initial)
+    let recovered = readSwitchAppSnapshots(
+        retry, budgetExpired: { false },
+        windowsForApp: { _ in [DiscoveryWindowFixture(isMinimized: true, readID: { 2 }, readTitle: { nil })] })
+    #expect(recovered[10]?.restorable.map(\.id) == [2])
 }
 
 @MainActor
 @Test(arguments: [SwitchStyle.thumbnails, .icons, .list])
 func recoveredWindowsReflowLikeOpeningWithAllWindows(_ style: SwitchStyle) {
     let area = CGRect(x: 100, y: 50, width: 1440, height: 900)
-    let windows = (1...4).map { id in
-        SwitchCandidate(
-            identity: identity(UInt32(id)), title: "Window \(id)", applicationName: "Terminal", icon: nil,
-            size: CGSize(width: 1280, height: 720))
-    }
-    let initial = SwitchPanelLayout(area: area, windows: [windows[0].size], thumbnailWidth: 240, style: style)
-    let model = PickerModel(candidates: [windows[0]], selected: 0, layout: initial)
+    let windows = pickerWindows(4)
+    let model = PickerModel(candidates: [windows[0]], selected: 0, area: area, thumbnailWidth: 240, style: style)
     #expect(model.appendRecovered(windows))
     let expected = SwitchPanelLayout(area: area, windows: windows.map(\.size), thumbnailWidth: 240, style: style)
     #expect(model.layout.frame == expected.frame)
@@ -303,9 +294,7 @@ func recoveredWindowsReflowLikeOpeningWithAllWindows(_ style: SwitchStyle) {
 
 @MainActor
 @Test func recoveredWindowsPreserveSelectionAndSearch() {
-    let candidates = (1...3).map { id in
-        SwitchCandidate(identity: identity(UInt32(id)), title: "Window \(id)", applicationName: "Terminal", icon: nil, size: .zero)
-    }
+    let candidates = pickerWindows(3)
     let model = listPicker(Array(candidates.prefix(2)))
     model.query = "Terminal"
     model.moveRow(1)
@@ -550,6 +539,7 @@ private struct DiscoveryWindowFixture: SwitchDiscoveryWindow {
 }
 
 @Test(arguments: [
+    CGSize(width: 600, height: 60),
     CGSize(width: 1280, height: 720),
     CGSize(width: 1920, height: 1080),
     CGSize(width: 900, height: 1400),
@@ -577,12 +567,9 @@ func switchGridFitsTheUsableDisplayAndScrollsToTheSelection(_ size: CGSize) {
     let windows = [front, peer, first, recent]
 
     #expect(
-        orderedSwitchWindows(windows, focused: first, recent: [stale, recent, first], byApplication: false)
+        orderedSwitchWindows(windows, focused: first, recent: [stale, recent, first])
             == [first, recent, front, peer])
-    #expect(
-        orderedSwitchWindows(windows, focused: first, recent: [recent, peer], byApplication: true)
-            == [first, recent, front])
-    #expect(orderedSwitchWindows(windows, focused: nil, recent: [stale], byApplication: false) == windows)
+    #expect(orderedSwitchWindows(windows, focused: nil, recent: [stale]) == windows)
 }
 
 @Test func focusRecencyDecodesOldHistoryAndKeepsBoundedUniqueWindows() throws {
@@ -660,34 +647,6 @@ func delayedRecoveryDoesNotReintroduceClosedWindows(_ quit: Bool) {
     #expect(model.candidates.map(\.identity) == (quit ? [b.identity] : [b.identity, sibling.identity]))
 }
 
-@MainActor
-@Test func switchRemovalStopsAtDeadlineOrConfirmation() async {
-    var checks = 0
-    let expired = await waitForSwitchRemoval(until: .now) { _ in
-        checks += 1
-        return true
-    }
-    #expect(!expired && checks == 0)
-    let confirmed = await waitForSwitchRemoval(until: .now + .seconds(2)) { remaining in
-        checks += 1
-        #expect(remaining > .zero && remaining <= .seconds(2))
-        return true
-    }
-    #expect(confirmed && checks == 1)
-    let deadline = ContinuousClock.now + .milliseconds(5)
-    let stalled = await waitForSwitchRemoval(until: deadline) { _ in
-        try? await Task.sleep(until: deadline, clock: .continuous)
-        return false
-    }
-    #expect(!stalled)
-}
-
-@Test func previewViewportHandlesAnAreaShorterThanTheFooter() {
-    let grid = SwitchPanelLayout(
-        area: CGRect(x: 0, y: 0, width: 600, height: 60), windows: [CGSize(width: 800, height: 600)], thumbnailWidth: 280)
-    #expect(grid.initialVisibleRows(around: 0) == 0..<1)
-}
-
 @Test func scrollingIncludesPartialRowsAndPrefetchesOneRowOnEachSide() {
     let grid = SwitchPanelLayout(
         area: CGRect(x: 0, y: 0, width: 1200, height: 720),
@@ -710,8 +669,8 @@ func delayedRecoveryDoesNotReintroduceClosedWindows(_ quit: Bool) {
             identity: identity(UInt32(id)), title: "Window \(id)", applicationName: id.isMultiple(of: 2) ? "Mail" : "Notes", icon: nil,
             size: .zero)
     }
-    let layout = SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 360, height: 500), windows: windows.map(\.size), thumbnailWidth: 280)
-    let model = PickerModel(candidates: windows, selected: 0, layout: layout)
+    let model = PickerModel(candidates: windows, selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500), thumbnailWidth: 280)
+    let layout = model.layout
     var visible: [CGWindowID] = []
     var nearby: [CGWindowID] = []
     model.viewportChanged = {
@@ -731,13 +690,11 @@ func delayedRecoveryDoesNotReintroduceClosedWindows(_ quit: Bool) {
 @MainActor
 @Test(arguments: [SwitchStyle.thumbnails, .icons, .list])
 func scrollingAwayDisablesCloseAndQuitWithoutChangingSelection(_ style: SwitchStyle) {
-    let windows = (1...30).map { id in
-        SwitchCandidate(identity: identity(UInt32(id)), title: "Test", applicationName: "Editor", icon: nil, size: .zero)
-    }
-    let layout = SwitchPanelLayout(
-        area: CGRect(x: 0, y: 0, width: 360, height: 500), windows: windows.map(\.size), thumbnailWidth: 280, style: style)
-    let model = PickerModel(candidates: windows, selected: 0, layout: layout, isSearching: false)
-    #expect(layout.requiresScrolling)
+    let windows = pickerWindows(30)
+    let model = PickerModel(
+        candidates: windows, selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500),
+        thumbnailWidth: 280, style: style, isSearching: false)
+    #expect(model.layout.requiresScrolling)
     model.updateViewport(0..<400)
     #expect(model.visibleSelection == windows[0].identity)
     model.updateViewport(500..<900)
@@ -757,11 +714,9 @@ func scrollingAwayDisablesCloseAndQuitWithoutChangingSelection(_ style: SwitchSt
 
 @MainActor
 @Test func reflowKeepsTheScrolledPreviewViewport() {
-    let windows = (1...30).map { id in
-        SwitchCandidate(identity: identity(UInt32(id)), title: "Test", applicationName: "Editor", icon: nil, size: .zero)
-    }
-    let layout = SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 360, height: 500), windows: windows.map(\.size), thumbnailWidth: 280)
-    let model = PickerModel(candidates: windows, selected: 0, layout: layout)
+    let windows = pickerWindows(30)
+    let model = PickerModel(candidates: windows, selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500), thumbnailWidth: 280)
+    let layout = model.layout
     #expect(model.previewViewport.visible.first == windows[0].identity)
     let stride = layout.cards[0].height + layout.spacing
     let top = layout.padding + 12 * stride

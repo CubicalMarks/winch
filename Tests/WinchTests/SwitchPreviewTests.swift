@@ -213,53 +213,30 @@ private func previewJPEG() throws -> Data {
     #expect(try session(.onScreen).pendingCaptures == [id])
 }
 
-@Test @MainActor func focusedAndRetitledWindowsRefreshBehindTheirCachedPreviews() throws {
+@Test @MainActor func previewRefreshPrioritizesPreviousFocusAndSkipsRapidReopens() throws {
     let name = "/winch-p-test-\(UUID().uuidString.prefix(12))"
     defer { _ = shm_unlink(name) }
     let cache = try SharedSwitchPreviewCache(name: name)
     let data = try previewJPEG()
     let selected = previewIdentity(1)
     let focused = previewIdentity(2)
-    let changed = previewIdentity(3)
+    let other = previewIdentity(3)
     let away = previewIdentity(4)
-    let ids = [selected, focused, changed, away]
-    let original = SwitchPreviewMetadata(title: "Original", size: CGSize(width: 800, height: 800))
-    let renamed = SwitchPreviewMetadata(title: "New", size: CGSize(width: 800, height: 800))
-    for id in ids { cache.save(data, for: id, metadata: original) }
+    let ids = [selected, focused, other, away]
     let requests = ids.map { id in
         SwitchPreviewRequest(
             identity: id, pixelSize: CGSize(width: 32, height: 32), visibility: id == away ? .otherDesktop : .onScreen,
-            wasFocused: id == focused, metadata: id == changed || id == away ? renamed : original)
+            wasFocused: id == focused)
     }
-    let session = SwitchPreviewSession(
-        requests: requests, visible: ids, selected: selected, cache: try SharedSwitchPreviewCache(name: name)
-    ) { _ in }
+    func openPicker() -> SwitchPreviewSession {
+        SwitchPreviewSession(requests: requests, visible: ids, selected: selected, cache: cache) { _ in }
+    }
+    for id in ids { cache.save(data, for: id, now: Date().addingTimeInterval(-2)) }
+    let session = openPicker()
     #expect(Set(session.openingPreviews.keys) == Set(ids))
-    #expect(session.pendingCaptures == [focused, changed])
-    cache.save(data, for: changed, metadata: renamed)
-    #expect(cache.entry(for: changed)?.metadata?.matches(renamed) == true)
-}
-
-@Test @MainActor func previewRefreshUsesWindowSizeAtCaptureEvenWhenAspectRatioIsUnchanged() throws {
-    let name = "/winch-p-test-\(UUID().uuidString.prefix(12))"
-    defer { _ = shm_unlink(name) }
-    let cache = try SharedSwitchPreviewCache(name: name)
-    let id = previewIdentity(1)
-    func metadata(_ width: CGFloat, _ height: CGFloat) -> SwitchPreviewMetadata {
-        SwitchPreviewMetadata(title: "Editor", size: CGSize(width: width, height: height))
-    }
-    cache.save(try previewJPEG(), for: id, metadata: metadata(1000, 1000))
-    let reopened = try SharedSwitchPreviewCache(name: name)
-    func session(_ width: CGFloat, _ height: CGFloat) -> SwitchPreviewSession {
-        let request = SwitchPreviewRequest(identity: id, pixelSize: CGSize(width: 32, height: 32), metadata: metadata(width, height))
-        return SwitchPreviewSession(requests: [request], visible: [id], selected: id, cache: reopened) { _ in }
-    }
-    #expect(session(1099, 1099).pendingCaptures.isEmpty)
-    #expect(session(1100, 1000).pendingCaptures == [id])
-    #expect(session(1000, 900).pendingCaptures == [id])
-    let resized = session(1500, 1500)
-    #expect(resized.openingPreviews[id] != nil)
-    #expect(resized.pendingCaptures == [id])
+    #expect(session.pendingCaptures == [focused, selected, other])
+    for id in ids { cache.save(data, for: id) }
+    #expect(openPicker().pendingCaptures.isEmpty)
 }
 
 @Test @MainActor func switcherRefreshesOnlyMissingStaleOrUnusablePreviews() throws {
@@ -274,8 +251,8 @@ private func previewJPEG() throws -> Data {
     let later = previewIdentity(6)
     let data = try previewJPEG()
     let now = Date()
-    cache.save(data, for: stale, now: now.addingTimeInterval(-30))
-    cache.save(data, for: fresh, now: now.addingTimeInterval(-29))
+    cache.save(data, for: stale, now: now.addingTimeInterval(-2))
+    cache.save(data, for: fresh, now: now.addingTimeInterval(-1.99))
     let entries = cache.entries(for: [fresh, stale], now: now)
     #expect(entries[fresh]?.isFresh == true)
     #expect(entries[stale]?.isFresh == false)
@@ -350,29 +327,6 @@ private func previewIdentity(_ id: UInt32) -> WindowIdentity {
     #expect(batch.displayed == [new: "later"])
 }
 
-@Test @MainActor func reflowOnlyReadsNewPreviewEntries() throws {
-    let name = "/winch-p-test-\(UUID().uuidString.prefix(12))"
-    defer { _ = shm_unlink(name) }
-    let cache = try SharedSwitchPreviewCache(name: name)
-    let first = previewIdentity(1)
-    let new = previewIdentity(2)
-    let image = try previewJPEG()
-    cache.save(image, for: first)
-    let requests = [first, new].map { SwitchPreviewRequest(identity: $0, pixelSize: CGSize(width: 32, height: 32)) }
-    var displayed: [WindowIdentity: CGImage] = [:]
-    let session = SwitchPreviewSession(requests: [requests[0]], visible: [first], selected: first, cache: cache) { displayed = $0 }
-    let original = try #require(session.openingPreviews[first])
-    session.start()
-    defer { session.stop() }
-    cache.save(image, for: new)
-    session.update(requests: requests, visible: [first, new], selected: new)
-    #expect(displayed[first] === original)
-    #expect(displayed[new] != nil)
-    #expect(session.pendingCaptures.isEmpty)
-    session.update(requests: [requests[1]], visible: [new], selected: new)
-    #expect(displayed[first] == nil)
-}
-
 @Test func previewPrefetchFollowsVisibleWorkAndNeverDuplicatesSelection() {
     let selected = previewIdentity(1)
     let visible = previewIdentity(2)
@@ -403,6 +357,13 @@ private func previewIdentity(_ id: UInt32) -> WindowIdentity {
     session.setViewport(visible: [ids[3]], prefetch: [ids[2], ids[4]])
     #expect(displayed[ids[2]] === loaded)
     #expect(Set(displayed.keys) == Set(ids))
+    session.update(requests: Array(requests.dropFirst()), visible: [ids[2]], selected: ids[2])
+    #expect(displayed[ids[0]] == nil && displayed[ids[2]] === loaded)
+    let new = previewIdentity(6)
+    cache.save(data, for: new)
+    let added = SwitchPreviewRequest(identity: new, pixelSize: requests[0].pixelSize)
+    session.update(requests: Array(requests.dropFirst()) + [added], visible: [new], selected: new)
+    #expect(displayed[new] != nil && session.pendingCaptures.isEmpty)
 }
 
 @Test @MainActor func previewSessionIgnoresUpdatesAfterStopping() {

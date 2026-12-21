@@ -175,7 +175,7 @@ struct SwitchCommand: Equatable {
         let whileReadingApps = desktopScope == .screen ? nil : selectDisplay
         let (candidates, retry) = desktop.switchCandidates(
             windows: windows, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
-            byApplication: byApplication, budget: discoveryBudget, timing: timing, whileReadingApps: whileReadingApps
+            budget: discoveryBudget, timing: timing, whileReadingApps: whileReadingApps
         ) { frame in
             guard self.desktopScope == .screen, let display else { return true }
             return displayIndex(for: frame, in: display.bounds) == display.index
@@ -191,7 +191,7 @@ struct SwitchCommand: Equatable {
         let controller = SwitchPanel(
             candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
             hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor,
-            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles, style: panelStyle
+            fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles, style: panelStyle, byApplication: byApplication
         )
         let recovery = retry.map { read in
             Task { controller.appendRecovered(await read()) }

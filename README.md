@@ -204,7 +204,7 @@ winch-switch -style=list
 
 - Cycle with Tab or Shift-Tab, move with arrows, select with Return or a click, and cancel with Escape. Without `-hold`, repeated launches are ignored.
 - Type an app name or window title to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names or titles rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.
-- With `-hold`, keep holding Command or Option and press **W** to close the selected window or **Q** to quit its app. Both keys work only while the selected card is visible. Winch leaves save prompts to the app. Each press acts once. During search, W and Q type normally.
+- With `-hold`, keep holding Command or Option and press **W** to close the selected window or **Q** to quit its app. In `-app` mode, W brings the app’s next window into the same slot if one is available. Both keys work only while the selected card is visible. Winch leaves save prompts to the app. Each press acts once. During search, W and Q type normally.
 - With `-hold`, press **S** while holding Command or Option, release the modifier, then type. Return switches and Escape cancels.
 
 **Choose windows**
@@ -225,9 +225,11 @@ winch-switch -style=list
 
 The picker opens with cached thumbnails or app icons. It shows the first batch of new previews together as soon as capture finishes or after 100 ms, whichever comes first. As you scroll, Winch loads previews for visible rows and prefetches one row above and below. Later previews appear as soon as they’re ready.
 
-When the picker opens, Winch shows cached thumbnails immediately. It refreshes the window you were using and any on-screen thumbnail at least 30 seconds old. It also refreshes on-screen windows if the title changed or the width or height changed by at least 10% since capture. Off-screen windows keep their cached thumbnails. If a thumbnail is missing, Winch tries an off-screen capture and refreshes it the next time you open the picker with that window on-screen. If the picker sees a hidden or minimized window, it refreshes the thumbnail the next time it sees the window on-screen. The new image fades in over the old one unless Reduce Motion is on.
+Winch refreshes on-screen thumbnails in the background, starting with the window you were using. It skips captures less than two seconds old. New images fade over the old ones unless Reduce Motion is on.
 
-Winch captures missing previews before refreshing older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.
+Off-screen windows keep their cached thumbnails. If a thumbnail is missing, Winch tries an off-screen capture and refreshes it the next time you open the picker with that window on-screen. If the picker sees a hidden or minimized window, it refreshes the thumbnail the next time it sees the window on-screen.
+
+After the previously focused window, Winch prioritizes missing previews over older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.
 
 **Hold to switch**
 

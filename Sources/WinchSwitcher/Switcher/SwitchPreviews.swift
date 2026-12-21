@@ -51,9 +51,14 @@ struct SwitchPreviewBatch<Image> {
         displayed[id] != nil || ready[id] != nil
     }
 
-    func capturePriority(for visible: [WindowIdentity], prefetch: [WindowIdentity] = []) -> [WindowIdentity] {
+    func capturePriority(for visible: [WindowIdentity], prefetch: [WindowIdentity] = [], focused: WindowIdentity? = nil) -> [WindowIdentity]
+    {
         let candidates = [selected] + visible.filter { $0 != selected }
         var priority = candidates.filter { !hasPreview($0) } + candidates.filter(hasPreview)
+        if let focused, visible.contains(focused) {
+            priority.removeAll { $0 == focused }
+            priority.insert(focused, at: 0)
+        }
         // Never delay the first reveal for a neighboring row.
         if revealed { priority += prefetch.filter { $0 != selected } }
         return priority
@@ -67,14 +72,6 @@ struct SwitchPreviewRequest {
     var visibility: Visibility = .onScreen
 
     var wasFocused = false
-    var metadata: SwitchPreviewMetadata?
-
-    func shouldReuseCache(_ entry: SharedSwitchPreviewCache.Entry) -> Bool {
-        guard visibility == .onScreen else { return true }
-        guard !wasFocused, entry.isFresh else { return false }
-        guard let metadata else { return true }
-        return entry.metadata?.matches(metadata) == true
-    }
 }
 
 @MainActor
@@ -82,6 +79,7 @@ final class SwitchPreviewSession {
     private static let initialPreviewBatchDelay: Duration = .milliseconds(100)
 
     private var requests: [WindowIdentity: SwitchPreviewRequest] = [:]
+    private var focused: WindowIdentity?
     private var visible: [WindowIdentity] = []
     private var prefetch: [WindowIdentity] = []
     private let publish: ([WindowIdentity: CGImage]) -> Void
@@ -115,6 +113,7 @@ final class SwitchPreviewSession {
         guard state != .stopped else { return }
         let hidden = requests.filter { $0.visibility == .hiddenOrMinimized && self.requests[$0.identity] == nil }
         cache?.markForRefresh(Set(hidden.map(\.identity)))
+        focused = requests.first(where: \.wasFocused)?.identity
         self.requests = Dictionary(uniqueKeysWithValues: requests.map { ($0.identity, $0) })
         self.visible = visible
         self.prefetch = prefetch
@@ -210,7 +209,7 @@ final class SwitchPreviewSession {
                 continue
             }
             cached[identity] = image
-            if request.shouldReuseCache(entry) { handled.insert(identity) }
+            if entry.isFresh || request.visibility != .onScreen { handled.insert(identity) }
         }
         return cached
     }
@@ -224,7 +223,9 @@ final class SwitchPreviewSession {
     }
 
     var pendingCaptures: [WindowIdentity] {
-        batch.capturePriority(for: visible, prefetch: prefetch).filter { !handled.contains($0) && requests[$0] != nil }
+        batch.capturePriority(for: visible, prefetch: prefetch, focused: focused).filter {
+            !handled.contains($0) && requests[$0] != nil
+        }
     }
 
     private func scheduleCaptures() {
@@ -272,7 +273,7 @@ final class SwitchPreviewSession {
                 if let image, self.cache != nil {
                     let data = await Task.detached(priority: .utility) { encodeSwitchPreview(image) }.value
                     if let data, self.state == .running {
-                        self.cache?.save(data, for: identity, metadata: request.metadata, provisional: provisional)
+                        self.cache?.save(data, for: identity, provisional: provisional)
                     }
                 }
             }

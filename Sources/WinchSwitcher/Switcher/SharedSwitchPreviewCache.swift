@@ -7,23 +7,6 @@ import Winch
 
 let switchPreviewMatte = CGColor(gray: 0.10, alpha: 1)
 
-struct SwitchPreviewMetadata {
-    private let titleFingerprint: UInt64
-    private let size: CGSize
-
-    init(title: String, size: CGSize) {
-        // FNV-1a is stable across switcher launches, unlike Swift's hashValue.
-        titleFingerprint = title.utf8.reduce(14_695_981_039_346_656_037) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
-        self.size = size
-    }
-
-    func matches(_ current: Self) -> Bool {
-        titleFingerprint == current.titleFingerprint
-            && abs(current.size.width - size.width) < size.width * 0.1
-            && abs(current.size.height - size.height) < size.height * 0.1
-    }
-}
-
 // The switcher lock serializes access across processes. Images have their own
 // bounded region so they cannot evict Winch's focus and geometry history.
 final class SharedSwitchPreviewCache {
@@ -51,14 +34,10 @@ final class SharedSwitchPreviewCache {
     private enum Encoding: UInt32 {
         case jpeg = 1
         case provisionalJPEG = 2
-        case titledJPEG = 3
-        case jpegWithMetadata = 4
     }
     private static let headerOffset = MemoryLayout<Header>.alignment
     private static let bytesOffset = headerOffset + MemoryLayout<Header>.stride
     private static let slotSize = bytesOffset + imageLimit
-    // Reserve the tail of each slot for metadata without changing the existing slot layout.
-    private static let metadataOffset = slotSize - MemoryLayout<SwitchPreviewMetadata>.stride
     private let mapping: LoginSharedMemory
 
     static func openForLoginSession() throws -> SharedSwitchPreviewCache {
@@ -79,7 +58,6 @@ final class SharedSwitchPreviewCache {
     struct Entry {
         let data: Data
         let isFresh: Bool
-        let metadata: SwitchPreviewMetadata?
     }
 
     func entry(for identity: WindowIdentity) -> Entry? {
@@ -97,12 +75,10 @@ final class SharedSwitchPreviewCache {
             let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
             let identity = header.identity
             guard isValid(header, length: length, now: now), remaining.remove(identity) != nil else { continue }
-            let encoding = Encoding(rawValue: slot.load(fromByteOffset: Self.encodingOffset, as: UInt32.self))
             images[identity] = Entry(
                 data: Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length)),
-                isFresh: encoding != .provisionalJPEG && now.timeIntervalSinceReferenceDate - header.captured < 30,
-                metadata: encoding == .jpegWithMetadata
-                    ? slot.load(fromByteOffset: Self.metadataOffset, as: SwitchPreviewMetadata.self) : nil)
+                isFresh: slot.load(fromByteOffset: Self.encodingOffset, as: UInt32.self) == Encoding.jpeg.rawValue
+                    && now.timeIntervalSinceReferenceDate - header.captured < 2)
             if remaining.isEmpty { break }
         }
         return images
@@ -120,15 +96,11 @@ final class SharedSwitchPreviewCache {
         }
     }
 
-    func save(
-        _ data: Data, for identity: WindowIdentity, metadata: SwitchPreviewMetadata? = nil, provisional: Bool = false, now: Date = Date()
-    ) {
-        store(data, for: identity, captured: now, now: now, metadata: metadata, provisional: provisional)
+    func save(_ data: Data, for identity: WindowIdentity, provisional: Bool = false, now: Date = Date()) {
+        store(data, for: identity, captured: now, now: now, encoding: provisional ? .provisionalJPEG : .jpeg)
     }
 
-    private func store(
-        _ data: Data, for identity: WindowIdentity, captured: Date, now: Date, metadata: SwitchPreviewMetadata? = nil, provisional: Bool
-    ) {
+    private func store(_ data: Data, for identity: WindowIdentity, captured: Date, now: Date, encoding: Encoding) {
         guard (1...Self.imageLimit).contains(data.count) else { return }
         var replacement = 0
         var oldest: TimeInterval = .infinity
@@ -156,11 +128,6 @@ final class SharedSwitchPreviewCache {
                 pid: identity.pid, window: identity.id
             ), toByteOffset: Self.headerOffset, as: Header.self
         )
-        var encoding: Encoding = provisional ? .provisionalJPEG : .jpeg
-        if !provisional, let metadata, Self.bytesOffset + data.count <= Self.metadataOffset {
-            slot.storeBytes(of: metadata, toByteOffset: Self.metadataOffset, as: SwitchPreviewMetadata.self)
-            encoding = .jpegWithMetadata
-        }
         slot.storeBytes(of: encoding.rawValue, toByteOffset: Self.encodingOffset, as: UInt32.self)
         // A process killed before publishing the byte count leaves an empty slot.
         slot.storeBytes(of: UInt32(data.count), as: UInt32.self)
@@ -177,7 +144,7 @@ final class SharedSwitchPreviewCache {
             let data = Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length))
             store(
                 data, for: header.identity, captured: Date(timeIntervalSinceReferenceDate: header.captured), now: now,
-                provisional: true)
+                encoding: .provisionalJPEG)
         }
         shm_unlink(name)
     }
