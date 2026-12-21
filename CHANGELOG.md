@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-### Fixed
-
-- Winch.app now offers updates from development builds when a newer stable version is available.
-
 ## 0.2.0 - 2026-12-21
 
 ### Added
@@ -15,7 +11,7 @@
 - Use `winch find` in shell scripts. It exits with 0 for matches, 1 for no matches and 2 for an error.
 - Add `-smooth` to animate a move, snap, resize, summon or undo over 80 ms. Set a duration with `-smooth 150`. Winch respects Reduce Motion and skips animations on held-key repeats from `winch-hotkey`.
 - Try shortcuts with `winch-hotkey -watch` and copy the binding into your config. Use `-watch-cli` to stay in the terminal. Both modes intercept shortcuts while focused.
-- Check for updates in Winch.app or open the same menu from Terminal with `winch-manage`. Winch checks only when you ask.
+- Check for updates in Winch.app or open the same menu from Terminal with `winch-manage`. Winch checks only when you ask. Development builds also offer updates when the stable release has a higher version number.
 - Run `man winch` for the full command reference or use `winch find -help` for help with a single command.
 
 ### Changed
