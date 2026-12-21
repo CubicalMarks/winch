@@ -27,6 +27,7 @@ struct SwitchPanelLayout {
     let style: SwitchStyle
     let cards: [Card]
     let rows: [Range<Int>]
+    private let rowBounds: [Range<CGFloat>]
     let frame: CGRect
     let requiresScrolling: Bool
 
@@ -89,10 +90,16 @@ struct SwitchPanelLayout {
             if shorter.height + chromeHeight <= maxHeight { layout = shorter }
         }
         rows = layout.rows
+        var top = padding
+        var bounds: [Range<CGFloat>] = []
         var widestRow: CGFloat = 0
         for row in layout.rows {
+            let bottom = top + (cards[row].map(\.height).max() ?? 0)
+            bounds.append(top..<bottom)
+            top = bottom + spacing
             widestRow = max(widestRow, cards[row].reduce(0) { $0 + $1.width } + CGFloat(row.count - 1) * spacing)
         }
+        rowBounds = bounds
         let width = min(availableWidth, max(Self.minimumPanelWidth, widestRow + 2 * padding))
         let totalHeight = layout.height + chromeHeight
         let height = min(maxHeight, totalHeight)
@@ -157,23 +164,29 @@ struct SwitchPanelLayout {
         return targetRow.min { abs(center(of: $0, in: targetRow) - x) < abs(center(of: $1, in: targetRow) - x) }
     }
 
-    func initialPreviewIndices(around selected: Int) -> [Int] {
-        guard let row = rows.firstIndex(where: { $0.contains(selected) }) else { return [] }
-        if !requiresScrolling { return Array(cards.indices) }
+    func initialVisibleRows(around selected: Int) -> Range<Int> {
+        guard requiresScrolling else { return rows.indices }
+        guard let row = rows.firstIndex(where: { $0.contains(selected) }) else { return 0..<0 }
+        let height = max(1, frame.height - footerHeight)
+        let top = max(0, rowBounds[row].upperBound - height)
+        return visibleRows(in: top..<(top + height))
+    }
 
-        let heights = rows.map { cards[$0].map(\.height).max() ?? 0 }
-        let viewportHeight = frame.height - footerHeight
-        let selectedBottom = padding + heights[...row].reduce(0, +) + CGFloat(row) * spacing
-        let viewportTop = max(0, selectedBottom - viewportHeight)
-        let viewportBottom = viewportTop + viewportHeight
-        var offset = padding
-        var indices: [Int] = []
-        for (range, height) in zip(rows, heights) {
-            if offset >= viewportBottom { break }
-            if offset + height > viewportTop { indices.append(contentsOf: range) }
-            offset += height + spacing
-        }
-        return indices
+    func isVisible(_ index: Int, in viewport: Range<CGFloat>) -> Bool {
+        guard let row = rows.firstIndex(where: { $0.contains(index) }) else { return false }
+        let top = rowBounds[row].lowerBound
+        return (top..<(top + cards[index].height)).overlaps(viewport)
+    }
+
+    func visibleRows(in viewport: Range<CGFloat>) -> Range<Int> {
+        guard !viewport.isEmpty, let first = rowBounds.firstIndex(where: { $0.overlaps(viewport) }) else { return 0..<0 }
+        let end = rowBounds[first...].firstIndex { $0.lowerBound >= viewport.upperBound } ?? rows.count
+        return first..<end
+    }
+
+    func adjacentPreviewIndices(to visible: Range<Int>) -> [Int] {
+        guard !visible.isEmpty else { return [] }
+        return [visible.lowerBound - 1, visible.upperBound].filter { rows.indices.contains($0) }.flatMap { rows[$0] }
     }
 
     private func center(of card: Int, in row: Range<Int>) -> CGFloat {

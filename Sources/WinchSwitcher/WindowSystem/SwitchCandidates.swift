@@ -9,6 +9,7 @@ struct SwitchCandidate {
     let applicationName: String
     let icon: NSImage?
     let size: CGSize
+    var wasFocused = false
     var otherDesktop = false
     var inactiveDesktopNumber: Int?
     var hiddenOrMinimized = false
@@ -53,27 +54,44 @@ enum SwitchRemoval: Equatable {
     // A successful request can still lead to a save prompt. Wait for the app to
     // confirm the window is gone before changing the picker.
     @MainActor
-    func request(for candidate: SwitchCandidate) -> (() -> Bool)? {
+    func request(for candidate: SwitchCandidate) -> (@MainActor (Duration) async -> Bool)? {
         guard let app = candidate.liveApplication else { return nil }
         switch self {
         case .quit:
             guard app.terminate() else { return nil }
-            return { app.isTerminated }
+            return { _ in app.isTerminated }
         case .close(let identity):
-            func windows() -> [AccessibleWindow]? {
-                Desktop.readAccessibleWindows(for: identity.pid, budget: .init(duration: .milliseconds(100)))
-            }
-            guard let window = windows()?.first(where: { $0.id == identity.id }), window.requestClose() else { return nil }
-            return {
+            let windows = Desktop.readAccessibleWindows(for: identity.pid, budget: .init(duration: .milliseconds(100)))
+            guard let window = windows?.first(where: { $0.id == identity.id }), window.requestClose() else { return nil }
+            return { remaining in
                 if app.isTerminated { return true }
-                guard let current = windows() else { return false }
-                return current.allSatisfy { window in
-                    guard let id = window.id else { return false }
-                    return id != identity.id
-                }
+                return await Self.isClosed(identity, remaining: remaining)
             }
         }
     }
+
+    @concurrent
+    private static func isClosed(_ identity: WindowIdentity, remaining: Duration) async -> Bool {
+        let budget = AccessibilityReadBudget(duration: min(remaining, .milliseconds(100)))
+        guard let windows = Desktop.readAccessibleWindows(for: identity.pid, budget: budget) else { return false }
+        return windows.allSatisfy { window in
+            guard let id = window.id else { return false }
+            return id != identity.id
+        }
+    }
+}
+
+@MainActor
+func waitForSwitchRemoval(
+    until deadline: ContinuousClock.Instant, confirmed: @MainActor (Duration) async -> Bool
+) async -> Bool {
+    while !Task.isCancelled {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { break }
+        if await confirmed(remaining) { return true }
+        try? await Task.sleep(until: min(deadline, ContinuousClock.now + .milliseconds(50)), clock: .continuous)
+    }
+    return false
 }
 
 func orderedSwitchWindows(
@@ -456,7 +474,8 @@ private struct SwitchResolver {
             let title = (snapshots[window.pid]?.titles[window.id] ?? window.title)?.trimmingCharacters(in: .whitespacesAndNewlines)
             return SwitchCandidate(
                 identity: identity, title: title.flatMap { $0.isEmpty ? nil : $0 } ?? name,
-                applicationName: name, icon: icon, size: window.frame.size, otherDesktop: otherDesktops.contains(identity),
+                applicationName: name, icon: icon, size: window.frame.size, wasFocused: identity == focused,
+                otherDesktop: otherDesktops.contains(identity),
                 inactiveDesktopNumber: desktopNumbers[window.id], hiddenOrMinimized: hiddenOrMinimized.contains(identity),
                 application: app, kernelLaunch: kernelLaunch
             )

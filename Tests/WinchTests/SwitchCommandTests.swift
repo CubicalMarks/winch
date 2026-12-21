@@ -509,7 +509,7 @@ private struct DiscoveryWindowFixture: SwitchDiscoveryWindow {
     #expect(grid.adjacentCard(from: 3, rowOffset: -1) == 1)
     #expect(grid.adjacentCard(from: 0, rowOffset: 1) == 2)
     #expect(grid.adjacentCard(from: 3, rowOffset: 1) == nil)
-    #expect(grid.initialPreviewIndices(around: 3) == Array(windows.indices))
+    #expect(grid.initialVisibleRows(around: 3) == grid.rows.indices)
 
     let largeWindows = Array(repeating: landscape, count: 12)
     let narrowDisplay = CGRect(x: 0, y: 0, width: 540, height: 500)
@@ -563,7 +563,7 @@ func switchGridFitsTheUsableDisplayAndScrollsToTheSelection(_ size: CGSize) {
     #expect(grid.frame.width <= size.width - 2 * grid.padding)
     #expect(grid.frame.height <= size.height - 2 * grid.padding)
     #expect(grid.requiresScrolling)
-    let openingPreviews = grid.initialPreviewIndices(around: 39)
+    let openingPreviews = grid.rows[grid.initialVisibleRows(around: 39)].flatMap { $0 }
     #expect(openingPreviews.contains(39))
     #expect(!openingPreviews.contains(0))
 }
@@ -645,4 +645,135 @@ private func identity(_ id: UInt32, pid: pid_t = 100) -> WindowIdentity {
         })
     #expect(selection?.identity.id == 3)
     #expect(handoffs == [3])
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func delayedRecoveryDoesNotReintroduceClosedWindows(_ quit: Bool) {
+    let a = SwitchCandidate(identity: identity(1), title: "Closing", applicationName: "Editor", icon: nil, size: .zero)
+    let b = SwitchCandidate(identity: identity(2, pid: 200), title: "Keeping", applicationName: "Mail", icon: nil, size: .zero)
+    let sibling = SwitchCandidate(identity: identity(3), title: "Sibling", applicationName: "Editor", icon: nil, size: .zero)
+    let model = listPicker([a, b])
+    #expect(model.remove(quit ? .quit(a.identity.pid) : .close(a.identity)))
+    let added = model.appendRecovered([a, b, sibling])
+    #expect(added == !quit)
+    #expect(model.candidates.map(\.identity) == (quit ? [b.identity] : [b.identity, sibling.identity]))
+}
+
+@MainActor
+@Test func switchRemovalStopsAtDeadlineOrConfirmation() async {
+    var checks = 0
+    let expired = await waitForSwitchRemoval(until: .now) { _ in
+        checks += 1
+        return true
+    }
+    #expect(!expired && checks == 0)
+    let confirmed = await waitForSwitchRemoval(until: .now + .seconds(2)) { remaining in
+        checks += 1
+        #expect(remaining > .zero && remaining <= .seconds(2))
+        return true
+    }
+    #expect(confirmed && checks == 1)
+    let deadline = ContinuousClock.now + .milliseconds(5)
+    let stalled = await waitForSwitchRemoval(until: deadline) { _ in
+        try? await Task.sleep(until: deadline, clock: .continuous)
+        return false
+    }
+    #expect(!stalled)
+}
+
+@Test func previewViewportHandlesAnAreaShorterThanTheFooter() {
+    let grid = SwitchPanelLayout(
+        area: CGRect(x: 0, y: 0, width: 600, height: 60), windows: [CGSize(width: 800, height: 600)], thumbnailWidth: 280)
+    #expect(grid.initialVisibleRows(around: 0) == 0..<1)
+}
+
+@Test func scrollingIncludesPartialRowsAndPrefetchesOneRowOnEachSide() {
+    let grid = SwitchPanelLayout(
+        area: CGRect(x: 0, y: 0, width: 1200, height: 720),
+        windows: Array(repeating: CGSize(width: 1600, height: 900), count: 40), thumbnailWidth: 280)
+    let stride = grid.cards[0].height + grid.spacing
+    let top = grid.padding + 2 * stride + 1
+    let visible = grid.visibleRows(in: top..<(top + 2 * stride))
+    #expect(visible == 2..<5)
+    #expect(grid.adjacentPreviewIndices(to: visible) == Array(grid.rows[1]) + Array(grid.rows[5]))
+    #expect(grid.adjacentPreviewIndices(to: 0..<2) == Array(grid.rows[2]))
+    let end = grid.rows.count
+    #expect(grid.adjacentPreviewIndices(to: (end - 2)..<end) == Array(grid.rows[end - 3]))
+    #expect(grid.adjacentPreviewIndices(to: 0..<0).isEmpty)
+}
+
+@MainActor
+@Test func scrollingLoadsUnselectedRowsAndTracksFilteredResults() {
+    let windows = (1...20).map { id in
+        SwitchCandidate(
+            identity: identity(UInt32(id)), title: "Window \(id)", applicationName: id.isMultiple(of: 2) ? "Mail" : "Notes", icon: nil,
+            size: .zero)
+    }
+    let layout = SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 360, height: 500), windows: windows.map(\.size), thumbnailWidth: 280)
+    let model = PickerModel(candidates: windows, selected: 0, layout: layout)
+    var visible: [CGWindowID] = []
+    var nearby: [CGWindowID] = []
+    model.viewportChanged = {
+        visible = $0.map(\.id)
+        nearby = $1.map(\.id)
+    }
+    let top = layout.padding + 2 * (layout.cards[0].height + layout.spacing)
+    model.updateViewport(top..<(top + 2 * layout.cards[0].height + layout.spacing))
+    #expect(visible == [3, 4] && nearby == [2, 5])
+    #expect(model.selected == 0)
+    model.query = "Mail"
+    #expect(visible == [6, 8] && nearby == [4, 10])
+    model.query = "missing"
+    #expect(visible.isEmpty && nearby.isEmpty)
+}
+
+@MainActor
+@Test(arguments: [SwitchStyle.thumbnails, .icons, .list])
+func scrollingAwayDisablesCloseAndQuitWithoutChangingSelection(_ style: SwitchStyle) {
+    let windows = (1...30).map { id in
+        SwitchCandidate(identity: identity(UInt32(id)), title: "Test", applicationName: "Editor", icon: nil, size: .zero)
+    }
+    let layout = SwitchPanelLayout(
+        area: CGRect(x: 0, y: 0, width: 360, height: 500), windows: windows.map(\.size), thumbnailWidth: 280, style: style)
+    let model = PickerModel(candidates: windows, selected: 0, layout: layout, isSearching: false)
+    #expect(layout.requiresScrolling)
+    model.updateViewport(0..<400)
+    #expect(model.visibleSelection == windows[0].identity)
+    model.updateViewport(500..<900)
+    #expect(model.visibleSelection == nil)
+    #expect(model.selected == 0)
+    model.updateViewport(0..<400)
+    #expect(model.visibleSelection == windows[0].identity)
+}
+
+@Test func aVisibleRowCanContainAFullyClippedCard() {
+    let sizes = [CGSize(width: 1600, height: 200), CGSize(width: 1600, height: 900)]
+    let layout = SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 600), windows: sizes, thumbnailWidth: 280)
+    let top = layout.padding + layout.cards[0].height
+    #expect(!layout.isVisible(0, in: top..<(top + 20)))
+    #expect(layout.isVisible(1, in: top..<(top + 20)))
+}
+
+@MainActor
+@Test func reflowKeepsTheScrolledPreviewViewport() {
+    let windows = (1...30).map { id in
+        SwitchCandidate(identity: identity(UInt32(id)), title: "Test", applicationName: "Editor", icon: nil, size: .zero)
+    }
+    let layout = SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 360, height: 500), windows: windows.map(\.size), thumbnailWidth: 280)
+    let model = PickerModel(candidates: windows, selected: 0, layout: layout)
+    #expect(model.previewViewport.visible.first == windows[0].identity)
+    let stride = layout.cards[0].height + layout.spacing
+    let top = layout.padding + 12 * stride
+    model.updateViewport(top..<(top + 2 * stride + 1))
+    let visible = model.previewViewport.visible
+    let nearby = model.previewViewport.prefetch
+    #expect(visible.map(\.id) == [13, 14, 15])
+    #expect(nearby.map(\.id) == [12, 16])
+    #expect(model.remove(.close(windows[29].identity)))
+    #expect(model.previewViewport.visible == visible)
+    let recovered = SwitchCandidate(identity: identity(31), title: "Recovered", applicationName: "Editor", icon: nil, size: .zero)
+    #expect(model.appendRecovered([recovered]))
+    #expect(model.previewViewport.visible == visible)
+    #expect(model.previewViewport.prefetch == nearby)
 }
