@@ -3,6 +3,18 @@ import Carbon.HIToolbox
 import SwiftUI
 import Winch
 
+enum SwitchHeldKey: String {
+    case search = "s"
+    case close = "w"
+    case quit = "q"
+    case ignoreRepeat
+
+    static func action(_ character: String?, holding: Bool, searching: Bool, repeating: Bool) -> Self? {
+        guard holding, !searching, let character, let key = Self(rawValue: character.lowercased()) else { return nil }
+        return repeating ? .ignoreRepeat : key
+    }
+}
+
 @MainActor
 final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private static let modifierReleasePollInterval: TimeInterval = 0.1
@@ -20,6 +32,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private let fadeDuration: TimeInterval
     private var searchField: NSSearchField?
     private var searchTriggerKey: Int?
+    private var pendingRemoval: SwitchRemoval?
     private var previewSession: SwitchPreviewSession?
     private var finished = false
     private var confirmedIndex: Int?
@@ -143,7 +156,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             let key = Int(event.keyCode)
             let flags = event.modifierFlags
             let type = event.type
-            let startsSearch = type == .keyDown && event.charactersIgnoringModifiers?.lowercased() == "s"
+            let character = type == .keyDown ? event.charactersIgnoringModifiers : nil
             let repeats = type == .keyDown && event.isARepeat
             let consumed = MainActor.assumeIsolated {
                 guard let self, !self.finished else { return false }
@@ -159,8 +172,17 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                     if type == .keyUp { return true }
                 }
                 guard type == .keyDown else { return false }
-                if startsSearch, !self.model.isSearching, let hold = self.hold, flags.contains(hold.modifier) {
-                    self.beginHeldSearch(key: key)
+                if let hold = self.hold,
+                    let action = SwitchHeldKey.action(
+                        character, holding: flags.contains(hold.modifier), searching: self.model.isSearching, repeating: repeats)
+                {
+                    let target = self.model.candidates[self.model.selected].identity
+                    switch action {
+                    case .search: self.beginHeldSearch(key: key)
+                    case .close: self.requestRemoval(.close(target))
+                    case .quit: self.requestRemoval(.quit(target.pid))
+                    case .ignoreRepeat: break
+                    }
                     return true
                 }
                 return self.handle(key: key, shiftHeld: flags.contains(.shift))
@@ -225,6 +247,31 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
 
     func appendRecovered(_ windows: [SwitchCandidate]) {
         guard !finished, model.appendRecovered(windows) else { return }
+        refreshLayout()
+    }
+
+    private func requestRemoval(_ removal: SwitchRemoval) {
+        guard pendingRemoval == nil else { return }
+        let candidate = model.candidates[model.selected]
+        guard let confirmed = removal.request(for: candidate) else {
+            NSSound.beep()
+            return
+        }
+        pendingRemoval = removal
+        Task { [weak self] in
+            defer { self?.pendingRemoval = nil }
+            for _ in 0..<40 {
+                guard let self, !self.finished else { return }
+                if confirmed() {
+                    if self.model.remove(removal) { self.refreshLayout() } else { self.finish(nil) }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    private func refreshLayout() {
         panel.setFrame(layout.frame, display: true)
         searchField?.frame = searchFieldFrame
         previewSession?.stop()
@@ -316,6 +363,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private func finish(_ index: Int?, animated: Bool = true) {
         guard !finished else { return }
         finished = true
+        // Releasing the modifier while the app is closing must not refocus it.
+        let index = index.flatMap { pendingRemoval?.includes(model.candidates[$0].identity) == true ? nil : $0 }
         confirmedIndex = index
         cycles?.finish()
         previewSession?.stop()
@@ -399,7 +448,11 @@ private struct WindowSearchField {
 final class PickerModel: ObservableObject {
     private(set) var candidates: [SwitchCandidate]
     private(set) var fullLayout: SwitchPanelLayout
-    private lazy var searchFields = candidates.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
+    private lazy var searchFields = candidates.map(Self.searchField)
+
+    private nonisolated static func searchField(_ candidate: SwitchCandidate) -> (WindowSearchField, WindowSearchField) {
+        (WindowSearchField(candidate.title), WindowSearchField(candidate.applicationName))
+    }
     private(set) var displayedIndices: [Int]
     private(set) var layout: SwitchPanelLayout
     @Published var isSearching: Bool
@@ -431,11 +484,27 @@ final class PickerModel: ObservableObject {
         let missing = windows.filter { known.insert($0.identity).inserted }
         guard !missing.isEmpty else { return false }
         objectWillChange.send()
-        searchFields += missing.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
+        searchFields += missing.map(Self.searchField)
         candidates += missing
+        reflow()
+        return true
+    }
+
+    // Keep the same selection if it survived, otherwise prefer the following window.
+    func remove(_ removal: SwitchRemoval) -> Bool {
+        let remaining = candidates.indices.filter { !removal.includes(candidates[$0].identity) }
+        guard let last = remaining.indices.last else { return false }
+        let next = remaining.firstIndex { $0 >= selected } ?? last
+        candidates = remaining.map { candidates[$0] }
+        searchFields = candidates.map(Self.searchField)
+        selected = next
+        reflow()
+        return true
+    }
+
+    private func reflow() {
         fullLayout = fullLayout.reflow(windows: candidates.map(\.size))
         filterCandidates(keepSelection: true)
-        return true
     }
 
     private func filterCandidates(keepSelection: Bool = false) {
@@ -558,8 +627,15 @@ private struct PickerGrid: View {
             }
             HStack(spacing: 18) {
                 if let hold, !model.isSearching {
-                    Label("Release \(hold.label) to switch", systemImage: hold.symbol)
-                    Text("S to search")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 18) {
+                            Label("Release \(hold.label) to switch", systemImage: hold.symbol)
+                            Text("S to search")
+                            Text("W to close")
+                            Text("Q to quit app")
+                        }.fixedSize()
+                        Text("S Search    W Close    Q Quit app")
+                    }
                 } else {
                     Label("Return to switch", systemImage: "return")
                     Text("Type to search")

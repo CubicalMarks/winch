@@ -65,6 +65,49 @@ private func listPicker(_ candidates: [SwitchCandidate]) -> PickerModel {
     return PickerModel(candidates: candidates, selected: 0, layout: layout)
 }
 
+@Test(arguments: ["w", "q"])
+func switcherOnlyClosesOrQuitsOnDeliberateHeldPresses(_ key: String) {
+    #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: false) == (key == "w" ? .close : .quit))
+    #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: true) == .ignoreRepeat)
+    #expect(SwitchHeldKey.action(key, holding: true, searching: true, repeating: false) == nil)
+    #expect(SwitchHeldKey.action(key, holding: false, searching: false, repeating: false) == nil)
+}
+
+@MainActor
+@Test func closingWindowsAdvancesThenFallsBackAndDismisses() {
+    let windows = (1...3).map { id in
+        SwitchCandidate(identity: identity(UInt32(id)), title: "Window \(id)", applicationName: "Notes", icon: nil, size: .zero)
+    }
+    let model = listPicker(windows)
+    model.advance(1)
+    #expect(model.remove(.close(windows[1].identity)))
+    #expect(model.candidates.map(\.identity) == [windows[0].identity, windows[2].identity])
+    #expect(model.selected == 1)
+    #expect(model.fullLayout.frame == listPicker([windows[0], windows[2]]).fullLayout.frame)
+    #expect(model.remove(.close(windows[2].identity)))
+    #expect(model.selected == 0)
+    #expect(!model.remove(.close(windows[0].identity)))
+}
+
+@MainActor
+@Test func quittingRemovesOnlyTheTargetProcessAndPreservesNavigation() {
+    let windows = [10, 20, 10, 10, 30].enumerated().map { index, pid in
+        SwitchCandidate(
+            identity: identity(UInt32(index + 1), pid: pid_t(pid)), title: "Window \(index)", applicationName: "Editor", icon: nil,
+            size: .zero)
+    }
+    let model = listPicker(windows)
+    model.advance(2)
+    #expect(model.remove(.quit(10)))
+    #expect(model.candidates.map(\.identity) == [windows[1].identity, windows[4].identity])
+    #expect(model.selected == 1)
+    model.query = "Window 4"
+    #expect(model.displayedIndices == [1])
+    #expect(model.remove(.quit(20)))
+    #expect(model.selected == 0 && model.displayedIndices == [0])
+    #expect(!model.remove(.quit(30)))
+}
+
 @MainActor
 @Test func switchSearchPreservesWindowOrderAndSelection() {
     let candidates = [

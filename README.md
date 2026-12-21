@@ -204,6 +204,7 @@ winch-switch -style=list
 
 - Cycle with Tab or Shift-Tab, move with arrows, select with Return or a click, and cancel with Escape. Without `-hold`, repeated launches are ignored.
 - Type an app name or window title to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names or titles rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.
+- With `-hold`, keep holding Command or Option and press **W** to close the selected window or **Q** to quit its app. Winch leaves save prompts to the app. Each press acts once. During search, W and Q type normally.
 - With `-hold`, press **S** while holding Command or Option, release the modifier, then type. Return switches and Escape cancels.
 
 **Choose windows**

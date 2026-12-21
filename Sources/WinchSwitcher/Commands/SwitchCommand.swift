@@ -49,6 +49,7 @@ struct SwitchCommand: Equatable {
 
         Keys
           Tab or arrows to select, Return to switch, Escape to cancel.
+          With -hold, W closes the selected window and Q quits its app.
           Type to search by app or title. With -hold, press S first, then
           release the modifier and type. Selecting a minimized window restores it.
         """
@@ -210,12 +211,7 @@ struct SwitchCommand: Equatable {
         _ selection: SwitchCandidate, from source: WindowIdentity?, in desktop: Desktop, using desktops: Spaces?
     ) throws(WinchError) {
         let identity = selection.identity
-        guard let application = selection.application, !application.isTerminated,
-            selection.matchesProcess(
-                kernelLaunch: processLaunchDate(for: identity.pid),
-                appLaunch: NSRunningApplication(processIdentifier: identity.pid)?.windowIdentityLaunchDate
-            )
-        else { throw WinchError("The selected window is no longer available.") }
+        guard let application = selection.liveApplication else { throw WinchError("The selected window is no longer available.") }
 
         let window = try desktop.windowForFocus(identity, app: application, onOtherSpace: selection.otherDesktop, spaces: desktops)
 

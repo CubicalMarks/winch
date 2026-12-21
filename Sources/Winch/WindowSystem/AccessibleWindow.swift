@@ -84,6 +84,15 @@ package struct AccessibleWindow {
 
     package var minimizedState: Bool? { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) }
 
+    package func requestClose() -> Bool {
+        guard let button: AXUIElement = accessibilityAttribute(element, kAXCloseButtonAttribute, budget: budget),
+            budget?.prepare(button) != false
+        else { return false }
+        let result = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        // The app may still be handling the press when the messaging timeout expires.
+        return result == .success || result == .cannotComplete
+    }
+
     func minimize() -> Bool {
         AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
     }

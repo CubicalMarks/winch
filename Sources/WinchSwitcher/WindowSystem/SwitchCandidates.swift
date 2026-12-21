@@ -15,6 +15,16 @@ struct SwitchCandidate {
     var application: NSRunningApplication?
     var kernelLaunch: Date?
 
+    @MainActor
+    var liveApplication: NSRunningApplication? {
+        guard let application, !application.isTerminated,
+            matchesProcess(
+                kernelLaunch: processLaunchDate(for: identity.pid),
+                appLaunch: NSRunningApplication(processIdentifier: identity.pid)?.windowIdentityLaunchDate)
+        else { return nil }
+        return application
+    }
+
     var accessibilityLabel: String {
         let label = "\(title), \(applicationName)"
         guard let desktopNumber = inactiveDesktopNumber else { return label }
@@ -26,6 +36,43 @@ struct SwitchCandidate {
         // live process against the same source that identified it at discovery.
         if let kernelLaunch { return kernelLaunch == observedKernelLaunch }
         return appLaunch() == identity.launchedAt
+    }
+}
+
+enum SwitchRemoval: Equatable {
+    case close(WindowIdentity)
+    case quit(pid_t)
+
+    func includes(_ identity: WindowIdentity) -> Bool {
+        switch self {
+        case .close(let window): identity == window
+        case .quit(let pid): identity.pid == pid
+        }
+    }
+
+    // A successful request can still lead to a save prompt. Wait for the app to
+    // confirm the window is gone before changing the picker.
+    @MainActor
+    func request(for candidate: SwitchCandidate) -> (() -> Bool)? {
+        guard let app = candidate.liveApplication else { return nil }
+        switch self {
+        case .quit:
+            guard app.terminate() else { return nil }
+            return { app.isTerminated }
+        case .close(let identity):
+            func windows() -> [AccessibleWindow]? {
+                Desktop.readAccessibleWindows(for: identity.pid, budget: .init(duration: .milliseconds(100)))
+            }
+            guard let window = windows()?.first(where: { $0.id == identity.id }), window.requestClose() else { return nil }
+            return {
+                if app.isTerminated { return true }
+                guard let current = windows() else { return false }
+                return current.allSatisfy { window in
+                    guard let id = window.id else { return false }
+                    return id != identity.id
+                }
+            }
+        }
     }
 }
 
