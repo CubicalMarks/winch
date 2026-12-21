@@ -8,7 +8,9 @@
 
 ## Philosophy
 
-Your desktop is yours to arrange. Winch leaves your windows where you put them, even as you open and close others.
+**Your desktop is yours to arrange.** Winch leaves your windows where you put them, even as you open and close others.
+
+Winch is deliberately non-tiling. Move, resize and snap windows when you want to, and let them overlap when you want them to.
 
 Winch adds nothing to your menu bar. The switcher appears when you call it and disappears when you’re done.
 
