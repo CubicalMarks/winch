@@ -15,7 +15,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private let hold: SwitchHold?
     private let cycles: SwitchCycleSocket?
     private let showsPreviews: Bool
-    private let layout: SwitchPanelLayout
+    private var layout: SwitchPanelLayout { model.initialLayout }
     private let backingScale: CGFloat
     private let fadeDuration: TimeInterval
     private var searchField: NSSearchField?
@@ -49,7 +49,6 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         showsPreviews = showPreviews
         self.backingScale = backingScale
         self.fadeDuration = fadeDuration
-        layout = initialLayout
         super.init()
     }
 
@@ -230,6 +229,14 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         return confirmedIndex.map { model.candidates[$0] }
     }
 
+    func appendRecovered(_ windows: [SwitchCandidate]) {
+        guard !finished, model.appendRecovered(windows) else { return }
+        panel.setFrame(layout.frame, display: true)
+        previewSession?.stop()
+        preparePreviews()
+        previewSession?.start()
+    }
+
     private func preparePreviews() {
         guard showsPreviews, !finished else { return }
         let candidates = model.candidates
@@ -395,8 +402,8 @@ private struct WindowSearchField {
 
 @MainActor
 final class PickerModel: ObservableObject {
-    let candidates: [SwitchCandidate]
-    private let initialLayout: SwitchPanelLayout
+    private(set) var candidates: [SwitchCandidate]
+    private(set) var initialLayout: SwitchPanelLayout
     private let makeLayout: ([CGSize]) -> SwitchPanelLayout
     private lazy var searchFields = candidates.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
     private(set) var displayedIndices: [Int]
@@ -427,7 +434,19 @@ final class PickerModel: ObservableObject {
         displayedIndices = Array(candidates.indices)
     }
 
-    private func filterCandidates() {
+    func appendRecovered(_ windows: [SwitchCandidate]) -> Bool {
+        var known = Set(candidates.map(\.identity))
+        let missing = windows.filter { known.insert($0.identity).inserted }
+        guard !missing.isEmpty else { return false }
+        objectWillChange.send()
+        searchFields += missing.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
+        candidates += missing
+        initialLayout = makeLayout(candidates.map(\.size))
+        filterCandidates(keepSelection: true)
+        return true
+    }
+
+    private func filterCandidates(keepSelection: Bool = false) {
         let terms = WindowSearchField.normalize(query).split(whereSeparator: \.isWhitespace)
         if terms.isEmpty {
             displayedIndices = Array(candidates.indices)
@@ -454,6 +473,7 @@ final class PickerModel: ObservableObject {
             layout = matches.elementsEqual(candidates.indices) ? initialLayout : makeLayout(matches.map { candidates[$0].size })
         }
         displayedIndices = matches
+        if keepSelection && matches.contains(selected) { return }
         if let first = matches.first, selected != first { selected = first }
     }
 

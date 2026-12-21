@@ -112,7 +112,7 @@ struct SwitchCommand: Equatable {
         return true
     }
 
-    private static let discoveryTimeout: Duration = .milliseconds(180)
+    static let discoveryTimeout: Duration = .milliseconds(180)
 
     static func requestPreviewPermission(
         budget: inout AccessibilityReadBudget, request: () -> Bool = CGRequestScreenCaptureAccess
@@ -172,11 +172,11 @@ struct SwitchCommand: Equatable {
         let windows = requestPermission ? SwitchWindowList(scope: desktopScope) : windowRead.wait()
         timing?.mark("window_server")
         let whileReadingApps = desktopScope == .screen ? nil : selectDisplay
-        let candidates = desktop.switchCandidates(
+        let (candidates, retry) = desktop.switchCandidates(
             windows: windows, desktops: desktops, scope: desktopScope, focused: source, recent: recent,
             byApplication: byApplication, budget: discoveryBudget, timing: timing, whileReadingApps: whileReadingApps
         ) { frame in
-            guard desktopScope == .screen, let display else { return true }
+            guard self.desktopScope == .screen, let display else { return true }
             return displayIndex(for: frame, in: display.bounds) == display.index
         }
         timing?.report(windows: candidates.count)
@@ -192,6 +192,10 @@ struct SwitchCommand: Equatable {
             hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor,
             fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles, style: panelStyle
         )
+        let recovery = retry.map { read in
+            Task { controller.appendRecovered(await read()) }
+        }
+        defer { recovery?.cancel() }
         let selection = try controller.pick { (selection) throws(WinchError) in
             try focus(selection, from: source, in: desktop, using: desktops)
         }

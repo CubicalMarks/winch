@@ -155,8 +155,10 @@ func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
     let stalled = try #require(snapshots[10])
     #expect(stalled.listed == [1: false, 2: false])
     #expect(stalled.restorable.isEmpty)
+    #expect(stalled.needsRetry)
     for pid: pid_t in [20, 30, 40] {
         #expect(snapshots[pid]?.listed.isEmpty == true)
+        #expect(snapshots[pid]?.needsRetry == false)
     }
 }
 
@@ -180,6 +182,87 @@ func switcherKeepsSiblingWindowsAfterAnIncompleteIDRead(_ timeout: Bool) throws 
     let snapshot = try #require(snapshots[10])
     #expect(snapshot.listed == [1: false, 2: false])
     #expect(snapshot.titles[1] == (timeout ? nil : "First"))
+}
+
+@Test func switcherRetriesWhenTheLastWindowHasLeftTheScreen() throws {
+    let request = SwitchAppRequest(pid: 10, visible: [], inactive: [], hidden: false)
+    let initial = readSwitchAppSnapshots(
+        [request], budgetExpired: { false }, windowsForApp: { _ -> [DiscoveryWindowFixture]? in nil })
+    let retry = switchRetryRequests([request], snapshots: initial, excluding: [])
+    #expect(retry.map(\.pid) == [10])
+    let recovered = readSwitchAppSnapshots(
+        retry, budgetExpired: { false },
+        windowsForApp: { _ in [DiscoveryWindowFixture(isMinimized: true, readID: { 1 }, readTitle: { "Last" })] })
+    #expect(recovered[10]?.restorable.map(\.id) == [1])
+}
+
+@Test func switcherRecoversMinimizedWindowOnInactiveDesktop() throws {
+    let request = SwitchAppRequest(pid: 10, visible: [1], inactive: [3], hidden: false)
+    let initial = readSwitchAppSnapshots(
+        [request], budgetExpired: { false }, windowsForApp: { _ -> [DiscoveryWindowFixture]? in nil })
+    #expect(switchRetryRequests([request], snapshots: initial, excluding: [10]).isEmpty)
+    let retry = switchRetryRequests([request], snapshots: initial, excluding: [])
+    let recovered = readSwitchAppSnapshots(
+        retry, budgetExpired: { false },
+        windowsForApp: { _ in
+            [
+                DiscoveryWindowFixture(isMinimized: false, readID: { 1 }, readTitle: { "Visible" }),
+                DiscoveryWindowFixture(isMinimized: true, readID: { 3 }, readTitle: { "Minimized" }),
+            ]
+        })
+    let windows = try #require(recovered[10]?.restorable)
+    #expect(windows.map(\.id) == [3])
+    let window = try #require(windows.first)
+    #expect(
+        offscreenSwitchWindow(
+            pid: window.pid, id: window.id, frame: window.frame, scope: .all,
+            belongsToInactiveSpace: true, includesFrame: { _ in false })?.otherDesktop == true)
+}
+
+@Test func switcherRecoversPreviouslyMinimizedSiblingAfterAnIncompleteRead() throws {
+    let request = SwitchAppRequest(pid: 10, visible: [1, 2], inactive: [], hidden: false)
+    func snapshot(minimized: Bool?) throws -> SwitchAppSnapshot {
+        let snapshots = readSwitchAppSnapshots(
+            [request], budgetExpired: { false },
+            windowsForApp: { _ in
+                [
+                    DiscoveryWindowFixture(isMinimized: false, readID: { 1 }, readTitle: { "Visible" }),
+                    DiscoveryWindowFixture(isMinimized: true, readID: { 2 }, readTitle: { "Minimizing" }),
+                    DiscoveryWindowFixture(isMinimized: minimized, readID: { 3 }, readTitle: { "Minimized" }),
+                ]
+            })
+        return try #require(snapshots[10])
+    }
+    let initial = try snapshot(minimized: nil)
+    #expect(initial.needsRetry)
+    #expect(initial.listed == [1: false, 2: false])
+    #expect(initial.restorable.isEmpty)
+    let recovered = try snapshot(minimized: true)
+    #expect(!recovered.needsRetry)
+    #expect(recovered.restorable.map(\.id) == [3])
+}
+
+@MainActor
+@Test func recoveredWindowsPreserveSelectionAndSearch() {
+    let candidates = (1...3).map { id in
+        SwitchCandidate(identity: identity(UInt32(id)), title: "Window \(id)", applicationName: "Terminal", icon: nil, size: .zero)
+    }
+    let makeLayout = { (windows: [CGSize]) in
+        SwitchPanelLayout(area: CGRect(x: 0, y: 0, width: 1200, height: 900), windows: windows, thumbnailWidth: nil, style: .list)
+    }
+    let model = PickerModel(
+        candidates: Array(candidates.prefix(2)), selected: 0,
+        layout: makeLayout([.zero, .zero]), makeLayout: makeLayout)
+    model.query = "Terminal"
+    model.moveRow(1)
+    #expect(model.appendRecovered(candidates))
+    #expect(model.selected == 1)
+    #expect(model.displayedIndices == [0, 1, 2])
+    #expect(!model.appendRecovered(candidates))
+    model.query = "Window 3"
+    #expect(model.displayedIndices == [2])
+    model.query = ""
+    #expect(model.layout.cards.count == 3)
 }
 
 @Test func slowTitleReadLeavesAllIdentifiedWindowsInTheSwitcher() throws {
@@ -233,7 +316,7 @@ func switcherKeepsSiblingWindowsAfterAnIncompleteIDRead(_ timeout: Bool) throws 
 }
 
 private struct DiscoveryWindowFixture: SwitchDiscoveryWindow {
-    let isMinimized: Bool
+    let isMinimized: Bool?
     let readID: @Sendable () -> CGWindowID?
     let readTitle: @Sendable () -> String?
 
