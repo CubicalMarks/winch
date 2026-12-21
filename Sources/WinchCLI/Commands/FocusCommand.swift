@@ -20,17 +20,20 @@ enum FocusCommand: Equatable {
 
     @MainActor
     func run(in desktop: Desktop) throws(WinchError) {
+        var failure: WinchError?
         try Desktop.withWindowHistory { (history) throws(WinchError) in
             let source = desktop.focusedWindowIdentity
             switch self {
             case .direction(let direction):
                 focus(toward: direction, from: source, in: desktop, history: &history)
             case .last:
-                try history.focusLast(from: source) { previous throws(WinchError) in
+                failure = history.focusLast(from: source) { previous throws(WinchError) in
                     _ = try desktop.targeting(previous).focusSelection()
                 }
             }
         }
+        // Commit discarded targets even when every attempt failed.
+        if let failure { throw failure }
     }
 
     @MainActor
@@ -58,11 +61,7 @@ enum FocusCommand: Equatable {
             let destination = desktop.identity(for: candidate)
             guard desktop.focus(window, for: candidate.pid, visibleTarget: destination) else { continue }
 
-            if let destination {
-                history.recordFocus(from: source, to: destination)
-            } else {
-                history.previousFocus = source
-            }
+            history.recordFocus(from: source, to: destination)
             history.focusStackTraversal = nextStackTraversal(
                 toward: direction, from: focusedID, to: candidate, in: windows, continuing: traversal
             )

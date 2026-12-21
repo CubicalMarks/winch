@@ -42,33 +42,35 @@ package struct WindowHistory: Codable, Equatable {
     private static let frameLimit = 50
     private static let recentFocusLimit = 32
     private var frameChanges: [FrameChange] = []
-    // Optional so existing login-session history still decodes.
-    private var recentFocus: [WindowIdentity]?
-    package var previousFocus: WindowIdentity?
+    private var recentFocus: [WindowIdentity] = []
     package var focusStackTraversal: FocusStackTraversal?
     private(set) var snapCycles: [SnapCycleProgress] = []
     package var previewAccessRequestPID: pid_t?
 
-    package var recentWindows: [WindowIdentity] { recentFocus ?? [] }
+    package var recentWindows: [WindowIdentity] { recentFocus }
 
     package mutating func focusLast(
         from source: WindowIdentity?, focus: (WindowIdentity) throws(WinchError) -> Void
-    ) throws(WinchError) {
-        guard let previous = previousFocus, previous != source else {
-            throw WinchError("No previous Winch-focused window is available.")
+    ) -> WinchError? {
+        for target in recentFocus where target != source {
+            do {
+                try focus(target)
+                recordFocus(from: source, to: target)
+                return nil
+            } catch .windowGone {
+                recentFocus.removeAll { $0 == target }
+            } catch {
+                return error
+            }
         }
-        try focus(previous)
-        recordFocus(from: source, to: previous)
+        return WinchError("No previous Winch-focused window is available.")
     }
 
-    package mutating func recordFocus(from source: WindowIdentity?, to destination: WindowIdentity) {
+    package mutating func recordFocus(from source: WindowIdentity?, to destination: WindowIdentity?) {
         guard source != destination else { return }
-        previousFocus = source
         focusStackTraversal = nil
-
-        var observed = [destination]
-        if let source { observed.append(source) }
-        let older = recentWindows.filter { !observed.contains($0) }
+        let observed = [destination, source].compactMap { $0 }
+        let older = recentFocus.filter { !observed.contains($0) }
         recentFocus = Array((observed + older).prefix(Self.recentFocusLimit))
     }
 
@@ -120,13 +122,16 @@ extension WindowHistory {
         }
     }
 
-    private enum LegacyKey: String, CodingKey { case lastSnapCycle }
+    private enum LegacyKey: String, CodingKey { case lastSnapCycle, previousFocus }
 
     package init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         frameChanges = (try? values.decode([Entry<FrameChange>].self, forKey: .frameChanges))?.compactMap(\.value) ?? []
-        recentFocus = (try? values.decode([Entry<WindowIdentity>].self, forKey: .recentFocus))?.compactMap(\.value)
-        previousFocus = try? values.decode(WindowIdentity.self, forKey: .previousFocus)
+        if let entries = try? values.decode([Entry<WindowIdentity>].self, forKey: .recentFocus) {
+            recentFocus = entries.compactMap(\.value)
+        } else if let previous = try? decoder.container(keyedBy: LegacyKey.self).decode(WindowIdentity.self, forKey: .previousFocus) {
+            recentFocus = [previous]
+        }
         focusStackTraversal = try? values.decode(FocusStackTraversal.self, forKey: .focusStackTraversal)
         if let entries = try? values.decode([Entry<SnapCycleProgress>].self, forKey: .snapCycles) {
             snapCycles = entries.compactMap(\.value)

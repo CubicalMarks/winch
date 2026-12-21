@@ -46,6 +46,20 @@ Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the f
 - Each matched press starts a command. Holding the shortcut repeats it at the macOS key-repeat rate. Config errors include the file and line number.
 - Commands run asynchronously with `/bin/sh -c`, inherit the listener's environment and working directory, and get empty stdin. Keep `winch` and `winch-switch` on the listener's `PATH` or use absolute executable paths.
 
+## Identify a shortcut
+
+- `winch-hotkey -watch` opens the key inspector. Hold modifiers to see them light up, then press a key. The full shortcut stays visible after release. Click the copy button to copy the binding. A checkmark confirms the copy. Clicking away pauses inspection.
+- `winch-hotkey -watch-cli` stays in the foreground terminal. Run it directly in a focused local terminal with Accessibility access. A click ends the test. If you switch windows, the next key passes through and ends the test.
+
+Both modes require Accessibility access and intercept shortcuts while focused. They print the physical key code and binding to standard output, separated by a tab. Copy the second column into your config and add a command.
+
+```text
+0x30	tab
+0x0A	cmd - 0x0A
+```
+
+Press Escape to finish. Control–C also exits in terminal mode. Watch mode ignores repeats and runs no commands. Some system shortcuts may be reserved by macOS.
+
 ## Start at login with launchd
 
 If you opted into login startup during installation, skip the manual setup below. The installer checks your bindings before loading the agent. Grant the listener its own permissions if prompted. Setup checks automatically for about a minute. Press Return to finish early without stopping the listener. If shortcuts already work, you can ignore an unconfirmed status. Open Winch.app again to manage startup or reload shortcuts. The login agent is associated with Winch.app and searches its bundled tools first, even if you skipped command links.

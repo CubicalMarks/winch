@@ -59,11 +59,26 @@ package struct Desktop {
     var targetIdentity: WindowIdentity? { selection?.identity ?? focusedWindowIdentity }
 
     package func targeting(_ identity: WindowIdentity) throws(WinchError) -> Desktop {
-        guard let app = NSRunningApplication(processIdentifier: identity.pid),
-            app.windowIdentityLaunchDate == identity.launchedAt
-        else { throw WinchError("Window unavailable.") }
-        let window = findWindow(id: identity.id, pid: identity.pid)
+        guard let app = NSRunningApplication(processIdentifier: identity.pid), !app.isTerminated else { throw .windowGone }
+        guard let launch = app.windowIdentityLaunchDate else { throw WinchError("Window unavailable.") }
+        guard launch == identity.launchedAt else { throw .windowGone }
+        let windows = readAccessibleWindows(for: identity.pid)
+        var complete = windows != nil
+        let window = windows?.first {
+            guard let id = $0.id else {
+                complete = false
+                return false
+            }
+            return id == identity.id
+        }
         if window == nil {
+            // A failed AX read or a Space transition can temporarily hide a live window.
+            if complete,
+                let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, identity.id) as? [[String: Any]],
+                list.isEmpty
+            {
+                throw .windowGone
+            }
             guard let spaces = Spaces(), spaces.isWindowOnInactiveDesktop(identity.id),
                 app.activationPolicy == .regular, app.isHidden || spaces.isWindowOrderedIn(identity.id) != false,
                 serverWindow(identity) != nil

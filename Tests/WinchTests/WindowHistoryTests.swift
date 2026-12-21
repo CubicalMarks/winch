@@ -16,41 +16,82 @@ import Testing
     history.focusStackTraversal = .init(direction: .right, entryID: previous.id, focusedID: source.id)
     history.recordFocus(from: source, to: destination)
     history.recordFocus(from: destination, to: destination)
-    #expect(history.previousFocus == source)
     #expect(history.focusStackTraversal == nil)
     #expect(history.recentWindows == [destination, source, previous])
 
     history.recordFocus(from: destination, to: source)
-    #expect(history.previousFocus == destination)
     #expect(history.recentWindows == [source, destination, previous])
 }
 
-@Test func focusLastRequestsThePreviousWindowInBothDirections() throws {
-    let first = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
-    let second = WindowIdentity(pid: 200, id: 2, launchedAt: .distantPast)
+@Test func focusLastSkipsUnavailableWindowsAndTogglesTheRemainingPair() {
+    let windows = (1...5).map { WindowIdentity(pid: 100, id: UInt32($0), launchedAt: .distantPast) }
     var history = WindowHistory()
-    history.recordFocus(from: first, to: second)
-
+    for window in windows { history.recordFocus(from: nil, to: window) }
     var requested: [WindowIdentity] = []
-    try history.focusLast(from: second) { requested.append($0) }
-    try history.focusLast(from: first) { requested.append($0) }
-    #expect(requested == [first, second])
-    #expect(history.previousFocus == first)
+    let failure = history.focusLast(from: windows[4]) { target throws(WinchError) in
+        requested.append(target)
+        if target != windows[1] { throw .windowGone }
+    }
+    #expect(failure == nil)
+    #expect(requested == [windows[3], windows[2], windows[1]])
+    #expect(history.recentWindows == [windows[1], windows[4], windows[0]])
+    let retry = history.focusLast(from: windows[1]) { target in #expect(target == windows[4]) }
+    #expect(retry == nil)
+    #expect(history.recentWindows == [windows[4], windows[1], windows[0]])
 }
 
-@Test func failedFocusLastKeepsThePreviousTargetForRetry() {
+@Test func transientFocusFailureKeepsTheWindowForRetryAfterPruningClosedWindows() {
+    let older = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
+    let busy = WindowIdentity(pid: 100, id: 2, launchedAt: .distantPast)
+    let closed = WindowIdentity(pid: 100, id: 3, launchedAt: .distantPast)
+    let current = WindowIdentity(pid: 100, id: 4, launchedAt: .distantPast)
+    var history = WindowHistory()
+    for window in [older, busy, closed, current] { history.recordFocus(from: nil, to: window) }
+    let failure = history.focusLast(from: current) { target throws(WinchError) in
+        if target == closed { throw .windowGone }
+        #expect(target == busy)
+        throw WinchError("Could not switch to the selected desktop.")
+    }
+    #expect(failure?.message == "Could not switch to the selected desktop.")
+    #expect(history.recentWindows == [current, busy, older])
+    let retry = history.focusLast(from: current) { target in #expect(target == busy) }
+    #expect(retry == nil)
+    #expect(history.recentWindows == [busy, current, older])
+}
+
+@Test func focusLastUsesTheMostRecentWindowAfterAnExternalFocusChange() {
     let first = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
-    let second = WindowIdentity(pid: 200, id: 2, launchedAt: .distantPast)
+    let second = WindowIdentity(pid: 100, id: 2, launchedAt: .distantPast)
+    let external = WindowIdentity(pid: 200, id: 3, launchedAt: .distantPast)
     var history = WindowHistory()
     history.recordFocus(from: first, to: second)
-    let before = history
-    #expect(throws: WinchError.self) {
-        try history.focusLast(from: second) { target throws(WinchError) in
-            #expect(target == first)
-            throw WinchError("Could not switch to the selected desktop.")
+    let failure = history.focusLast(from: external) { target in #expect(target == second) }
+    #expect(failure == nil)
+    #expect(history.recentWindows == [second, external, first])
+}
+
+@Test func focusLastCanReadLegacySingleWindowHistory() throws {
+    let previous = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
+    let data = try JSONEncoder().encode(["previousFocus": previous])
+    let history = try JSONDecoder().decode(WindowHistory.self, from: data)
+    #expect(history.recentWindows == [previous])
+}
+
+@Test func exhaustedFocusHistoryDiscardsUnavailableWindowsAcrossCommands() throws {
+    let name = "/winch-test-\(UUID().uuidString.prefix(16))"
+    defer { _ = shm_unlink(name) }
+    let storage = try SharedWindowHistory(name: name)
+    let closed = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
+    let current = WindowIdentity(pid: 200, id: 2, launchedAt: .distantPast)
+    try storage.update { history in
+        history.recordFocus(from: closed, to: current)
+        let failure = history.focusLast(from: current) { target throws(WinchError) in
+            #expect(target == closed)
+            throw .windowGone
         }
+        #expect(failure != nil)
     }
-    #expect(history == before)
+    #expect(storage.load().recentWindows == [current])
 }
 
 @Test func historySurvivesReopeningSharedMemoryAndRestoresEachWindowInOrder() throws {
@@ -80,7 +121,6 @@ import Testing
 
     let reopened = try SharedWindowHistory(name: region)
     var resumed = reopened.load()
-    #expect(resumed.previousFocus == second)
     #expect(resumed.recentWindows == [first, second])
     #expect(resumed.snapCycle(for: first) == progress)
     #expect(resumed.popChange(for: relaunched) == nil)
@@ -165,7 +205,6 @@ import Testing
     record["previewAccessRequestPID"] = "invalid"
     let data = try JSONSerialization.data(withJSONObject: record)
     var recovered = try JSONDecoder().decode(WindowHistory.self, from: data)
-    #expect(recovered.previousFocus == nil)
     #expect(recovered.focusStackTraversal == nil)
     #expect(recovered.previewAccessRequestPID == nil)
     #expect(recovered.recentWindows == [b, a])

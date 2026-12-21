@@ -593,13 +593,17 @@ private struct PickerGrid: View {
                 if layout.style == .icons {
                     VStack(spacing: 4) {
                         appIcon(candidate, size: 60)
-                        Text(candidate.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(candidate.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                            desktopIndicator(candidate)
+                        }
                     }
                 } else {
                     VStack(alignment: .leading, spacing: layout.cardInset) {
                         HStack(spacing: 6) {
                             appIcon(candidate, size: card.preview == nil ? 24 : 18)
                             Text(candidate.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                            desktopIndicator(candidate)
                         }
                         .frame(maxWidth: .infinity, minHeight: layout.titleHeight, alignment: .leading)
                         if let size = card.preview {
@@ -616,9 +620,30 @@ private struct PickerGrid: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .accessibilityLabel("\(candidate.title), \(candidate.applicationName)")
+        .accessibilityLabel(candidate.accessibilityLabel)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .help(candidate.title)
+    }
+
+    @ViewBuilder
+    private func desktopIndicator(_ candidate: SwitchCandidate) -> some View {
+        if let number = candidate.inactiveDesktopNumber {
+            if layout.style != .icons { Spacer(minLength: 0) }
+            if number <= 50 {
+                Image(systemName: "\(number).circle")
+                    .font(.system(size: 14))
+                    .frame(width: 16, height: 16)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(String(number))
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .padding(.horizontal, 4)
+                    .frame(height: 16)
+                    .overlay(Capsule().strokeBorder(lineWidth: 1))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+        }
     }
 
     private func thumbnail(_ candidate: SwitchCandidate, size: CGSize) -> some View {

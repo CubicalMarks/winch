@@ -201,6 +201,15 @@ private struct DiscoveryWindowFixture: SwitchDiscoveryWindow {
     var title: String? { readTitle() }
 }
 
+@Test func switcherAnnouncesOnlyKnownInactiveDesktopNumbers() {
+    var candidate = SwitchCandidate(identity: identity(1), title: "Budget", applicationName: "Numbers", icon: nil, size: .zero)
+    #expect(candidate.accessibilityLabel == "Budget, Numbers")
+    candidate.otherDesktop = true
+    #expect(candidate.accessibilityLabel == "Budget, Numbers")
+    candidate.inactiveDesktopNumber = 12
+    #expect(candidate.accessibilityLabel == "Budget, Numbers, Desktop 12")
+}
+
 @Test func inactiveDesktopsExcludeTheActiveSpaceFromEveryDisplay() {
     let displays: [[String: Any]] = [
         ["Current Space": ["id64": UInt64(3)], "Spaces": [["id64": UInt64(3)], ["id64": UInt64(5)]]],
@@ -407,7 +416,6 @@ func switchGridFitsTheUsableDisplayAndScrollsToTheSelection(_ size: CGSize) {
         history.recordFocus(from: identity(UInt32(index - 1)), to: identity(UInt32(index)))
     }
     history.recordFocus(from: identity(40), to: identity(20))
-    #expect(history.previousFocus == identity(40))
     #expect(history.recentWindows.count == 32)
     #expect(history.recentWindows.prefix(3) == [identity(20), identity(40), identity(39)])
     #expect(Set(history.recentWindows).count == 32)

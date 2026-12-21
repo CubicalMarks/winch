@@ -63,6 +63,7 @@
 <a href="#global-hotkeys" class="level-2">Global hotkeys</a>
 <a href="#winch-hotkey" class="level-2">winch-hotkey</a>
 <a href="#configuration" class="level-3">Configuration</a>
+<a href="#identify-a-shortcut" class="level-3">Identify a shortcut</a>
 <a href="#start-at-login-with-launchd" class="level-3">Start at login with launchd</a>
 <a href="#skhd-compatibility" class="level-3">skhd compatibility</a>
 <a href="#license" class="level-2">License</a>
@@ -189,7 +190,7 @@ winch focus right
 winch focus up
 winch focus down
 winch focus last</code></pre></div>
-<p><code>focus last</code> returns to the window you left with <code>winch focus</code> or <code>winch-switch</code>. It switches Spaces, unhides the app or restores a minimized window as needed. Repeat to switch back.</p>
+<p><code>focus last</code> tries windows from <code>winch focus</code> and <code>winch-switch</code> in most-recent-first order, skipping the current window. Winch switches Spaces, unhides apps and restores minimized windows as needed. Winch skips closed windows. If a focus request fails temporarily, Winch stops and keeps the window in history for the next attempt. Repeat to toggle between the two most recent available windows.</p>
 <p>If no visible window has focus, any direction picks the frontmost window on the pointer’s display. If that display is empty, Winch picks the frontmost window elsewhere.</p>
 <p><strong>Directional order</strong></p>
 <ul>
@@ -227,7 +228,7 @@ winch-switch -style=list</code></pre></div>
 <p><strong>Choose windows</strong></p>
 <ul>
 <li><code>-desktop=current</code> (default) includes active Spaces on all displays. <code>-desktop=screen</code> limits results to the picker display’s active Space. Both include hidden apps. Selecting a hidden or minimized window unhides its app or restores it from the Dock and focuses it.</li>
-<li><code>-desktop=all</code> uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. Inactive windows may show only the app name until macOS supplies a title or preview.</li>
+<li><code>-desktop=all</code> uses private macOS Spaces APIs to include inactive Spaces and switch to the selection’s Space. A small number beside the title identifies an inactive Space when the window belongs to just one. Inactive windows may show only the app name until macOS supplies a title or preview.</li>
 <li>Visible windows on active Spaces come first, then visible windows elsewhere, then minimized and hidden windows. Each group sorts by focus, recency and macOS front-to-back order. <code>-app</code> keeps each app’s highest-ranked window. Login-session shared memory tracks up to 32 recent window identities.</li>
 </ul>
 <p><strong>Appearance and permissions</strong></p>
@@ -326,9 +327,10 @@ winch snap topLeft -gap 12</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch undo</code></pre></div>
 <p>Restore the focused window’s position and size before its last move, summon, resize or snap. For a desktop move, Winch also returns to the original Space by ID, even if its number changed. Repeat to step back through that window’s history.</p>
 <p>If Winch cannot restore a change, it reports the failure and clears the undo history for that window. Other windows keep their history. If Winch cannot identify the focused window, acquire the lock or access history, it leaves history untouched.</p>
-<p>Shared memory holds the last 50 frame and desktop changes across windows and the previous focus target without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.</p>
+<p>Shared memory holds the last 50 frame and desktop changes across windows and up to 32 recently focused windows without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.</p>
 <h2 id="global-hotkeys"><a href="#global-hotkeys">Global hotkeys</a></h2>
 <p>New login agents restart automatically after exit and wait for missing permissions or a corrected config at startup. Use <strong>Manage startup</strong> in Winch.app to stop shortcuts.</p>
+<p>Use <code>winch-hotkey -watch</code> to <a href="#identify-a-shortcut">identify a shortcut</a> in the key inspector or <code>winch-hotkey -watch-cli</code> to stay in the terminal. Both intercept shortcuts while focused and print the key code and binding syntax. Press Escape to finish. Control–C also exits in terminal mode.</p>
 <p>Use <code>winch-hotkey -status</code> to check the login listener and <code>winch-hotkey -config-path</code> to find its shortcuts. To validate a LaunchAgent before registering it, run <code>winch-hotkey -check-agent PLIST</code>.</p>
 <p>Run <code>winch-hotkey -reload</code> to validate the login agent’s config and restart it. For a foreground listener, stop it with Control–C and start it again.</p>
 <p><code>winch-hotkey</code> takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. <a href="#winch-hotkey">Setup guide</a> · <a download href="examples/hotkeys.conf">Default shortcuts</a></p>
@@ -401,6 +403,15 @@ winch-hotkey</code></pre></div>
 <li>Each matched press starts a command. Holding the shortcut repeats it at the macOS key-repeat rate. Config errors include the file and line number.</li>
 <li>Commands run asynchronously with <code>/bin/sh -c</code>, inherit the listener&#39;s environment and working directory, and get empty stdin. Keep <code>winch</code> and <code>winch-switch</code> on the listener&#39;s <code>PATH</code> or use absolute executable paths.</li>
 </ul>
+<h3 id="identify-a-shortcut"><a href="#identify-a-shortcut">Identify a shortcut</a></h3>
+<ul>
+<li><code>winch-hotkey -watch</code> opens the key inspector. Hold modifiers to see them light up, then press a key. The full shortcut stays visible after release. Click the copy button to copy the binding. A checkmark confirms the copy. Clicking away pauses inspection.</li>
+<li><code>winch-hotkey -watch-cli</code> stays in the foreground terminal. Run it directly in a focused local terminal with Accessibility access. A click ends the test. If you switch windows, the next key passes through and ends the test.</li>
+</ul>
+<p>Both modes require Accessibility access and intercept shortcuts while focused. They print the physical key code and binding to standard output, separated by a tab. Copy the second column into your config and add a command.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">0x30	tab
+0x0A	cmd - 0x0A</code></pre></div>
+<p>Press Escape to finish. Control–C also exits in terminal mode. Watch mode ignores repeats and runs no commands. Some system shortcuts may be reserved by macOS.</p>
 <h3 id="start-at-login-with-launchd"><a href="#start-at-login-with-launchd">Start at login with launchd</a></h3>
 <p>If you opted into login startup during installation, skip the manual setup below. The installer checks your bindings before loading the agent. Grant the listener its own permissions if prompted. Setup checks automatically for about a minute. Press Return to finish early without stopping the listener. If shortcuts already work, you can ignore an unconfirmed status. Open Winch.app again to manage startup or reload shortcuts. The login agent is associated with Winch.app and searches its bundled tools first, even if you skipped command links.</p>
 <p>The LaunchAgent uses the <code>Interactive</code> process type for keyboard handling. It starts at login. With <code>KeepAlive</code> enabled, launchd restarts the listener after any exit, including <code>pkill</code>, and throttles rapid launches to one every 10 seconds. To stop it, use <strong>Manage startup</strong> in Winch.app or unload the job with <code>launchctl bootout</code>. Setup preserves existing plists. To adopt these settings on an older installation, remove and re-enable the agent in <strong>Manage startup</strong> after updating Winch. Back up any custom plist first.</p>
