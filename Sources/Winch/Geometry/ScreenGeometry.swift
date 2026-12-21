@@ -52,6 +52,22 @@ package func displayIndex(for frame: CGRect, in displays: [CGRect]) -> Int? {
     return bestIndex
 }
 
+// Keep Core Graphics' front-to-back order within each group.
+package func frontmostCandidates(in windows: [Window], from sourceFrame: CGRect, displays: [CGRect]) -> [Window] {
+    guard let display = displayIndex(for: sourceFrame, in: displays) else { return windows }
+
+    var preferred: [Window] = []
+    var other: [Window] = []
+    for window in windows {
+        if displayIndex(for: window.frame, in: displays) == display {
+            preferred.append(window)
+        } else {
+            other.append(window)
+        }
+    }
+    return preferred + other
+}
+
 // Accessibility may round a requested frame to whole screen points.
 private let frameRoundingTolerance: CGFloat = 1
 

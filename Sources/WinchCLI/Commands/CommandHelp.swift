@@ -187,6 +187,8 @@ enum CommandHelp: String, CaseIterable {
         case .zen:
             details = """
                 Keep the focused window and hide the others on its Space.
+                If none has focus, pick the frontmost window, preferring the
+                display under the pointer.
                 Hiding an app affects all its Spaces. Run again to restore.
 
                 Example

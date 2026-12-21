@@ -159,20 +159,8 @@ func rankedCandidates(
     stackEntryID: CGWindowID? = nil,
     traversal: WindowHistory.FocusStackTraversal? = nil
 ) -> [Window] {
-    // Desktop supplies windows in Core Graphics' front-to-back order.
     guard let focusedWindowID, let focusedFrame = windows.first(where: { $0.id == focusedWindowID })?.frame else {
-        guard let display = displayIndex(for: sourceFrame, in: displays) else { return windows }
-
-        var preferred: [Window] = []
-        var other: [Window] = []
-        for window in windows {
-            if displayIndex(for: window.frame, in: displays) == display {
-                preferred.append(window)
-            } else {
-                other.append(window)
-            }
-        }
-        return preferred + other
+        return frontmostCandidates(in: windows, from: sourceFrame, displays: displays)
     }
 
     let zOrder = Dictionary(windows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: min)
