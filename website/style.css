@@ -115,9 +115,9 @@ a:hover { text-decoration: underline }
 }
 .hero .label, .actions { justify-content: center }
 h1, h2, h3 { font-weight: 500 }
-h1, h2 { margin: 22px 0; line-height: 1.04; letter-spacing: -.06em }
+h1, h2 { margin: 22px 0; line-height: 1.04; letter-spacing: -.05em }
 h1 { font-size: min(7.5vw, 94px) }
-em { font-family: Georgia, "Times New Roman", serif; font-weight: normal; letter-spacing: -.055em }
+em { font-family: Georgia, "Times New Roman", serif; font-weight: normal; letter-spacing: -.045em }
 .intro { font-size: clamp(18px, 1.6vw, 22px); color: var(--muted); letter-spacing: -.02em }
 .actions { gap: 16px; margin-top: 32px }
 .button {
@@ -301,7 +301,7 @@ dd code { font-size: .9em }
 #install summary, article summary { font-size: 17px; padding-block: 12px }
 #install .snippet:has(button:not([hidden])) pre { padding-bottom: 54px }
 .steps p { font-size: 16px; margin: 10px 0 0 }
-h3 { margin: 26px 0 0; letter-spacing: -.02em }
+h3 { margin: 26px 0 0; letter-spacing: -.01em }
 h3:first-child { margin: 0 }
 code { font-family: var(--mono) }
 .snippet { position: relative }
