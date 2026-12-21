@@ -31,10 +31,10 @@ latest=${tag#v}
 printf '\n  Installed   %s\n  Latest      %s\n\n' "$installed" "$latest"
 available=false
 case "$installed" in
-    *-dev*) echo "  Keeping your development build." ;;
     "$latest") echo "  Winch is up to date." ;;
+    "$latest"-dev*) echo "  Keeping your development build." ;;
     *)
-        if newer_version "$latest" "$installed"; then
+        if newer_version "$latest" "${installed%%-dev*}"; then
             available=true
         else
             echo "  Your installed version is newer than the latest release."

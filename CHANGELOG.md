@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Winch.app now offers updates from development builds when a newer stable version is available.
+
 ## 0.2.0 - 2026-12-21
 
 ### Added

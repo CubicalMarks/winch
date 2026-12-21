@@ -411,6 +411,12 @@ os.environ["old_version"] = version
 assert "up to date" in update("q", "q")
 os.environ["old_version"] = version + "-dev+123"
 assert "Update Winch" not in update("q", "q")
+os.environ.update(old_version="0.1.0-dev+01add53", release_version="0.2.0")
+assert "Update Winch" in update("q", "q")
+os.environ.update(old_version="0.2.9-dev", release_version="0.2.10")
+assert "Update Winch" in update("q", "q")
+os.environ["old_version"] = "0.2.11-dev+123"
+assert "Update Winch" not in update("q", "q")
 os.environ.update(old_version="0.10.0", release_version="0.9.0")
 assert "newer" in update("q", "q")
 os.environ.update(old_version="0.9.0", release_version="0.10.0")
@@ -428,6 +434,7 @@ assert "Restoring Winch" in update("1", "q")
 assert manager.is_symlink() and manual.is_symlink()
 assert "old_version" in binary.read_text()
 agent.unlink()
+os.environ["old_version"] = "0.0.0-dev+123"
 assert "Winch updated." in update("1")
 assert subprocess.check_output([binary, "-version"], text=True).strip() == "winch " + version
 assert manager.is_symlink() and config.read_text() == "cmd - a : echo custom"
