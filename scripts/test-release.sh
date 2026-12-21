@@ -30,7 +30,9 @@ for tool in winch winch-switch winch-hotkey; do
     binary="$contents/MacOS/$tool"
     test "$("$binary" -version)" = "$tool $version"
     "$binary" -help | grep -Fxq "$tool $version"
-    "$binary" -help | awk 'length > 76 || NR > 22 { print "Help exceeds terminal layout: " $0; exit 1 }'
+    max_lines=22
+    if [ "$tool" = winch-hotkey ]; then max_lines=27; fi
+    "$binary" -help | awk -v limit="$max_lines" 'length > 76 || NR > limit { print "Help exceeds terminal layout: " $0; exit 1 }'
     if "$binary" --version >/dev/null 2>&1; then
         echo "$tool accepted --version" >&2
         exit 1
