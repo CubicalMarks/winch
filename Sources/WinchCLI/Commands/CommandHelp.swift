@@ -3,6 +3,8 @@ import Winch
 enum CommandHelp: String, CaseIterable {
     case list, find, focused, inspect, focus, desktop, move, summon, snap, increase, decrease, undo, zen
 
+    case close, minimize, restore, raise, fullscreen, hide, unhide, quit
+
     static let overview = """
         Usage: winch COMMAND [OPTIONS] | -help | -version | -check-accessibility
 
@@ -13,6 +15,18 @@ enum CommandHelp: String, CaseIterable {
           inspect     Show window details
           focus       Select a window by direction, history or ID
           desktop     Switch Spaces on the pointer’s display
+
+        Windows
+          close       Request a normal window close
+          minimize    Send a window to the Dock
+          restore     Bring a minimized window back
+          raise       Bring a window to the front
+          fullscreen  Toggle native macOS full screen
+
+        Applications
+          hide        Hide an app across all Spaces
+          unhide      Show a hidden app
+          quit        Request a normal app quit
 
         Arrange
           move        Move by points, to an edge, display or desktop
@@ -47,6 +61,8 @@ enum CommandHelp: String, CaseIterable {
         case .snap: SnapCommand.usage
         case .increase, .decrease: "winch \(rawValue) horizontal|vertical [-step POINTS]\n       [-anchor ANCHOR] [-smooth [MS]]"
         case .undo: UndoCommand.usage
+        case .close, .minimize, .restore, .raise, .fullscreen, .hide, .unhide, .quit:
+            "winch \(rawValue) [-id ID | -focused]"
         case .zen: "winch zen"
         }
     }
@@ -78,8 +94,27 @@ enum CommandHelp: String, CaseIterable {
         """
 
     var text: String {
+        func action(_ description: String, filter: String = "-app Safari") -> String {
+            """
+            \(description)
+
+            \(Self.targets)
+
+            Example
+              winch find \(filter) | head -1 | winch \(rawValue)
+            """
+        }
+
         let details: String
         switch self {
+        case .close: details = action("Request a normal close. The app may prompt to save changes.")
+        case .minimize: details = action("Minimize each window to the Dock.")
+        case .restore: details = action("Restore minimized windows. Use unhide to show a hidden app.", filter: "-minimized")
+        case .raise: details = action("Raise each window without requesting keyboard focus.")
+        case .fullscreen: details = action("Toggle native macOS full screen for each window.")
+        case .hide: details = action("Hide each selected window’s app once, across all Spaces.")
+        case .unhide: details = action("Show each hidden app once. Minimized windows stay minimized.", filter: "-hidden")
+        case .quit: details = action("Ask each app to quit once. The app may prompt to save changes.")
         case .find:
             details = """
                 Print one ID per line. Exit 0 for matches, 1 for none, 2 on error.

@@ -112,9 +112,9 @@ Match windows of hidden applications.
 Match minimized windows.
 .El
 .Sh TARGETS
-.Cm inspect , move , summon , snap , increase , decrease
-and
-.Cm undo
+.Cm inspect , move , summon , snap , increase , decrease , undo
+and all commands under
+.Sx WINDOWS AND APPLICATIONS
 accept these mutually exclusive overrides:
 .Bl -tag -width "-focused"
 .It Fl id Ar id
@@ -139,6 +139,38 @@ If an individual operation fails, the remaining targets are still tried.
 IDs are temporary.
 macOS can reuse an ID after a window closes.
 A saved number cannot prove that the window still has its original owner.
+.Sh WINDOWS AND APPLICATIONS
+.Bl -tag -width fullscreen
+.It Cm close
+Request a normal close.
+On another Space this works without switching if the close button is accessible.
+.It Cm minimize
+Minimize each window to the Dock.
+.It Cm restore
+Restore minimized windows from the Dock.
+.It Cm raise
+Raise each window without requesting keyboard focus.
+.It Cm fullscreen
+Toggle native macOS full screen for each window.
+To fill the current desktop, use
+.Cm snap fill .
+.It Cm hide
+Hide each selected window's application across all Spaces.
+.It Cm unhide
+Show hidden applications, leaving minimized windows in the Dock.
+.It Cm quit
+Request normal termination of each selected window's application.
+.El
+.Pp
+.Cm hide , unhide
+and
+.Cm quit
+act once per application even when several windows match.
+Applications may prompt to save changes or cancel a close or quit request.
+.Bd -literal -offset indent
+winch find -app Safari -minimized | winch restore
+winch find -hidden | winch unhide
+.Ed
 .Sh NAVIGATION
 .Bl -tag -width Ds
 .It Cm focus Ar direction Ns | Ns Cm last
@@ -152,7 +184,9 @@ returns to the most recent other window focused by
 or
 .Sy winch-switch .
 This can switch Spaces, unhide an application or restore a minimized window.
-Winch skips closed windows. If a focus request fails temporarily, Winch stops and keeps the window in history for the next attempt.
+Winch skips closed windows.
+If a focus request fails temporarily, Winch stops and keeps the window
+in history for the next attempt.
 Repeat to switch back.
 .It Cm focus Op Fl id Ar id
 Focus one window by ID or read exactly one distinct ID from a pipe.

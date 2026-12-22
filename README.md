@@ -129,7 +129,7 @@ By default Winch looks on active Spaces across displays, including hidden and mi
 
 **Pipelines**
 
-Pipe IDs into `inspect`, `move`, `summon`, `increase`, `decrease`, `snap` or `undo`. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
+Pipe IDs into `inspect`, `move`, `summon`, `increase`, `decrease`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
 
 Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.
 
@@ -148,6 +148,32 @@ winch inspect -json
 `list` writes tab-separated rows without a header. It escapes backslashes, tabs, carriage returns and newlines as `\\`, `\t`, `\r` and `\n`. Missing titles are empty. `inspect` shows details for the focused or selected windows.
 
 `list -json` returns an array. `inspect -json` returns an object for one requested ID and an array for zero or multiple distinct IDs, in input order. Each record includes `id`, `pid`, `app`, `bundle`, `title`, `frame` (`x`, `y`, `width`, `height` in screen points), `display`, `desktop`, `focused`, `visible`, `hidden`, `minimized` and `fullscreen`. Unavailable fields are omitted, including `desktop` for windows on multiple Spaces.
+
+### Manage windows and apps
+
+Use the focused window, pass `-id ID` or pipe IDs from `winch find`.
+
+| Command | Action |
+| --- | --- |
+| `close` | Ask the app to close the window. |
+| `minimize` | Send the window to the Dock. |
+| `restore` | Bring a minimized window back from the Dock. |
+| `raise` | Bring the window forward without requesting keyboard focus. |
+| `fullscreen` | Toggle native macOS full screen. Use `snap fill` to fill the desktop instead. |
+| `hide` | Hide the whole app across all Spaces. |
+| `unhide` | Show the app, leaving minimized windows in the Dock. |
+| `quit` | Ask the whole app to quit. |
+
+```sh
+winch fullscreen
+winch find -app Safari -visible | winch minimize
+winch find -app Safari -minimized | winch restore
+winch find -hidden | winch unhide
+```
+
+`hide`, `unhide` and `quit` act once per app, even if several windows match. A single matching window is enough to quit the entire app. With `close` and `quit`, the app can still prompt to save changes or cancel the request.
+
+On another Space, `close` can work without switching desktops if macOS exposes the window’s close button.
 
 ### Focus a window
 

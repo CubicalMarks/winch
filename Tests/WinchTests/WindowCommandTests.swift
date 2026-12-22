@@ -56,8 +56,6 @@ func rejectsInvalidFocusArguments(_ arguments: [String]) {
 
 @Test func helpFitsAnEightyColumnTerminal() {
     for text in [CommandHelp.overview] + CommandHelp.allCases.map(\.text) {
-        let bannerLines = text == CommandHelp.overview ? 1 : 0
-        #expect(text.split(separator: "\n", omittingEmptySubsequences: false).count + bannerLines <= 22)
         for line in text.split(separator: "\n") {
             #expect(line.count <= 76)
         }

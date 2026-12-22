@@ -93,9 +93,13 @@ package struct AccessibleWindow {
             return (window, false)
         }
 
-        // AXWindows can omit windows on inactive Spaces. Use the remaining budget
-        // to resolve only the requested window.
-        guard otherDesktop, !Task.isCancelled else { return nil }
+        guard otherDesktop, let window = unlistedWindow(identity, budget: budget) else { return nil }
+        return (window, true)
+    }
+
+    // AXWindows can omit windows on inactive Spaces.
+    static func unlistedWindow(_ identity: WindowIdentity, budget: AccessibilityReadBudget) -> AccessibleWindow? {
+        guard !Task.isCancelled else { return nil }
         typealias Create = @convention(c) (CFData) -> Unmanaged<AXUIElement>?
         guard let library = dlopen(nil, RTLD_LAZY) else { return nil }
         defer { dlclose(library) }
@@ -112,7 +116,7 @@ package struct AccessibleWindow {
                 let role: String = accessibilityAttribute(element, kAXRoleAttribute, budget: budget),
                 role == kAXWindowRole
             else { continue }
-            return (window, true)
+            return window
         }
         return nil
     }
@@ -124,10 +128,16 @@ package struct AccessibleWindow {
     }
 
     package func requestClose() -> Bool {
-        guard let button: AXUIElement = accessibilityAttribute(element, kAXCloseButtonAttribute, budget: budget),
-            budget?.prepare(button) != false
-        else { return false }
-        let result = AXUIElementPerformAction(button, kAXPressAction as CFString)
+        guard let button: AXUIElement = accessibilityAttribute(element, kAXCloseButtonAttribute, budget: budget) else { return false }
+        let enabled: Bool? = accessibilityAttribute(button, kAXEnabledAttribute, budget: budget)
+        guard budget?.prepare(button) != false else { return false }
+        return Self.pressCloseButton(enabled: enabled) { AXUIElementPerformAction(button, kAXPressAction as CFString) }
+    }
+
+    static func pressCloseButton(enabled: Bool?, press: () -> AXError) -> Bool {
+        // Some apps omit AXEnabled. Only an explicit false rules out a press.
+        guard enabled != false else { return false }
+        let result = press()
         // The app may still be handling the press when the messaging timeout expires.
         return result == .success || result == .cannotComplete
     }
@@ -177,9 +187,16 @@ package struct AccessibleWindow {
         return AXUIElementSetAttributeValue(element, "AXFrame" as CFString, value) == .success
     }
 
-    func raise() {
-        guard budget?.prepare(element) != false else { return }
-        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+    @discardableResult
+    func raise() -> Bool {
+        guard budget?.prepare(element) != false else { return false }
+        return AXUIElementPerformAction(element, kAXRaiseAction as CFString) == .success
+    }
+
+    func toggleFullscreen() -> Bool {
+        guard let fullscreenState else { return false }
+        return AXUIElementSetAttributeValue(element, "AXFullScreen" as CFString, fullscreenState ? kCFBooleanFalse : kCFBooleanTrue)
+            == .success
     }
 
     func makeMain() {

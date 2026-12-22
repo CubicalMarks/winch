@@ -105,7 +105,7 @@ struct WindowPipeline {
             guard input == .automatic, smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
             ids = nil
             return
-        case .inspect, .focus, .command(.move(.desktop)):
+        case .inspect, .focus, .command(.manage), .command(.move(.desktop)):
             guard smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
         case .command: break
         }
@@ -140,9 +140,23 @@ struct WindowPipeline {
         guard let ids, !ids.isEmpty else { return 0 }
         let desktop = try Desktop.current()
         let identities = desktop.windowIdentities(for: Set(ids))
+        return runTargets(ids, identities: identities, resolve: desktop.targeting, perform: perform)
+    }
+
+    func runTargets<T>(
+        _ ids: [UInt32], identities: [UInt32: WindowIdentity],
+        resolve: (WindowIdentity) throws(WinchError) -> T, perform: (T) throws(WinchError) -> Void
+    ) -> Int32 {
+        var handled = Set<pid_t>()
         return Self.batch(ids) { id throws(WinchError) in
-            guard let identity = identities[id] else { throw WinchError("Window unavailable.") }
-            try perform(desktop.targeting(identity))
+            guard let identity = identities[id] else { throw WinchError.windowGone }
+            guard !handled.contains(identity.pid) else { return }
+            let target = try resolve(identity)
+            // A missing window may have a usable sibling. Once we act, quit can invalidate all siblings.
+            if case .command(.manage(let operation)) = action, operation.affectsApplication {
+                handled.insert(identity.pid)
+            }
+            try perform(target)
         }
     }
 
