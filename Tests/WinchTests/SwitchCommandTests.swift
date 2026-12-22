@@ -39,6 +39,7 @@ func previewPromptRestartsExpiredDiscoveryBudget(granted: Bool) {
 @Test func switchOptionsCanBeCombined() throws {
     let command = try #require(SwitchCommand(arguments: ["-app", "-display=current", "-hold=option", "-no-previews"]))
     #expect(command.byApplication && command.desktopScope == .screen && command.hold == .option && !command.showPreviews)
+    #expect(SwitchCommand(arguments: ["-reverse", "-hold=cmd"])?.reverse == true)
     #expect(SwitchCommand(arguments: ["--hold=cmd"])?.hold == .command)
     #expect(SwitchCommand(arguments: ["--hold=cmd", "--hold=option"]) == nil)
     #expect(SwitchCommand(arguments: ["--request-preview-access"])?.requestPreviewAccess == true)
@@ -72,21 +73,89 @@ private func listPicker(_ candidates: [SwitchCandidate], byApplication: Bool = f
         thumbnailWidth: nil, style: .list, byApplication: byApplication)
 }
 
-@Test(arguments: ["w", "q"])
-func switcherOnlyClosesOrQuitsOnDeliberateHeldPresses(_ key: String) {
-    #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: false) == (key == "w" ? .close : .quit))
+@Test(arguments: [("w", SwitchHeldKey.close), ("q", .quit), ("m", .minimize), ("h", .hide)])
+func switcherOnlyActsOnDeliberateHeldPresses(_ key: String, action: SwitchHeldKey) {
+    #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: false) == action)
     #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: true) == .ignoreRepeat)
     #expect(SwitchHeldKey.action(key, holding: true, searching: true, repeating: false) == nil)
     #expect(SwitchHeldKey.action(key, holding: false, searching: false, repeating: false) == nil)
+}
+
+@MainActor
+@Test func togglesKeepCardsInOrderAndSkipUnavailableWindows() throws {
+    let windows = pickerWindows(3)
+    let other = SwitchCandidate(identity: identity(4, pid: 200), title: "Mail", applicationName: "Mail", icon: nil, size: .zero)
+    let model = listPicker(windows + [other])
+    model.updateVisibility(try #require(model.request(for: .minimize)))
+    #expect(model.candidates.map(\.minimized) == [true, false, false, false])
+    #expect(model.selected == 1)
+    model.updateVisibility(try #require(model.request(for: .hide)))
+    #expect(model.candidates.map(\.hidden) == [true, true, true, false])
+    #expect(model.selected == 3)
+    model.updateVisibility(try #require(model.request(for: .minimize)))
+    #expect(model.skipRelease)
+    model.advance(1)
+    #expect(!model.skipRelease && model.selected == 0)
+    model.updateVisibility(try #require(model.request(for: .hide)))
+    #expect(model.candidates.allSatisfy { !$0.hidden })
+    #expect(model.candidates[0].minimized && model.selected == 0)
+    model.updateVisibility(try #require(model.request(for: .minimize)))
+    #expect(!model.candidates[0].minimized && model.selected == 0)
+    #expect(model.candidates.map(\.identity) == (windows + [other]).map(\.identity))
+}
+
+@MainActor
+@Test func navigationBeforeMinimizeConfirmationDoesNotAdvanceTwice() throws {
+    let model = listPicker(pickerWindows(3))
+    let action = try #require(model.request(for: .minimize))
+    model.advance(1)
+    model.updateVisibility(action)
+    #expect(model.candidates[0].minimized)
+    #expect(!model.skipRelease && model.selected == 1)
+}
+
+@MainActor
+@Test func unhidingDoesNotRestoreTheLastMinimizedWindowOnRelease() throws {
+    let model = listPicker(pickerWindows(1))
+    for key in [SwitchHeldKey.minimize, .hide, .hide] {
+        model.updateVisibility(try #require(model.request(for: key)))
+    }
+    #expect(model.skipRelease)
+    model.updateVisibility(try #require(model.request(for: .minimize)))
+    #expect(!model.skipRelease && model.selected == 0)
+}
+
+@MainActor
+@Test(arguments: [SwitchHeldKey.minimize, .hide])
+func releaseAfterClosingToggledWindow(_ key: SwitchHeldKey) throws {
+    let windows = pickerWindows(2)
+    let model = listPicker(windows, byApplication: true)
+    model.updateVisibility(try #require(model.request(for: key)))
+    model.advance(-1)
+    #expect(model.skipRelease)
+    #expect(model.remove(.close(windows[0].identity)))
+    #expect(model.candidates[0].hidden == (key == .hide))
+    #expect(model.skipRelease == (key == .hide))
+}
+
+@MainActor
+@Test(arguments: [SwitchHeldKey.minimize, .hide])
+func timedOutToggleSuppressesReleaseUntilSelectionChanges(_ key: SwitchHeldKey) throws {
+    let model = listPicker(pickerWindows(2))
+    model.updateVisibility(try #require(model.request(for: key)), confirmed: false)
+    model.advance(2)
+    #expect(model.skipRelease && !model.candidates[0].hiddenOrMinimized)
+    model.advance(1)
+    #expect(!model.skipRelease)
 }
 
 @Test func confirmingCloseDoesNotRequireSiblingWindowIDs() {
     // Application elements give us distinct AX handles without requiring window access.
     let target = AccessibleWindow(AXUIElementCreateApplication(getpid()))
     let sibling = AccessibleWindow(AXUIElementCreateApplication(getppid()))
-    #expect(!SwitchRemoval.confirmsClose(of: target, in: nil))
-    #expect(!SwitchRemoval.confirmsClose(of: target, in: [sibling, target]))
-    #expect(SwitchRemoval.confirmsClose(of: target, in: [sibling]))
+    #expect(!SwitchAction.confirmsClose(of: target, in: nil))
+    #expect(!SwitchAction.confirmsClose(of: target, in: [sibling, target]))
+    #expect(SwitchAction.confirmsClose(of: target, in: [sibling]))
 }
 
 @MainActor
@@ -294,7 +363,10 @@ func recoveredWindowsReflowLikeOpeningWithAllWindows(_ style: SwitchStyle) {
     #expect(model.appendRecovered(candidates))
     #expect(model.selected == 1)
     #expect(model.displayedIndices == [0, 1, 2])
-    #expect(!model.appendRecovered(candidates))
+    var minimized = candidates[1]
+    minimized.minimized = true
+    #expect(!model.appendRecovered([minimized]))
+    #expect(model.request(for: .minimize) == .minimize(minimized.identity, false))
     model.query = "Window 3"
     #expect(model.displayedIndices == [2])
     model.query = ""
@@ -344,7 +416,7 @@ func recoveredWindowsReflowLikeOpeningWithAllWindows(_ style: SwitchStyle) {
     let first = try #require(snapshots[10])
     let second = try #require(snapshots[20])
     #expect(state.withLock { $0.identifiedWhenSlowTitleStarted } == [1, 2, 3, 4, 5])
-    #expect(first.listed == [1: false, 2: false, 3: true])
+    #expect(first.listed == [1: false, 2: false, 3: true, 4: true])
     #expect(first.restorable.map(\.id) == [4])
     #expect(second.listed == [5: false])
     #expect(first.titles.isEmpty)
@@ -606,25 +678,27 @@ private func identity(_ id: UInt32, pid: pid_t = 100) -> WindowIdentity {
     #expect(switchDisplayIndex(focusedFrame: nil, pointer: pointer, displays: displays) == 0)
 }
 
-@Test @MainActor func releasingBeforePresentationCommitsQueuedCyclesOnce() throws {
+@MainActor
+@Test(arguments: [false, true])
+func releasingBeforePresentationCommitsQueuedCyclesOnce(reverse: Bool) throws {
     let path = "/tmp/winch-switch-\(UUID().uuidString)"
-    let socket = try SwitchCycleSocket(path: path, hold: .command)
+    let hold: SwitchHold = reverse ? .option : .command
+    let socket = try SwitchCycleSocket(path: path, hold: hold)
     defer { socket.finish() }
-    let candidates = (1...3).map { id in
-        SwitchCandidate(identity: identity(UInt32(id)), title: "Test", applicationName: "Test", icon: nil, size: .zero)
-    }
     let picker = SwitchPanel(
-        candidates: candidates, initialIndex: 1, area: CGRect(x: 0, y: 0, width: 1200, height: 900),
-        hold: .command, showPreviews: false, cycles: socket)
-    try #require(SwitchCycleSocket.send(.command, to: path))
+        candidates: pickerWindows(3), initialOffset: reverse ? -1 : 1, area: CGRect(x: 0, y: 0, width: 1200, height: 900),
+        hold: hold, showPreviews: false, cycles: socket)
+    #expect(picker.selectedIndex == (reverse ? 2 : 1))
+    for direction in [reverse, !reverse, reverse] {
+        try #require(SwitchCycleSocket.send(hold, reverse: direction, to: path))
+    }
+    try #require(SwitchCycleSocket.send(reverse ? .command : .option, reverse: true, to: path))
     var handoffs: [CGWindowID] = []
     let selection = try picker.pick(
-        modifierFlags: { [] }, showPanel: false,
-        onSelection: { candidate in
-            handoffs.append(candidate.identity.id)
-        })
-    #expect(selection?.identity.id == 3)
-    #expect(handoffs == [3])
+        modifierFlags: { [] }, showPanel: false, onSelection: { handoffs.append($0.identity.id) })
+    let expected: CGWindowID = reverse ? 2 : 3
+    #expect(selection?.identity.id == expected)
+    #expect(handoffs == [expected])
 }
 
 @MainActor
@@ -688,7 +762,7 @@ func delayedRecoveryDoesNotReintroduceClosedWindows(_ quit: Bool) {
 
 @MainActor
 @Test(arguments: [SwitchStyle.thumbnails, .icons, .list])
-func scrollingAwayDisablesCloseAndQuitWithoutChangingSelection(_ style: SwitchStyle) {
+func scrollingAwayDisablesActionsWithoutChangingSelection(_ style: SwitchStyle) {
     let windows = pickerWindows(30)
     let model = PickerModel(
         candidates: windows, selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500),
@@ -698,6 +772,7 @@ func scrollingAwayDisablesCloseAndQuitWithoutChangingSelection(_ style: SwitchSt
     #expect(model.visibleSelection == windows[0].identity)
     model.updateViewport(500..<900)
     #expect(model.visibleSelection == nil)
+    #expect(model.request(for: .minimize) == nil && model.request(for: .hide) == nil)
     #expect(model.selected == 0)
     model.updateViewport(0..<400)
     #expect(model.visibleSelection == windows[0].identity)

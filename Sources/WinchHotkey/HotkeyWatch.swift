@@ -67,7 +67,6 @@ final class HotkeyWatch: NSWindow {
         let window = HotkeyWatch(
             contentRect: NSRect(x: 0, y: 0, width: 440, height: 200),
             styleMask: [.borderless], backing: .buffered, defer: false)
-        window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = .clear
         window.isOpaque = false
         window.hasShadow = true
@@ -228,7 +227,7 @@ private struct KeyInspector: View {
         .onChange(of: keys.key) { copied = false }
         .padding(20)
         .background(.regularMaterial, in: shape)
-        .overlay(shape.strokeBorder(.white.opacity(0.15), lineWidth: 1).allowsHitTesting(false))
+        .overlay(shape.strokeBorder(.primary.opacity(0.15), lineWidth: 1).allowsHitTesting(false))
         .clipShape(shape)
     }
 
@@ -240,8 +239,8 @@ private struct KeyInspector: View {
             .lineLimit(1).minimumScaleFactor(0.46)
             .padding(.horizontal, 8)
             .frame(minWidth: 54).frame(height: 56)
-            .background((active ? accent : .white).opacity(active ? 0.28 : 0.09), in: shape)
-            .overlay(shape.strokeBorder(active ? accent : .white.opacity(0.24), lineWidth: 1.5))
+            .background((active ? accent : .primary).opacity(active ? 0.28 : 0.09), in: shape)
+            .overlay(shape.strokeBorder(active ? accent : .primary.opacity(0.24), lineWidth: 1.5))
             .offset(y: active ? 2 : 0)
             .accessibilityLabel(name)
     }

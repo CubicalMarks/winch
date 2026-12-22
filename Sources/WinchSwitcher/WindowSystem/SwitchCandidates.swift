@@ -12,7 +12,9 @@ struct SwitchCandidate {
     var wasFocused = false
     var otherDesktop = false
     var inactiveDesktopNumber: Int?
-    var hiddenOrMinimized = false
+    var minimized = false
+    var hidden = false
+    var hiddenOrMinimized: Bool { hidden || minimized }
     var application: NSRunningApplication?
     var kernelLaunch: Date?
 
@@ -27,7 +29,9 @@ struct SwitchCandidate {
     }
 
     var accessibilityLabel: String {
-        let label = "\(title), \(applicationName)"
+        var label = "\(title), \(applicationName)"
+        if minimized { label += ", minimized" }
+        if hidden { label += ", hidden" }
         guard let desktopNumber = inactiveDesktopNumber else { return label }
         return "\(label), Desktop \(desktopNumber)"
     }
@@ -40,32 +44,42 @@ struct SwitchCandidate {
     }
 }
 
-enum SwitchRemoval: Equatable {
+enum SwitchAction: Equatable {
     case close(WindowIdentity)
     case quit(pid_t)
+    case minimize(WindowIdentity, Bool)
+    case hide(pid_t, Bool)
 
     func includes(_ identity: WindowIdentity) -> Bool {
         switch self {
-        case .close(let window): identity == window
-        case .quit(let pid): identity.pid == pid
+        case .close(let window), .minimize(let window, _): identity == window
+        case .quit(let pid), .hide(let pid, _): identity.pid == pid
         }
     }
 
-    // A successful request can still lead to a save prompt. Wait for the app to
-    // confirm the window is gone before changing the picker.
+    enum Outcome { case confirmed, rejected, timedOut }
+
+    // Wait for the app to confirm a change before updating the picker.
     @MainActor
-    func request(for candidate: SwitchCandidate) async -> (@MainActor (Duration) async -> Bool)? {
-        guard !Task.isCancelled, includes(candidate.identity), let app = candidate.liveApplication else { return nil }
+    func perform(on candidate: SwitchCandidate) async -> Outcome {
+        guard !Task.isCancelled, includes(candidate.identity), let app = candidate.liveApplication else { return .rejected }
         switch self {
         case .quit:
-            guard app.terminate() else { return nil }
-            return { _ in app.isTerminated }
-        case .close(let identity):
-            guard let (window, unlisted) = await AccessibleWindow.closeTarget(identity, otherDesktop: candidate.otherDesktop),
-                !Task.isCancelled, candidate.liveApplication != nil, window.requestClose()
-            else { return nil }
+            guard app.terminate() else { return .rejected }
+            return await Self.waitForConfirmation { _ in app.isTerminated }
+        case .hide(_, let hidden):
+            return app.setHidden(hidden) ? .confirmed : .timedOut
+        case .close(let identity), .minimize(let identity, _):
+            guard let (window, unlisted) = await AccessibleWindow.switchTarget(identity, otherDesktop: candidate.otherDesktop),
+                !Task.isCancelled, candidate.liveApplication != nil
+            else { return .rejected }
+            if case .minimize(_, let minimized) = self {
+                guard window.setMinimized(minimized, willConfirm: true) else { return .rejected }
+                return await Self.waitForConfirmation { remaining in window.minimizedState(within: remaining) == minimized }
+            }
+            guard window.requestClose() else { return .rejected }
             let target = SwitchAccessibilityWindow(window: window)
-            return { remaining in
+            return await Self.waitForConfirmation { remaining in
                 if app.isTerminated { return true }
                 return await Self.isClosed(target, pid: identity.pid, unlisted: unlisted, remaining: remaining)
             }
@@ -87,16 +101,15 @@ enum SwitchRemoval: Equatable {
     }
 
     @MainActor
-    static func waitForConfirmation(
-        until deadline: ContinuousClock.Instant, confirmed: @MainActor (Duration) async -> Bool
-    ) async -> Bool {
+    private static func waitForConfirmation(_ confirmed: @MainActor (Duration) async -> Bool) async -> Outcome {
+        let deadline = ContinuousClock.now + .seconds(2)
         while !Task.isCancelled {
             let remaining = ContinuousClock.now.duration(to: deadline)
             guard remaining > .zero else { break }
-            if await confirmed(remaining) { return true }
+            if await confirmed(remaining) { return .confirmed }
             try? await Task.sleep(until: min(deadline, ContinuousClock.now + .milliseconds(50)), clock: .continuous)
         }
-        return false
+        return .timedOut
     }
 }
 
@@ -243,18 +256,17 @@ func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
                 snapshot.listed[id] = !request.visible.contains(id) && window.isMinimized == true
             } else {
                 guard let hidden = request.hidden else { continue }
-                if !hidden {
-                    guard let minimized = window.isMinimized else {
-                        incomplete = true
-                        continue
-                    }
-                    guard minimized else { continue }
+                let minimized = window.isMinimized
+                if !hidden && minimized != true {
+                    if minimized == nil { incomplete = true }
+                    continue
                 }
                 guard let frame = window.frame else {
                     incomplete = true
                     continue
                 }
                 guard frame.isNavigationSize else { continue }
+                snapshot.listed[id] = minimized == true
                 snapshot.restorable.append(Window(pid: request.pid, frame: frame, id: id))
             }
             titleWindows.append((id, window))
@@ -409,13 +421,12 @@ private struct SwitchResolver {
     mutating func resolve(
         _ snapshots: [pid_t: SwitchAppSnapshot], visible: [Window] = [], inactive: [Window] = [], timing: SwitchDiscoveryTiming? = nil
     ) -> [SwitchCandidate] {
-        var resolved: [(window: Window, verified: Bool, otherDesktop: Bool, needsRestore: Bool)] = []
+        var resolved: [(window: Window, verified: Bool, otherDesktop: Bool)] = []
         for window in visible where snapshots[window.pid]?.listed[window.id] != nil {
-            resolved.append((window, true, false, false))
+            resolved.append((window, true, false))
         }
         for window in inactive {
-            let minimized = snapshots[window.pid]?.listed[window.id]
-            resolved.append((window, minimized != nil, true, minimized == true))
+            resolved.append((window, snapshots[window.pid]?.listed[window.id] != nil, true))
         }
         // The Dock can own the visible representation of a minimized window.
         // Discover the actual window through its app's Accessibility list.
@@ -429,16 +440,16 @@ private struct SwitchResolver {
                     )
                 else { continue }
                 listed.insert(restorable.id)
-                resolved.append((window, true, otherDesktop, true))
+                resolved.append((window, true, otherDesktop))
             }
         }
 
         var applications: [pid_t: (app: NSRunningApplication, launchedAt: Date, kernelLaunch: Date?, hidden: Bool)] = [:]
-        var eligible: [WindowIdentity: Window] = [:]
+        var eligible: [WindowIdentity: (Window, Bool)] = [:]
         var otherDesktops: Set<WindowIdentity> = []
         var hiddenOrMinimized: Set<WindowIdentity> = []
         var available: [WindowIdentity] = []
-        for (window, verified, otherDesktop, needsRestore) in resolved {
+        for (window, verified, otherDesktop) in resolved {
             if applications[window.pid] == nil, let app = NSRunningApplication(processIdentifier: window.pid) {
                 let kernelLaunch = processLaunchDate(for: window.pid)
                 if let launchedAt = app.launchDate ?? kernelLaunch {
@@ -454,9 +465,10 @@ private struct SwitchResolver {
                     includesUnverifiedOtherDesktopWindow(appHidden: hidden, orderedIn: desktops?.isWindowOrderedIn(window.id))
                 else { continue }
             }
-            eligible[identity] = window
+            let minimized = snapshots[window.pid]?.listed[window.id] == true
+            eligible[identity] = (window, minimized)
             if otherDesktop { otherDesktops.insert(identity) }
-            if needsRestore || hidden { hiddenOrMinimized.insert(identity) }
+            if hidden || minimized { hiddenOrMinimized.insert(identity) }
             available.append(identity)
         }
 
@@ -467,7 +479,7 @@ private struct SwitchResolver {
             otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
         )
         .compactMap { identity in
-            guard let window = eligible[identity], let (app, _, kernelLaunch, _) = applications[identity.pid] else {
+            guard let (window, minimized) = eligible[identity], let (app, _, kernelLaunch, hidden) = applications[identity.pid] else {
                 return nil
             }
             let (name, icon) = presentation[identity.pid] ?? (app.localizedName ?? "Window", app.icon)
@@ -477,7 +489,8 @@ private struct SwitchResolver {
                 identity: identity, title: title.flatMap { $0.isEmpty ? nil : $0 } ?? name,
                 applicationName: name, icon: icon, size: window.frame.size, wasFocused: identity == focused,
                 otherDesktop: otherDesktops.contains(identity),
-                inactiveDesktopNumber: desktopNumbers[window.id], hiddenOrMinimized: hiddenOrMinimized.contains(identity),
+                inactiveDesktopNumber: desktopNumbers[window.id], minimized: minimized,
+                hidden: hidden,
                 application: app, kernelLaunch: kernelLaunch
             )
         }

@@ -28,7 +28,7 @@ enum FocusCommand: Equatable {
                 focus(toward: direction, from: source, in: desktop, history: &history)
             case .last:
                 failure = history.focusLast(from: source) { previous throws(WinchError) in
-                    _ = try desktop.targeting(previous).focusSelection()
+                    _ = try desktop.targeting(previous).focusSelection(restore: false)
                 }
             }
         }

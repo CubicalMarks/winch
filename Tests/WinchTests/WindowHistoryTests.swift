@@ -40,6 +40,27 @@ import Testing
     #expect(history.recentWindows == [windows[4], windows[1], windows[0]])
 }
 
+@Test func focusLastKeepsSkippedWindowsUntilTheyAreShownAgain() {
+    let older = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
+    let skipped = WindowIdentity(pid: 100, id: 2, launchedAt: .distantPast)
+    let current = WindowIdentity(pid: 100, id: 3, launchedAt: .distantPast)
+    var history = WindowHistory()
+    history.recordFocus(from: older, to: skipped)
+    history.recordFocus(from: skipped, to: current)
+    let failure = history.focusLast(from: current) { target throws(WinchError) in
+        if target == skipped { throw .windowNotShown }
+    }
+    #expect(failure == nil)
+    #expect(history.recentWindows == [older, current, skipped])
+
+    let retry = history.focusLast(from: older) { target throws(WinchError) in
+        if target == current { throw .windowGone }
+        #expect(target == skipped)
+    }
+    #expect(retry == nil)
+    #expect(history.recentWindows == [skipped, older])
+}
+
 @Test func transientFocusFailureKeepsTheWindowForRetryAfterPruningClosedWindows() {
     let older = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
     let busy = WindowIdentity(pid: 100, id: 2, launchedAt: .distantPast)

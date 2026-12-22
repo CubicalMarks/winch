@@ -85,7 +85,7 @@ package struct AccessibleWindow {
     package var minimizedState: Bool? { accessibilityAttribute(element, kAXMinimizedAttribute, budget: budget) }
 
     @concurrent
-    package static func closeTarget(
+    package static func switchTarget(
         _ identity: WindowIdentity, otherDesktop: Bool
     ) async -> sending (window: AccessibleWindow, unlisted: Bool)? {
         let budget = AccessibilityReadBudget(duration: .milliseconds(100))
@@ -142,13 +142,22 @@ package struct AccessibleWindow {
         return result == .success || result == .cannotComplete
     }
 
-    func minimize() -> Bool {
-        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
+    package func setMinimized(_ minimized: Bool, willConfirm: Bool = false) -> Bool {
+        if minimizedState == minimized { return true }
+        let result = writeMinimized(minimized)
+        return result == .success || (willConfirm && result == .cannotComplete)
     }
 
-    package func restore() -> Bool {
-        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success
+    package func minimizedState(within remaining: Duration) -> Bool? {
+        AccessibleWindow(element, budget: .init(duration: min(remaining, .milliseconds(100)))).minimizedState
     }
+
+    private func writeMinimized(_ minimized: Bool) -> AXError {
+        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, minimized ? kCFBooleanTrue : kCFBooleanFalse)
+    }
+
+    func minimize() -> Bool { writeMinimized(true) == .success }
+    package func restore() -> Bool { writeMinimized(false) == .success }
 
     package var canMove: Bool { isSettable(kAXPositionAttribute) }
     package var canResize: Bool { isSettable(kAXSizeAttribute) }

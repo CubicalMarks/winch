@@ -229,7 +229,7 @@ private struct PickerFixture: Sendable {
         }
         let fadeDuration: TimeInterval = dismissal == .releaseEventDuringHandoff ? 0.12 : 0
         let picker = SwitchPanel(
-            candidates: candidates, initialIndex: dismissal.hold == nil ? 0 : 1, area: screen.visibleFrame,
+            candidates: candidates, initialOffset: dismissal.hold == nil ? 0 : 1, area: screen.visibleFrame,
             hold: dismissal.hold, showPreviews: false, fadeDuration: fadeDuration, cycles: socket, style: style
         )
         if dismissal == .releaseDuringStartup {

@@ -1,7 +1,7 @@
 import AppKit
 import Winch
 
-enum SwitchHold: UInt8 {
+enum SwitchHold: Int8 {
     case command = 1
     case option = 2
 
@@ -23,6 +23,7 @@ struct SwitchCommand: Equatable {
     var byApplication = false
     var desktopScope: SwitchDesktopScope = .current
     var hold: SwitchHold?
+    var reverse = false
     var showPreviews = true
     var style: SwitchStyle = .thumbnails
     var requestPreviewAccess = false
@@ -38,6 +39,7 @@ struct SwitchCommand: Equatable {
           -desktop=screen          Active Space on the picker’s display.
           -desktop=all             Include inactive Spaces and show their numbers.
           -hold=cmd|option         Cycle on repeat and switch on release.
+          -reverse                 Start at the last card or cycle backward.
 
         Appearance
           -style=STYLE             thumbnails (default), icons or list
@@ -49,7 +51,8 @@ struct SwitchCommand: Equatable {
 
         Keys
           Tab or arrows to select, Return to switch, Escape to cancel.
-          With -hold, W closes the selected window and Q quits its app.
+          With -hold, M minimizes or restores the window, H hides or unhides
+          its app, W closes the window and Q quits the app.
           W can close windows on other Spaces without switching to them.
           Type to search by app or title. With -hold, press S first, then
           release the modifier and type. Selecting a minimized window restores it.
@@ -64,6 +67,7 @@ struct SwitchCommand: Equatable {
         while let argument = options.popFirst() {
             switch argument {
             case "-app": byApplication = true
+            case "-reverse": reverse = true
             case "-desktop=all": desktopScope = .all
             case "-desktop=current", "-display=all": desktopScope = .current
             case "-desktop=screen", "-display=current": desktopScope = .screen
@@ -185,12 +189,12 @@ struct SwitchCommand: Equatable {
         guard let screen = display?.screen else { throw WinchError("Could not find a display for the window switcher.") }
         guard !candidates.isEmpty else { throw WinchError("No switchable windows found.") }
         let startsOnCurrent = candidates.first?.identity == source
-        let initialIndex = hold != nil && startsOnCurrent && candidates.count > 1 ? 1 : 0
+        let initialOffset = reverse ? -1 : (hold != nil && startsOnCurrent ? 1 : 0)
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let controller = SwitchPanel(
-            candidates: candidates, initialIndex: initialIndex, area: screen.visibleFrame,
+            candidates: candidates, initialOffset: initialOffset, area: screen.visibleFrame,
             hold: hold, showPreviews: previewsAvailable, thumbnailWidth: CGFloat(thumbnailWidth), backingScale: screen.backingScaleFactor,
             fadeDuration: TimeInterval(fadeMilliseconds) / 1000, cycles: cycles, style: panelStyle, byApplication: byApplication
         )
@@ -201,7 +205,7 @@ struct SwitchCommand: Equatable {
         let selection = try controller.pick { (selection) throws(WinchError) in
             try focus(selection, from: source, in: desktop, using: desktops)
         }
-        if selection == nil, app.isActive, let startingApplication {
+        if selection == nil, controller.shouldRestoreFocus, app.isActive, let startingApplication, !startingApplication.isHidden {
             app.yieldActivation(to: startingApplication)
             startingApplication.activate(from: .current, options: [])
         }

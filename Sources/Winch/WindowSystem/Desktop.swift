@@ -81,9 +81,12 @@ package struct Desktop {
                 throw .windowGone
             }
             guard let spaces = Spaces(), spaces.isWindowOnInactiveDesktop(identity.id),
-                app.activationPolicy == .regular, app.isHidden || spaces.isWindowOrderedIn(identity.id) != false,
-                serverWindow(identity) != nil
-            else { throw WinchError("Window unavailable.") }
+                app.activationPolicy == .regular, serverWindow(identity) != nil
+            else {
+                if app.isHidden { throw .windowNotShown }
+                throw WinchError("Window unavailable.")
+            }
+            if !app.isHidden, spaces.isWindowOrderedIn(identity.id) == false { throw .windowNotShown }
         }
         var copy = self
         copy.selection = (app, window, identity)

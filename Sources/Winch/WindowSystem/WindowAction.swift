@@ -9,6 +9,12 @@ package enum WindowAction: String, CaseIterable {
     }
 }
 
+extension NSRunningApplication {
+    package func setHidden(_ hidden: Bool) -> Bool {
+        isHidden == hidden || requestHidden(hidden) == .changed
+    }
+}
+
 extension Desktop {
     package func perform(_ action: WindowAction) throws(WinchError) {
         guard let identity = targetIdentity else { throw WinchError("No focused window.") }
@@ -17,16 +23,13 @@ extension Desktop {
         let window = targetWindow
         let success: Bool
         switch action {
-        case .hide, .unhide:
-            let hidden = action == .hide
-            success = app.isHidden == hidden || app.requestHidden(hidden) == .changed
+        case .hide, .unhide: success = app.setHidden(action == .hide)
         case .quit: success = app.terminate()
         case .close:
             // targeting() accepts an unlisted window only on another Space.
             let target = window ?? AccessibleWindow.unlistedWindow(identity, budget: .init(duration: .milliseconds(100)))
             success = target?.requestClose() == true
-        case .minimize: success = window?.minimizedState == true || window?.minimize() == true
-        case .restore: success = window?.minimizedState == false || window?.restore() == true
+        case .minimize, .restore: success = window?.setMinimized(action == .minimize) == true
         case .raise: success = window?.raise() == true
         case .fullscreen: success = window?.toggleFullscreen() == true
         }

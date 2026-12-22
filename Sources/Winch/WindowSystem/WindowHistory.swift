@@ -57,6 +57,8 @@ package struct WindowHistory: Codable, Equatable {
                 try focus(target)
                 recordFocus(from: source, to: target)
                 return nil
+            } catch .windowNotShown {
+                continue
             } catch .windowGone {
                 recentFocus.removeAll { $0 == target }
             } catch {
