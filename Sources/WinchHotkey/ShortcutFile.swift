@@ -121,7 +121,7 @@ struct ShortcutFile {
     }
 
     static func editor(_ environment: [String: String]) -> String {
-        [environment["VISUAL"], environment["EDITOR"]].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        [environment["EDITOR"], environment["VISUAL"]].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? "vi"
     }
 

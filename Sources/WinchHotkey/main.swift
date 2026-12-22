@@ -13,11 +13,11 @@ let usage = """
       -config PATH        Read bindings from PATH instead of searching.
       -check              Validate bindings and shell syntax without starting.
       -edit               Open the graphical shortcut editor.
-      -edit-cli           Edit shortcuts with $VISUAL, $EDITOR or vi.
+      -edit-cli           Edit shortcuts with $EDITOR, $VISUAL or vi.
       -watch              Test shortcuts in the key inspector.
       -watch-cli          Test shortcuts in the foreground terminal.
 
-    Editors use the login agent’s file or the shell default unless given -config PATH.
+    Editors use the agent config or shell default unless given -config PATH.
     Both watch modes intercept shortcuts. Escape exits either mode.
     Control–C exits only in terminal mode.
 

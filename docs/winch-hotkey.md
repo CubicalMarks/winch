@@ -65,7 +65,7 @@ Choose an action and adjust its options while watching the generated command. Se
 
 **Save** checks for duplicate shortcuts and shell syntax errors, requires at least one enabled shortcut and checks for external edits before replacing the file. **Save & Reload** also restarts the registered login listener when it uses this executable and file. Restart a foreground listener manually.
 
-Run `winch-hotkey -edit-cli` to use `$VISUAL`, then `$EDITOR`, falling back to `vi`. Your text editor controls saving. Run `winch-hotkey -reload` afterwards to check the file and restart a registered listener.
+Press **E** in `winch-manage` or run `winch-hotkey -edit-cli` to open the config in `$EDITOR`. If it’s unset or blank, Winch tries `$VISUAL`, then `vi`. After saving, choose **Reload shortcuts** or run `winch-hotkey -reload` to check the file and restart a registered listener.
 
 Both editors use the login agent’s file when installed, otherwise the shell’s XDG search path. To work on another file, supply its path explicitly.
 

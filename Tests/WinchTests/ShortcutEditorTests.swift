@@ -94,8 +94,8 @@ import Testing
 }
 
 @Test func terminalEditorPreference() {
-    #expect(ShortcutFile.editor(["VISUAL": "code --wait", "EDITOR": "nano"]) == "code --wait")
-    #expect(ShortcutFile.editor(["VISUAL": " ", "EDITOR": "nvim"]) == "nvim")
+    #expect(ShortcutFile.editor(["EDITOR": "code --wait", "VISUAL": "nano"]) == "code --wait")
+    #expect(ShortcutFile.editor(["EDITOR": " ", "VISUAL": "nvim"]) == "nvim")
     #expect(ShortcutFile.editor([:]) == "vi")
 }
 
