@@ -5,23 +5,29 @@ import Testing
 @testable import WinchCLI
 @testable import WinchHotkey
 
-@Test func starterShortcutsHaveLosslessActionControls() throws {
+@Test func actionControlsRoundTripStarterShortcutsAndAliases() throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let file = root.appending(path: "docs/examples/hotkeys.conf")
     let document = try ShortcutFile(file)
     #expect(!document.changed)
     let bindings = document.lines.filter(\.visible)
-    #expect(bindings.contains { $0.disabled })
-    #expect(bindings.contains { !$0.disabled })
-    for line in bindings {
-        let action = ShortcutAction(command: line.command)
-        #expect(action.kind != .shell, "\(line.text)")
-        #expect(action.command == line.command)
+    #expect(bindings.contains { $0.disabled } && bindings.contains { !$0.disabled })
+    let extra = [
+        "~/.local/bin/winch increase vertical -step 48 -anchor top -smooth",
+        "/usr/local/bin/winch decrease horizontal -step 48",
+        "~/.local/bin/winch-switch -hold=cmd -desktop=all -reverse",
+        "winch move edge left -smooth", "winch move display down", "winch move desktop prev",
+    ]
+    for command in bindings.map(\.command) + extra {
+        let action = ShortcutAction(command: command)
+        #expect(action.kind != .shell, "\(command)")
+        #expect(action.command == command)
     }
 }
 
 @Test func unsupportedCommandsRemainVerbatim() {
     for command in [
+        "winch snap", "winch move", "winch grow", "winch shrink", "winch desktop", "winch focus", "winch move edge",
         "open -a Terminal", "winch snap left -gap 8 | cat", "winch snap left -cycle thirds", "winch focus last && echo ok",
         "winch grow horizontal -anchor weird", "winch move right -step -4", "winch-switch -reverse -hold=cmd", "winch  zen",
         "winch snap fill -smart", "winch move up -step $(echo 9)", "winch zen # toggle",
@@ -42,10 +48,16 @@ import Testing
     defer { try? FileManager.default.removeItem(at: folder) }
     let file = folder.appending(component: "real.conf")
     let link = folder.appending(component: "link.conf")
-    var fresh = try ShortcutFile(file)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    var fresh = try ShortcutFile(link)
     fresh.append("cmd - a : true")
-    try fresh.save()
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+    #expect(throws: HotkeyError.self) { try ShortcutFile(link) }
+    #expect(throws: HotkeyError.self) { try fresh.save() }
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == file.path)
+    var target = try ShortcutFile(file)
+    target.append("cmd - a : true")
+    try target.save()
     let source = "# Keep\r\n\r\n  cmd - a   : echo 'a:b'  \r\n# ctrl - b : true"
     try Data(source.utf8).write(to: file)
     var doc = try ShortcutFile(link)
@@ -87,19 +99,6 @@ import Testing
     #expect(ShortcutFile.editor([:]) == "vi")
 }
 
-@Test func actionControlsPreserveExecutableAndAliases() {
-    for command in [
-        "~/.local/bin/winch increase vertical -step 48 -anchor top -smooth",
-        "/usr/local/bin/winch decrease horizontal -step 48",
-        "~/.local/bin/winch-switch -hold=cmd -desktop=all -reverse",
-        "winch move edge left -smooth", "winch move display down", "winch move desktop prev",
-    ] {
-        let action = ShortcutAction(command: command)
-        #expect(action.kind != .shell)
-        #expect(action.command == command)
-    }
-}
-
 @Test func editingCanLocateAnotherInstallationWithoutAllowingReload() throws {
     let file = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
@@ -127,21 +126,13 @@ import Testing
     #expect(doc.source == "# ctrl + alt - space : winch snap center\noption + control - space : open -a Terminal\n")
     try doc.setEnabled(true, id: first, replacing: second)
     #expect(doc.source == source)
+    doc.lines[1].text = "# ctrl + alt - space : if"
+    let invalid = doc.source
+    #expect(throws: HotkeyError.self) { try doc.setEnabled(true, id: second, replacing: first) }
+    #expect(doc.source == invalid)
     try doc.setEnabled(false, id: first)
     try doc.setEnabled(false, id: first)
     #expect(doc.lines.allSatisfy { $0.disabled })
-}
-
-@Test func invalidAlternativeLeavesActiveBindingIntact() throws {
-    let file = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
-    var doc = try ShortcutFile(file)
-    doc.append("cmd - a : true")
-    doc.append("# cmd - a : if")
-    let source = doc.source
-    let first = doc.lines[0].id
-    let second = doc.lines[1].id
-    #expect(throws: HotkeyError.self) { try doc.setEnabled(true, id: second, replacing: first) }
-    #expect(doc.source == source)
 }
 
 @Test func inlineCaptureKeepsTheOriginalModifiersUntilKeyRelease() throws {
@@ -171,18 +162,14 @@ import Testing
     #expect(capture.receive(.keyUp, key: escape, isRepeat: false) == .accept(modified))
 }
 
-@Test func newShortcutWaitsForWindowFocusAndOnlyArmsOnce() {
+@Test func onlyNewShortcutsArmOnceAfterWindowFocus() {
     var start = ShortcutAutoStart()
+    #expect(start.take(isNew: false, active: true, windowFocused: true) == false)
     #expect(start.take(isNew: true, active: false, windowFocused: true) == false)
     #expect(start.take(isNew: true, active: true, windowFocused: false) == false)
     #expect(start.take(isNew: true, active: true, windowFocused: true) == true)
     #expect(start.take(isNew: true, active: false, windowFocused: false) == false)
     #expect(start.take(isNew: true, active: true, windowFocused: true) == false)
-}
-
-@Test func editingAnExistingShortcutNeverArmsAutomatically() {
-    var start = ShortcutAutoStart()
-    #expect(start.take(isNew: false, active: true, windowFocused: true) == false)
 }
 
 @Test func graphicalSnapChoicesMatchFirstSnapFrames() throws {
@@ -243,11 +230,13 @@ import Testing
     #expect(line.id == id && line.ending == "\r\n")
 }
 
-@MainActor @Test func overlayPinsOnlyTheOriginalShortcut() throws {
+@MainActor @Test func editingPinsTheOriginalShortcutAndProtectsTheDraftOnQuit() throws {
     _ = NSApplication.shared
     let editor = try ShortcutEditor(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     let line = ShortcutFile.Line(text: "ctrl - a : winch focus left", ending: "")
+    #expect(editor.applicationShouldTerminate(.shared) == .terminateNow)
     editor.edit(line)
+    #expect(editor.applicationShouldTerminate(.shared) == .terminateCancel)
     editor.selection.id = UUID()
     #expect(editor.highlightID == line.id)
     editor.duplicate(line)

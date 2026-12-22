@@ -52,8 +52,16 @@ struct ShortcutFile {
         }
     }
 
-    static func read(_ file: URL) throws -> Data? {
-        do { return try Data(contentsOf: file) } catch CocoaError.fileReadNoSuchFile { return nil }
+    private static func read(_ file: URL) throws -> Data? {
+        do {
+            return try Data(contentsOf: file)
+        } catch CocoaError.fileReadNoSuchFile {
+            // A dangling link can survive resolvingSymlinksInPath(). An atomic save would replace it.
+            if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: file.path) {
+                throw HotkeyError("The shortcut file at \(file.path) links to a missing target (\(destination)). Repair the link first.")
+            }
+            return nil
+        }
     }
 
     init(_ file: URL) throws {
@@ -101,9 +109,9 @@ struct ShortcutFile {
         guard file.resolvingSymlinksInPath() == target, try Self.read(target) == original else {
             throw HotkeyError("The file changed on disk. Reopen it before saving to avoid overwriting those edits.")
         }
-        guard changed else { return }
-        try Self.prepare(target)
         let data = Data(source.utf8)
+        guard data != original else { return }
+        try Self.prepare(target)
         try data.write(to: target, options: .atomic)
         original = data
     }

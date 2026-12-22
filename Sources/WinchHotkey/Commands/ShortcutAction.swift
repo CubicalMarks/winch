@@ -57,6 +57,9 @@ struct ShortcutAction {
 
     var valid: Bool {
         if kind == .shell { return !shell.trimmingCharacters(in: .whitespaces).isEmpty && !shell.contains(where: \.isNewline) }
+        let choices = kind.choices
+        if !choices.isEmpty && !choices.contains(choice) { return false }
+        if resize && !anchor.isEmpty && !Self.anchors.contains(anchor) { return false }
         if usesStep && !step.isEmpty && (Int(step) ?? 0) <= 0 { return false }
         if kind == .snap && !gap.isEmpty && (Int(gap) ?? -1) < 0 { return false }
         return true
@@ -118,8 +121,7 @@ struct ShortcutAction {
         }
         if !kind.choices.isEmpty {
             let count = kind == .move && ["edge", "desktop", "display"].contains(words.first ?? "") ? 2 : 1
-            let value = words.prefix(count).joined(separator: " ")
-            if kind.choices.contains(value) { choice = value }
+            choice = words.prefix(count).joined(separator: " ")
             words = words.dropFirst(count)
         }
         while let word = words.popFirst() {
@@ -138,7 +140,7 @@ struct ShortcutAction {
             default: break
             }
         }
-        if !valid || (!anchor.isEmpty && !Self.anchors.contains(anchor)) || self.command != command {
+        if !valid || self.command != command {
             self.init(.shell)
             shell = command
         }

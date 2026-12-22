@@ -69,7 +69,7 @@ private final class ShortcutWindow: NSWindow {
 }
 
 @MainActor @Observable
-final class ShortcutEditor: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate {
+final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate {
     var document: ShortcutFile
     var message = ""
     var query = "" {
@@ -223,12 +223,13 @@ final class ShortcutEditor: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSea
     static func run(_ file: URL) throws {
         let app = NSApplication.shared
         let editor = try ShortcutEditor(file)
+        app.delegate = editor
         app.setActivationPolicy(.regular)
         let menu = NSMenu()
         let application = NSMenu()
         menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = application
         application.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        application.addItem(withTitle: "Quit Winch Shortcuts", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "q")
+        application.addItem(withTitle: "Quit Winch Shortcuts", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let fileMenu = NSMenu(title: "File")
         menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = fileMenu
         fileMenu.addItem(withTitle: "Add Shortcut", action: #selector(addShortcut), keyEquivalent: "n").target = editor
@@ -273,6 +274,16 @@ final class ShortcutEditor: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSea
             draft = nil
             return false
         }
+        return confirmClose()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // A draft is not part of the document until the user chooses Add or Done.
+        guard draft == nil, sender.modalWindow == nil else { return .terminateCancel }
+        return confirmClose() ? .terminateNow : .terminateCancel
+    }
+
+    private func confirmClose() -> Bool {
         guard document.changed else { return true }
         let alert = NSAlert()
         alert.messageText = "Save changes to \(document.file.lastPathComponent)?"
