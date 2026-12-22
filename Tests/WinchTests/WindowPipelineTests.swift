@@ -239,3 +239,47 @@ func multipleTargetsAreAccepted(_ args: [String]) throws {
         #expect(throws: WinchError.self) { try pipeline(args, "1") }
     }
 }
+
+@Test(arguments: WindowAction.allCases)
+func windowActionsRespectSelectorsAndPipes(_ action: WindowAction) throws {
+    let name = action.rawValue
+    let input = try pipeline([name], "7\n3\n7\n")
+    #expect(WindowCommand(arguments: [name]) == .manage(action))
+    #expect(input.ids == [7, 3])
+    #expect(try pipeline([name, "-id", "4"], "bad").ids == [4])
+    #expect(try pipeline([name, "-focused"], "bad").ids == nil)
+    #expect(try pipeline([name], "").ids == [])
+    #expect(throws: WinchError.self) { try pipeline([name, "-smooth"], "") }
+    #expect(throws: WinchError.self) { try pipeline([name, "extra"], "") }
+    #expect(CommandHelp(rawValue: name)?.text.contains("-focused") == true)
+}
+
+@Test(arguments: ["hide", "unhide", "quit", "close"])
+func batchesSkipSiblingsOnlyAfterResolvingAnAppTarget(_ name: String) throws {
+    let input = try pipeline([name], "1\n2\n3\n4\n")
+    let ids = try #require(input.ids)
+    let windows = ids.map { WindowIdentity(pid: $0 == 4 ? 20 : 10, id: $0, launchedAt: .distantPast) }
+    var resolved: [UInt32] = []
+    var performed: [UInt32] = []
+    let status = input.runTargets(
+        ids, identities: Dictionary(uniqueKeysWithValues: zip(ids, windows)),
+        resolve: { window throws(WinchError) in
+            resolved.append(window.id)
+            if window.id == 1 { throw WinchError.windowGone }
+            return window.id
+        }, perform: { performed.append($0) })
+    #expect(status == 1)
+    #expect(resolved == (name == "close" ? ids : [1, 2, 4]))
+    #expect(performed == (name == "close" ? [2, 3, 4] : [2, 4]))
+}
+
+@Test(arguments: [false, true, nil] as [Bool?])
+func closeSkipsOnlyExplicitlyDisabledButtons(_ enabled: Bool?) {
+    var pressed = false
+    let accepted = AccessibleWindow.pressCloseButton(enabled: enabled) {
+        pressed = true
+        return .success
+    }
+    #expect(pressed == (enabled != false))
+    #expect(accepted == pressed)
+}

@@ -51,6 +51,7 @@
 <a href="#install-or-update-in-terminal" class="level-3">Install or update in Terminal</a>
 <a href="#use" class="level-2">Window commands</a>
 <a href="#find-and-target-windows" class="level-3">Find and target windows</a>
+<a href="#manage-windows-and-apps" class="level-3">Manage windows and apps</a>
 <a href="#focus-a-window" class="level-3">Focus a window</a>
 <a href="#clear-the-current-space-with-zen" class="level-3">Clear the current Space with Zen</a>
 <a href="#pick-a-window-visually" class="level-3">Pick a window visually</a>
@@ -175,7 +176,7 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 <p>If macOS Space information is unavailable, queries with <code>-desktop</code> fail.</p>
 <p>By default Winch looks on active Spaces across displays, including hidden and minimized windows reported by regular apps. The focused window comes first, then on-screen windows from front to back, then remaining windows by ID. Apps that respond slowly may return incomplete results. On inactive Spaces, macOS may withhold titles or Accessibility controls. Use <code>focus</code> to switch to a window before changing its geometry if needed.</p>
 <p><strong>Pipelines</strong></p>
-<p>Pipe IDs into <code>inspect</code>, <code>move</code>, <code>summon</code>, <code>increase</code>, <code>decrease</code>, <code>snap</code> or <code>undo</code>. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. When given IDs, <code>move desktop</code> sends windows without following them. Ordinary desktop moves still follow the focused window.</p>
+<p>Pipe IDs into <code>inspect</code>, <code>move</code>, <code>summon</code>, <code>increase</code>, <code>decrease</code>, <code>snap</code>, <code>undo</code> or any of the window and app actions below. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. When given IDs, <code>move desktop</code> sends windows without following them. Ordinary desktop moves still follow the focused window.</p>
 <p>Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.</p>
 <p>With a terminal or <code>/dev/null</code>, window operations default to focus. Use <code>-focused</code> to ignore an inherited pipe or <code>-id ID</code> to select one window explicitly. For a file, use <code>cat ids | winch inspect</code>. Direct file redirection is rejected to avoid accidentally acting on the focused window.</p>
 <p><code>find</code> exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty <code>list</code> succeeds. An empty pipe succeeds except for direct <code>focus</code>. Shells usually report the last command’s status.</p>
@@ -185,6 +186,54 @@ winch list -json | jq -r &#39;.[] | select(.frame.width &gt; 1500) | .id&#39; | 
 winch inspect -json</code></pre></div>
 <p><code>list</code> writes tab-separated rows without a header. It escapes backslashes, tabs, carriage returns and newlines as <code>\\</code>, <code>\t</code>, <code>\r</code> and <code>\n</code>. Missing titles are empty. <code>inspect</code> shows details for the focused or selected windows.</p>
 <p><code>list -json</code> returns an array. <code>inspect -json</code> returns an object for one requested ID and an array for zero or multiple distinct IDs, in input order. Each record includes <code>id</code>, <code>pid</code>, <code>app</code>, <code>bundle</code>, <code>title</code>, <code>frame</code> (<code>x</code>, <code>y</code>, <code>width</code>, <code>height</code> in screen points), <code>display</code>, <code>desktop</code>, <code>focused</code>, <code>visible</code>, <code>hidden</code>, <code>minimized</code> and <code>fullscreen</code>. Unavailable fields are omitted, including <code>desktop</code> for windows on multiple Spaces.</p>
+<h3 id="manage-windows-and-apps"><a href="#manage-windows-and-apps">Manage windows and apps</a></h3>
+<p>Use the focused window, pass <code>-id ID</code> or pipe IDs from <code>winch find</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>close</code></td>
+<td>Ask the app to close the window.</td>
+</tr>
+<tr>
+<td><code>minimize</code></td>
+<td>Send the window to the Dock.</td>
+</tr>
+<tr>
+<td><code>restore</code></td>
+<td>Bring a minimized window back from the Dock.</td>
+</tr>
+<tr>
+<td><code>raise</code></td>
+<td>Bring the window forward without requesting keyboard focus.</td>
+</tr>
+<tr>
+<td><code>fullscreen</code></td>
+<td>Toggle native macOS full screen. Use <code>snap fill</code> to fill the desktop instead.</td>
+</tr>
+<tr>
+<td><code>hide</code></td>
+<td>Hide the whole app across all Spaces.</td>
+</tr>
+<tr>
+<td><code>unhide</code></td>
+<td>Show the app, leaving minimized windows in the Dock.</td>
+</tr>
+<tr>
+<td><code>quit</code></td>
+<td>Ask the whole app to quit.</td>
+</tr>
+</tbody></table>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch fullscreen
+winch find -app Safari -visible | winch minimize
+winch find -app Safari -minimized | winch restore
+winch find -hidden | winch unhide</code></pre></div>
+<p><code>hide</code>, <code>unhide</code> and <code>quit</code> act once per app, even if several windows match. A single matching window is enough to quit the entire app. With <code>close</code> and <code>quit</code>, the app can still prompt to save changes or cancel the request.</p>
+<p>On another Space, <code>close</code> can work without switching desktops if macOS exposes the window’s close button.</p>
 <h3 id="focus-a-window"><a href="#focus-a-window">Focus a window</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch focus left
 winch focus right

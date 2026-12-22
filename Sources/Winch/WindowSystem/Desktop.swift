@@ -55,6 +55,7 @@ package struct Desktop {
     package var motion: WindowMotion = .instant
 
     private(set) var selection: (app: NSRunningApplication, window: AccessibleWindow?, identity: WindowIdentity)?
+    var targetApplication: NSRunningApplication { selection?.app ?? activeApplication }
     var targetWindow: AccessibleWindow? { if let selection { selection.window } else { focusedWindow } }
     var targetIdentity: WindowIdentity? { selection?.identity ?? focusedWindowIdentity }
 

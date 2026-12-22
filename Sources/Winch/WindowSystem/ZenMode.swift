@@ -9,6 +9,14 @@ private let zenOrderSettleTimeout: Duration = .milliseconds(35)
 private let zenOrderSampleInterval: TimeInterval = 0.01
 private let maximumZenOrderedWindows = 64
 
+extension NSRunningApplication {
+    func requestHidden(_ hidden: Bool, pendingHideThrough: Date? = nil) -> ZenChangeResult {
+        setZenApplicationHidden(
+            hidden, pendingHideThrough: pendingHideThrough, isHidden: { isHidden }, isTerminated: { isTerminated },
+            request: { hidden ? hide() : unhide() })
+    }
+}
+
 func setZenApplicationHidden(
     _ hidden: Bool, pendingHideThrough: Date? = nil,
     isHidden: () -> Bool, isTerminated: () -> Bool, request: () -> Bool
@@ -210,9 +218,7 @@ extension Desktop {
                     switch change {
                     case .hideApplication(let pid, let launchedAt):
                         guard let app = zenApplication(pid, launchedAt: launchedAt) else { return .unavailable }
-                        return setZenApplicationHidden(true, isHidden: { app.isHidden }, isTerminated: { app.isTerminated }) {
-                            app.hide()
-                        }
+                        return app.requestHidden(true)
                     case .minimizeWindow(let identity):
                         guard let window = windows[identity.id], window.minimizedState == false else { return .unavailable }
                         return window.minimize() ? .changed : .failed
@@ -264,10 +270,7 @@ extension Desktop {
         switch entry.change {
         case .hideApplication(let pid, let launchedAt):
             guard let app = zenApplication(pid, launchedAt: launchedAt) else { return .unavailable }
-            return setZenApplicationHidden(
-                false, pendingHideThrough: entry.pendingThrough,
-                isHidden: { app.isHidden }, isTerminated: { app.isTerminated }, request: { app.unhide() }
-            )
+            return app.requestHidden(false, pendingHideThrough: entry.pendingThrough)
         case .minimizeWindow(let identity):
             guard zenApplication(identity.pid, launchedAt: identity.launchedAt) != nil else { return .unavailable }
             return restoreZenWindow(

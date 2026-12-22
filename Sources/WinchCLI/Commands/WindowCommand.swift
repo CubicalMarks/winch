@@ -2,6 +2,7 @@ import Winch
 
 enum WindowCommand: Equatable {
     case focus(FocusCommand)
+    case manage(WindowAction)
     case move(MoveCommand)
     case resize(ResizeCommand)
     case snap(SnapCommand)
@@ -32,13 +33,15 @@ enum WindowCommand: Equatable {
             guard arguments.count == 1 else { return nil }
             self = .zen
         default:
-            return nil
+            guard arguments.count == 1, let action = WindowAction(rawValue: arguments[0]) else { return nil }
+            self = .manage(action)
         }
     }
 
     @MainActor
     func run(target: Desktop? = nil, motion: WindowMotion) throws(WinchError) {
         switch self {
+        case .manage(let action): try Desktop.current(target).perform(action)
         case .focus(let command): try command.run(in: Desktop.current())
         case .move(let command): try command.run(target: target, motion: motion)
         case .resize(let command): try command.run(in: Desktop.current(target, motion: motion))
