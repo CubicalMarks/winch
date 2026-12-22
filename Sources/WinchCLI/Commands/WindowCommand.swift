@@ -20,9 +20,6 @@ enum WindowCommand: Equatable {
         case "summon":
             guard arguments.count == 1 else { return nil }
             self = .move(.summon)
-        case "increase", "decrease":
-            guard let command = ResizeCommand(arguments: arguments[...]) else { return nil }
-            self = .resize(command)
         case "snap":
             guard let command = SnapCommand(arguments: arguments.dropFirst()) else { return nil }
             self = .snap(command)
@@ -33,8 +30,13 @@ enum WindowCommand: Equatable {
             guard arguments.count == 1 else { return nil }
             self = .zen
         default:
-            guard arguments.count == 1, let action = WindowAction(rawValue: arguments[0]) else { return nil }
-            self = .manage(action)
+            if arguments.count == 1, let action = WindowAction(rawValue: arguments[0]) {
+                self = .manage(action)
+            } else if let resize = ResizeCommand(arguments: arguments[...]) {
+                self = .resize(resize)
+            } else {
+                return nil
+            }
         }
     }
 

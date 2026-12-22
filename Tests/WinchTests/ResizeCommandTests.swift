@@ -5,39 +5,41 @@ import Testing
 @testable import WinchCLI
 
 @Test func parsesResizeCommands() throws {
-    let increase = try #require(ResizeCommand(arguments: ["increase", "horizontal"]))
-    #expect(increase.step == 10)
-    #expect(increase.anchor == nil)
-    #expect(increase.axis == .horizontal)
-    #expect(increase.operation == .increase)
+    let grow = try #require(ResizeCommand(arguments: ["grow", "horizontal"]))
+    #expect(WindowCommand(arguments: ["increase", "horizontal"]) == .resize(grow))
+    #expect(CommandHelp.usageError("increase") == CommandHelp.usageError("grow"))
+    #expect(grow.step == 10)
+    #expect(grow.anchor == nil)
+    #expect(grow.axis == .horizontal)
+    #expect(grow.operation == .grow)
 
-    let decrease = try #require(ResizeCommand(arguments: ["decrease", "vertical", "-step", "20"]))
-    #expect(decrease.step == 20)
-    #expect(decrease.axis == .vertical)
-    #expect(decrease.operation == .decrease)
-    #expect(WindowCommand(arguments: ["decrease", "vertical", "--step", "20"]) == .resize(decrease))
+    let shrink = try #require(ResizeCommand(arguments: ["shrink", "vertical", "-step", "20"]))
+    #expect(shrink.step == 20)
+    #expect(shrink.axis == .vertical)
+    #expect(shrink.operation == .shrink)
+    #expect(WindowCommand(arguments: ["decrease", "vertical", "--step", "20"]) == .resize(shrink))
 }
 
 @Test(arguments: [
-    ["increase"],
-    ["increase", "horizontal", "-anchor"],
-    ["increase", "horizontal", "-anchor", "middle"],
-    ["increase", "horizontal", "-anchor", "left", "--anchor", "right"],
-    ["increase", "horizontal", "-step", "20", "--step", "30"],
-    ["increase", "diagonal"],
-    ["increase", "horizontal", "-step"],
-    ["increase", "horizontal", "-step", "0"],
-    ["increase", "horizontal", "-step", "-10"],
-    ["decrease", "vertical", "-step", "1.5"],
-    ["decrease", "vertical", "-other", "20"],
-    ["decrease", "vertical", "-step", "20", "extra"],
+    ["grow"],
+    ["grow", "horizontal", "-anchor"],
+    ["grow", "horizontal", "-anchor", "middle"],
+    ["grow", "horizontal", "-anchor", "left", "--anchor", "right"],
+    ["grow", "horizontal", "-step", "20", "--step", "30"],
+    ["grow", "diagonal"],
+    ["grow", "horizontal", "-step"],
+    ["grow", "horizontal", "-step", "0"],
+    ["grow", "horizontal", "-step", "-10"],
+    ["shrink", "vertical", "-step", "1.5"],
+    ["shrink", "vertical", "-other", "20"],
+    ["shrink", "vertical", "-step", "20", "extra"],
 ])
 func rejectsInvalidResizeArguments(_ arguments: [String]) {
     #expect(WindowCommand(arguments: arguments) == nil)
 }
 
 @Test func growsHorizontallyAroundTheCenter() throws {
-    let resize = try #require(ResizeCommand(arguments: ["increase", "horizontal", "-step", "10"]))
+    let resize = try #require(ResizeCommand(arguments: ["grow", "horizontal", "-step", "10"]))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
     let size = try #require(resize.targetSize(from: frame))
 
@@ -47,7 +49,7 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
 }
 
 @Test func shrinksVerticallyAroundTheCenter() throws {
-    let resize = try #require(ResizeCommand(arguments: ["decrease", "vertical", "-step", "20"]))
+    let resize = try #require(ResizeCommand(arguments: ["shrink", "vertical", "-step", "20"]))
     let frame = CGRect(x: -200, y: -300, width: 400, height: 300)
     let size = try #require(resize.targetSize(from: frame))
 
@@ -57,7 +59,7 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
 }
 
 @Test func centersTheActualSizeWhenTheAppRoundsIt() throws {
-    let resize = try #require(ResizeCommand(arguments: ["increase", "horizontal"]))
+    let resize = try #require(ResizeCommand(arguments: ["grow", "horizontal"]))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
 
     #expect(
@@ -68,7 +70,7 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
 }
 
 @Test func rejectsAResizeThatWouldRemoveTheWindowHeight() throws {
-    let resize = try #require(ResizeCommand(arguments: ["decrease", "vertical", "-step", "20"]))
+    let resize = try #require(ResizeCommand(arguments: ["shrink", "vertical", "-step", "20"]))
 
     #expect(resize.targetSize(from: CGRect(x: 0, y: 0, width: 400, height: 20)) == nil)
 }
@@ -77,7 +79,7 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
     (305.0, 300.0), (595.0, 550.0),
 ])
 func shiftsVerticalGrowthToTheFreeEdge(_ originalY: CGFloat, _ expectedY: CGFloat) throws {
-    let resize = try #require(ResizeCommand(arguments: ["increase", "vertical", "-step", "50"]))
+    let resize = try #require(ResizeCommand(arguments: ["grow", "vertical", "-step", "50"]))
     let bounds = CGRect(x: 0, y: 300, width: 900, height: 600)
     let frame = CGRect(x: 100, y: originalY, width: 400, height: 300)
     let size = try #require(resize.targetSize(from: frame, within: bounds))
@@ -91,7 +93,7 @@ func shiftsVerticalGrowthToTheFreeEdge(_ originalY: CGFloat, _ expectedY: CGFloa
     (-395.0, -400.0), (195.0, 150.0),
 ])
 func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFloat) throws {
-    let resize = try #require(ResizeCommand(arguments: ["increase", "horizontal", "-step", "50"]))
+    let resize = try #require(ResizeCommand(arguments: ["grow", "horizontal", "-step", "50"]))
     let bounds = CGRect(x: -400, y: 0, width: 1000, height: 700)
     let frame = CGRect(x: originalX, y: 100, width: 400, height: 300)
     let size = try #require(resize.targetSize(from: frame, within: bounds))
@@ -102,7 +104,7 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
 }
 
 @Test func growsAsFarAsPossibleWhenNeitherEdgeCanFitTheFullStep() throws {
-    let resize = try #require(ResizeCommand(arguments: ["increase", "vertical", "-step", "50"]))
+    let resize = try #require(ResizeCommand(arguments: ["grow", "vertical", "-step", "50"]))
     let bounds = CGRect(x: 0, y: 24, width: 900, height: 620)
     let frame = CGRect(x: 100, y: 28, width: 400, height: 600)
     let size = try #require(resize.targetSize(from: frame, within: bounds))
@@ -113,7 +115,7 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
 }
 
 @Test func horizontalDecreaseMovesEachEdgeByHalfTheStep() throws {
-    let resize = try #require(ResizeCommand(arguments: ["decrease", "horizontal", "-step", "20"]))
+    let resize = try #require(ResizeCommand(arguments: ["shrink", "horizontal", "-step", "20"]))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
     let target = try #require(resize.targetSize(from: frame))
     let result = try #require(resize.positionedFrame(from: frame, applying: target))
@@ -138,11 +140,11 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
 func keepsTheRequestedAnchorFixed(_ anchor: ResizeCommand.Anchor, _ x: CGFloat, _ y: CGFloat) throws {
     let horizontal = try #require(
         ResizeCommand(
-            arguments: ["increase", "horizontal", "-anchor", anchor.rawValue, "-step", "20"]
+            arguments: ["grow", "horizontal", "-anchor", anchor.rawValue, "-step", "20"]
         ))
     let vertical = try #require(
         ResizeCommand(
-            arguments: ["decrease", "vertical", "--step", "20", "--anchor", anchor.rawValue]
+            arguments: ["shrink", "vertical", "--step", "20", "--anchor", anchor.rawValue]
         ))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
     let grown = try #require(horizontal.targetSize(from: frame))
@@ -156,29 +158,31 @@ func keepsTheRequestedAnchorFixed(_ anchor: ResizeCommand.Anchor, _ x: CGFloat, 
             == CGRect(x: 100, y: y, width: 400, height: 280))
 }
 
-@Test func anchoredGrowthStopsAtTheDisplayEdge() throws {
-    let right = try #require(ResizeCommand(arguments: ["increase", "horizontal", "-anchor", "right"]))
-    let center = try #require(ResizeCommand(arguments: ["increase", "horizontal", "-anchor", "center"]))
-    let left = try #require(ResizeCommand(arguments: ["increase", "horizontal", "-anchor", "left"]))
-    let bounds = CGRect(x: -500, y: 0, width: 405, height: 700)
-    let frame = CGRect(x: -498, y: 100, width: 400, height: 300)
-    let rightSize = try #require(right.targetSize(from: frame, within: bounds))
-    let centerSize = try #require(center.targetSize(from: frame, within: bounds))
-    let leftSize = try #require(left.targetSize(from: frame, within: bounds))
+@Test(arguments: [
+    ("horizontal", "left", 90), ("horizontal", "right", 10),
+    ("vertical", "top", 90), ("vertical", "bottom", 10),
+    ("horizontal", "center", 90), ("vertical", "center", 10),
+])
+func anchoredGrowthContinuesOnTheOppositeSide(axis: String, anchor: String, offset: Int) throws {
+    let resize = try #require(ResizeCommand(arguments: ["grow", axis, "-anchor", anchor, "-step", "48"]))
+    let bounds = CGRect(x: -500, y: 40, width: 500, height: 500)
+    func frame(_ start: Int, _ length: Int) -> CGRect {
+        if axis == "horizontal" {
+            return CGRect(x: -500 + start, y: 100, width: length, height: 300)
+        }
+        return CGRect(x: -450, y: 40 + start, width: 300, height: length)
+    }
 
-    let grown = try #require(right.positionedFrame(from: frame, applying: rightSize, within: bounds))
-    #expect(grown == CGRect(x: -500, y: 100, width: 402, height: 300))
-    #expect(right.positionedFrame(from: grown, applying: grown.size, within: bounds) == nil)
-    #expect(
-        center.positionedFrame(from: frame, applying: centerSize, within: bounds)
-            == CGRect(x: -500, y: 100, width: 404, height: 300))
-    #expect(
-        left.positionedFrame(from: frame, applying: leftSize, within: bounds)
-            == CGRect(x: -498, y: 100, width: 403, height: 300))
+    var current = frame(offset, 400)
+    for length in [448, 496, 500] {
+        let size = try #require(resize.targetSize(from: current, within: bounds))
+        current = try #require(resize.positionedFrame(from: current, applying: size, within: bounds))
+        #expect(current == frame(offset == 90 ? 500 - length : 0, length))
+    }
 }
 
 @Test func anchorsTheSizeActuallyAppliedByTheApp() throws {
-    let resize = try #require(ResizeCommand(arguments: ["decrease", "vertical", "-anchor", "bottom"]))
+    let resize = try #require(ResizeCommand(arguments: ["shrink", "vertical", "-anchor", "bottom"]))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
 
     #expect(

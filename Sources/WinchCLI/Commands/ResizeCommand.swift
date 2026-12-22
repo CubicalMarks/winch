@@ -2,8 +2,16 @@ import CoreGraphics
 import Winch
 
 struct ResizeCommand: Equatable {
+    static func canonicalName(_ name: String) -> String {
+        switch name {
+        case "increase": "grow"
+        case "decrease": "shrink"
+        default: name
+        }
+    }
+
     enum Operation: String {
-        case increase, decrease
+        case grow, shrink
     }
 
     enum Axis: String {
@@ -34,7 +42,7 @@ struct ResizeCommand: Equatable {
 
     init?(arguments: ArraySlice<String>) {
         guard let verb = arguments.first, let axisName = arguments.dropFirst().first,
-            let operation = Operation(rawValue: verb),
+            let operation = Operation(rawValue: Self.canonicalName(verb)),
             let axis = Axis(rawValue: axisName)
         else { return nil }
 
@@ -83,18 +91,12 @@ struct ResizeCommand: Equatable {
 
     func targetSize(from original: CGRect, within bounds: CGRect? = nil) -> CGSize? {
         let amount = CGFloat(step)
-        let change = operation == .increase ? amount : -amount
+        let change = operation == .grow ? amount : -amount
+        let limit = operation == .grow ? bounds?.size : nil
         var target = original.size
         switch axis {
-        case .horizontal: target.width += change
-        case .vertical: target.height += change
-        }
-        if operation == .increase, let bounds {
-            let limit = maximumLength(from: original, within: bounds)
-            switch axis {
-            case .horizontal: target.width = min(target.width, limit)
-            case .vertical: target.height = min(target.height, limit)
-            }
+        case .horizontal: target.width = min(original.width + change, limit?.width ?? .infinity)
+        case .vertical: target.height = min(original.height + change, limit?.height ?? .infinity)
         }
         guard target.width.isFinite, target.height.isFinite,
             target.width > 0, target.height > 0
@@ -118,15 +120,9 @@ struct ResizeCommand: Equatable {
         }
 
         guard size.width > 0, size.height > 0, change.isFinite,
-            operation == .increase ? change > 0 : change < 0
+            operation == .grow ? change > 0 : change < 0
         else { return nil }
-        if operation == .increase, let bounds {
-            if anchor != nil {
-                let length = axis == .horizontal ? size.width : size.height
-                guard length <= maximumLength(from: original, within: bounds) else { return nil }
-                return CGRect(origin: origin, size: size)
-            }
-
+        if operation == .grow, let bounds {
             // Moving the window toward the free edge preserves the full growth.
             switch axis {
             case .horizontal:
@@ -140,24 +136,6 @@ struct ResizeCommand: Equatable {
         return CGRect(origin: origin, size: size)
     }
 
-    private func maximumLength(from original: CGRect, within bounds: CGRect) -> CGFloat {
-        let (nearRoom, farRoom, displayLength, windowLength) =
-            switch axis {
-            case .horizontal:
-                (original.minX - bounds.minX, bounds.maxX - original.maxX, bounds.width, original.width)
-            case .vertical:
-                (original.minY - bounds.minY, bounds.maxY - original.maxY, bounds.height, original.height)
-            }
-        guard let anchor else { return displayLength }
-
-        // Only moving edges consume room on the display.
-        switch anchor.fraction(along: axis) {
-        case 0: return windowLength + max(0, farRoom)
-        case 1: return windowLength + max(0, nearRoom)
-        default: return windowLength + max(0, 2 * min(nearRoom, farRoom))
-        }
-    }
-
     @MainActor
     private func applyResize(
         from original: CGRect, to planned: CGRect,
@@ -169,7 +147,7 @@ struct ResizeCommand: Equatable {
             guard canAdjust else { return false }
             // Make room before growing if the current origin would put the new size off-screen.
             var origin = original.origin
-            if operation == .increase, let bounds {
+            if operation == .grow, let bounds {
                 let overflowsFromOriginal =
                     axis == .horizontal
                     ? original.minX + planned.width > bounds.maxX

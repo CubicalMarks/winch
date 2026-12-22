@@ -102,10 +102,10 @@
             <button data-command="move center">Center</button>
             <button data-command="move edge left">Move left</button>
             <button data-command="move edge right">Move right</button>
-            <button data-command="decrease horizontal -step 160">Narrower</button>
-            <button data-command="increase horizontal -step 160">Wider</button>
-            <button data-command="decrease vertical -step 90">Shorter</button>
-            <button data-command="increase vertical -step 90">Taller</button>
+            <button data-command="shrink horizontal -step 160">Narrower</button>
+            <button data-command="grow horizontal -step 160">Wider</button>
+            <button data-command="shrink vertical -step 90">Shorter</button>
+            <button data-command="grow vertical -step 90">Taller</button>
             <button data-command="undo">Undo</button>
             <button class="reset">Reset demo</button>
           </div>
@@ -161,8 +161,8 @@
             <button data-binding="ctrl + alt - 3 : winch snap right">Snap right <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>3</kbd></span></button>
             <button data-binding="shift + alt - h : winch move edge left">Left edge <span><kbd>⇧</kbd><kbd>⌥</kbd><kbd>H</kbd></span></button>
             <button data-binding="shift + alt - l : winch move edge right">Right edge <span><kbd>⇧</kbd><kbd>⌥</kbd><kbd>L</kbd></span></button>
-            <button data-binding="fn + ctrl - left : winch decrease horizontal -step 160">Narrower <span><kbd>Fn</kbd><kbd>⌃</kbd><kbd>←</kbd></span></button>
-            <button data-binding="fn + ctrl - right : winch increase horizontal -step 160">Wider <span><kbd>Fn</kbd><kbd>⌃</kbd><kbd>→</kbd></span></button>
+            <button data-binding="fn + ctrl - left : winch shrink horizontal -step 160">Narrower <span><kbd>Fn</kbd><kbd>⌃</kbd><kbd>←</kbd></span></button>
+            <button data-binding="fn + ctrl - right : winch grow horizontal -step 160">Wider <span><kbd>Fn</kbd><kbd>⌃</kbd><kbd>→</kbd></span></button>
             <button data-binding="ctrl + alt - c : winch move center">Center <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span></button>
             <button data-binding="ctrl + alt - return : winch snap fill">Fill <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>↵</kbd></span></button>
             <button data-binding="ctrl + alt - z : winch zen">Toggle Zen <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Z</kbd></span></button>
@@ -283,8 +283,8 @@
         <summary>Resize &amp; undo</summary>
         <div>
           <dl>
-            <dt>winch increase horizontal -step 40</dt><dd>Add 40 points of width. Use <code>vertical</code> for height.</dd>
-            <dt>winch decrease vertical -anchor bottom</dt><dd>Shorten the window by 10 points while keeping the bottom fixed. Anchor to any edge, corner or the center.</dd>
+            <dt>winch grow horizontal -step 40</dt><dd>Add 40 points of width. Use <code>vertical</code> for height.</dd>
+            <dt>winch shrink vertical -anchor bottom</dt><dd>Shorten the window by 10 points while keeping the bottom fixed. Anchor to any edge, corner or the center.</dd>
             <dt>winch undo</dt><dd>Reverse the last move, summon, resize or snap for this window. Repeat to go back further.</dd>
           </dl>
         </div>

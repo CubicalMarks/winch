@@ -1,7 +1,7 @@
 import Winch
 
 enum CommandHelp: String, CaseIterable {
-    case list, find, focused, inspect, focus, desktop, move, summon, snap, increase, decrease, undo, zen
+    case list, find, focused, inspect, focus, desktop, move, summon, snap, grow, shrink, undo, zen
 
     case close, minimize, restore, raise, fullscreen, hide, unhide, quit
 
@@ -32,8 +32,8 @@ enum CommandHelp: String, CaseIterable {
           move        Move by points, to an edge, display or desktop
           summon      Center under the pointer
           snap        Fit a window to part or all of a display
-          increase    Grow horizontally or vertically
-          decrease    Shrink horizontally or vertically
+          grow        Make a window wider or taller
+          shrink      Make a window narrower or shorter
           zen         Hide other windows or restore them
           undo        Restore the last change to each window
 
@@ -41,11 +41,15 @@ enum CommandHelp: String, CaseIterable {
         Help  winch COMMAND -help   ·   man winch
         """
 
+    init?(command: String) {
+        self.init(rawValue: ResizeCommand.canonicalName(command))
+    }
+
     static func usageError(_ command: String?) -> String {
-        guard let command, let topic = Self(rawValue: command) else {
+        guard let command, let topic = Self(command: command) else {
             return "Usage: winch COMMAND [OPTIONS]\nRun winch -help for the command list."
         }
-        return "Usage: \(topic.synopsis)\nRun winch \(command) -help for examples."
+        return "Usage: \(topic.synopsis)\nRun winch \(topic.rawValue) -help for examples."
     }
 
     var synopsis: String {
@@ -59,7 +63,7 @@ enum CommandHelp: String, CaseIterable {
         case .move: MoveCommand.usage
         case .summon: "winch summon [-smooth [MS]]"
         case .snap: SnapCommand.usage
-        case .increase, .decrease: "winch \(rawValue) horizontal|vertical [-step POINTS]\n       [-anchor ANCHOR] [-smooth [MS]]"
+        case .grow, .shrink: "winch \(rawValue) horizontal|vertical [-step POINTS]\n       [-anchor ANCHOR] [-smooth [MS]]"
         case .undo: UndoCommand.usage
         case .close, .minimize, .restore, .raise, .fullscreen, .hide, .unhide, .quit:
             "winch \(rawValue) [-id ID | -focused]"
@@ -196,9 +200,11 @@ enum CommandHelp: String, CaseIterable {
                 Example
                   winch snap left -cycle thirds -gap 12 -smooth 100
                 """
-        case .increase, .decrease:
+        case .grow, .shrink:
             details = """
                 Change width or height by 10 points by default.
+                The anchor stays fixed while there is room. At a screen edge,
+                growth continues on the opposite side.
 
                 Anchors
                   topLeft       top       topRight

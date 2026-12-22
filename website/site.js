@@ -29,7 +29,7 @@ function nextFrame(command, frame) {
     case 'move edge right': return { ...frame, x: 1600 - width }
   }
   const [action, axis, , step] = command.split(' ')
-  const delta = Number(step) * (action === 'increase' ? 1 : -1)
+  const delta = Number(step) * (action === 'grow' ? 1 : -1)
   if (axis === 'horizontal') {
     const newWidth = Math.max(480, Math.min(1600, width + delta))
     const left = Math.max(0, Math.min(1600 - newWidth, x + (width - newWidth) / 2))

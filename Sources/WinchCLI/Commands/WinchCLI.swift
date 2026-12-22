@@ -23,7 +23,7 @@ enum WinchEntryPoint {
                 print(CommandHelp.overview)
                 return 0
             }
-            if arguments.count == 2, let topic = CommandHelp(rawValue: arguments[0]) {
+            if arguments.count == 2, let topic = CommandHelp(command: arguments[0]) {
                 print(topic.text)
                 return 0
             }

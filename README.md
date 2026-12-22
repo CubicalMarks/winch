@@ -129,7 +129,7 @@ By default Winch looks on active Spaces across displays, including hidden and mi
 
 **Pipelines**
 
-Pipe IDs into `inspect`, `move`, `summon`, `increase`, `decrease`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
+Pipe IDs into `inspect`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
 
 Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.
 
@@ -298,7 +298,7 @@ Window changes are instant by default. Add `-smooth` to animate a move, snap, re
 ```sh
 winch snap left -smooth
 winch move center -smooth 120
-winch increase horizontal -step 100 -anchor left -smooth
+winch grow horizontal -step 100 -anchor left -smooth
 winch undo -smooth
 ```
 
@@ -332,18 +332,20 @@ Use `winch undo` to return the window to its previous desktop, position and size
 ### Resize the focused window
 
 ```sh
-winch increase horizontal -step 10
-winch decrease vertical -step 20
-winch increase vertical
-winch increase horizontal -step 40 -anchor topLeft
-winch decrease vertical -anchor bottom
+winch grow horizontal -step 10
+winch shrink vertical -step 20
+winch grow vertical
+winch grow horizontal -step 40 -anchor topLeft
+winch shrink vertical -anchor bottom
 ```
 
-`-step` changes the total width or height. Decreasing height by 20 moves both edges inward by 10. Growth splits evenly until one edge reaches the usable boundary, then continues on the other side. Apps may round sizes.
+`-step` changes the total width or height by 10 points by default. Both edges move equally unless you set `-anchor` to hold a corner, edge midpoint or the center in place. Apps may round sizes.
 
-`-anchor` fixes a corner, edge midpoint or center. Growth stops when a moving edge hits the boundary. With `topLeft`, added width extends right. With `bottom`, decreasing height moves only the top.
+When one edge reaches the usable screen boundary, growth continues on the opposite side until the window fills that axis. For example, `winch grow horizontal -step 48 -anchor left` grows 48 points to the right. If only 10 points fit, the window grows the remaining 38 to the left.
 
 Choose `topLeft`, `top`, `topRight`, `left`, `center`, `right`, `bottomLeft`, `bottom` or `bottomRight`.
+
+Existing shortcuts and scripts can still use `increase` and `decrease` as aliases for `grow` and `shrink`.
 
 ### Snap the focused window
 

@@ -112,7 +112,7 @@ Match windows of hidden applications.
 Match minimized windows.
 .El
 .Sh TARGETS
-.Cm inspect , move , summon , snap , increase , decrease , undo
+.Cm inspect , move , summon , snap , grow , shrink , undo
 and all commands under
 .Sx WINDOWS AND APPLICATIONS
 accept these mutually exclusive overrides:
@@ -216,7 +216,7 @@ Distances are whole screen points.
 .Pp
 Append
 .Fl smooth Op Ar ms
-to move, summon, snap, increase, decrease or undo to animate the frame.
+to move, summon, snap, grow, shrink or undo to animate the frame.
 The default duration with this flag is 80 ms.
 Specify 0 to 500 ms.
 Without the flag, with zero, or with Reduce Motion enabled, changes are instant.
@@ -266,16 +266,25 @@ one quarter and one third.
 cycles through halves, two thirds and thirds.
 .Cm fourths
 cycles through halves, three quarters and quarters.
-.It Cm increase Ns | Ns Cm decrease Ar axis Oo Fl step Ar points Oc Op Fl anchor Ar anchor
+.It Cm grow Ns | Ns Cm shrink Ar axis Oo Fl step Ar points Oc Op Fl anchor Ar anchor
 Change the total width
 .Pq Cm horizontal
 or height
 .Pq Cm vertical
 by 10 points by default.
-Fix a corner, edge midpoint or center with
+By default both edges move equally.
+Choose an anchor with
 .Cm topLeft , top , topRight , left , center , right , bottomLeft , bottom
 or
 .Cm bottomRight .
+The anchor stays fixed while there is room.
+At a screen edge, growth continues on the opposite side until the window
+fills the usable width or height.
+The aliases
+.Cm increase
+and
+.Cm decrease
+remain available.
 .It Cm undo
 Restore each window's previous frame and, for desktop moves, its Space.
 Repeat to step back through its history.
