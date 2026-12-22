@@ -142,7 +142,7 @@ func invalidLineRejectsWholeSelection(_ line: String) {
 }
 
 @Test(arguments: [
-    ["inspect", "-json"], ["move", "desktop", "2"], ["increase", "vertical"], ["decrease", "horizontal"], ["snap", "left"], ["summon"],
+    ["inspect", "-json"], ["move", "desktop", "2"], ["grow", "vertical"], ["shrink", "horizontal"], ["snap", "left"], ["summon"],
     ["undo"],
 ])
 func multipleTargetsAreAccepted(_ args: [String]) throws {
@@ -215,7 +215,7 @@ func multipleTargetsAreAccepted(_ args: [String]) throws {
 @Test func smoothCombinesWithSelectorsAndGeometryOptions() throws {
     for args in [
         ["move", "center"], ["move", "edge", "left"], ["move", "display", "right"], ["move", "up", "-step", "40", "-force"],
-        ["summon"], ["snap", "fill"], ["increase", "horizontal", "-anchor", "right"], ["decrease", "vertical"], ["undo"],
+        ["summon"], ["snap", "fill"], ["grow", "horizontal", "-anchor", "right"], ["shrink", "vertical"], ["undo"],
     ] {
         #expect(try pipeline(args, "1").smoothMilliseconds == 0)
         #expect(try pipeline(args + ["-smooth"], "1").smoothMilliseconds == 80)
