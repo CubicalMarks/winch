@@ -64,6 +64,7 @@
 <a href="#global-hotkeys" class="level-2">Global hotkeys</a>
 <a href="#winch-hotkey" class="level-2">winch-hotkey</a>
 <a href="#configuration" class="level-3">Configuration</a>
+<a href="#edit-shortcuts" class="level-3">Edit shortcuts</a>
 <a href="#identify-a-shortcut" class="level-3">Identify a shortcut</a>
 <a href="#start-at-login-with-launchd" class="level-3">Start at login with launchd</a>
 <a href="#skhd-compatibility" class="level-3">skhd compatibility</a>
@@ -91,6 +92,7 @@
 <p>After first-time setup from Finder, Terminal stays open at a shell prompt. Try <code>winch snap left</code> and <code>winch undo</code>, or close the window. The commands work in that session even if you skipped the permanent links.</p>
 <h3 id="manage-winch"><a href="#manage-winch">Manage Winch</a></h3>
 <p>Open <strong>Winch.app</strong> or run <code>winch-manage</code> in an interactive terminal to use the same menu. You can edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.</p>
+<p>Choose <strong>Edit shortcuts</strong> or run <code>winch-hotkey -edit</code> to record shortcuts, configure Winch actions or enter shell commands. Choose <strong>E — Edit shortcuts in text editor</strong> or run <code>winch-hotkey -edit-cli</code> to open the <a href="#edit-shortcuts">same file</a> in <code>$EDITOR</code>. Both accept <code>-config PATH</code>.</p>
 <p>Choose <strong>Check for updates</strong> to compare your version with the latest stable release on GitHub. Winch checks only when asked. You can open the release notes or choose <strong>Update Winch</strong> to install a newer version. Development builds get the same offer when the stable release has a higher version number.</p>
 <p>Winch verifies the archive checksum and Developer ID signatures, replaces the app in its current folder and reloads the listener if loaded. If setup fails, Winch restores the previous app. You can also replace Winch.app using the disk image and open it again.</p>
 <p><strong>Uninstall</strong> keeps your shortcut config and shell profile and reveals Winch.app in Finder. Move the selected app to the Trash to finish.</p>
@@ -509,6 +511,16 @@ winch-hotkey</code></pre></div>
 <li>Each matched press starts a command. Holding the shortcut repeats it at the macOS key-repeat rate. Config errors include the file and line number.</li>
 <li>Commands run asynchronously with <code>/bin/sh -c</code>, inherit the listener&#39;s environment and working directory, and get empty stdin. Keep <code>winch</code> and <code>winch-switch</code> on the listener&#39;s <code>PATH</code> or use absolute executable paths.</li>
 </ul>
+<h3 id="edit-shortcuts"><a href="#edit-shortcuts">Edit shortcuts</a></h3>
+<p>Choose <strong>Edit shortcuts</strong> in Winch.app or run <code>winch-hotkey -edit</code>. Click a row to edit it, use its switch to enable or disable it, or hover over it to reveal the duplicate and remove buttons. If two commands share a shortcut, enabling one offers to disable the other. Disabling a binding comments it out with <code>#</code>. Comments, blank lines and untouched bindings keep their formatting.</p>
+<p>Use <strong>↑</strong> and <strong>↓</strong> to select a shortcut, <strong>Return</strong> to edit it, and <strong>Space</strong> to enable or disable it. Press <strong>⌘N</strong> to add a shortcut, <strong>⌘D</strong> to duplicate the selected shortcut, or <strong>⌘⌫</strong> to remove it. Changes stay in the editor until you save. Press <strong>⌘F</strong> to search. From the search field, press <strong>↓</strong> to select the first result or <strong>Return</strong> to edit it.</p>
+<p>Adding or duplicating a shortcut starts recording automatically. To change an existing shortcut, click its keycaps in the editor. The keycaps light up as you type. Release the key to accept it. Escape, clicking elsewhere or switching away cancels recording and keeps the previous binding. Recording requires Accessibility access. To enter a binding without recording, copy text such as <code>ctrl + alt - 1</code>, then right-click the keycaps and choose <strong>Paste Shortcut</strong>.</p>
+<p>Choose an action and adjust its options while watching the generated command. Select <strong>Shell command</strong> to edit the command directly. Commands the controls cannot reproduce exactly open as shell commands.</p>
+<p><strong>Save</strong> checks for duplicate shortcuts and shell syntax errors, requires at least one enabled shortcut and checks for external edits before replacing the file. <strong>Save &amp; Reload</strong> also restarts the registered login listener when it uses this executable and file. Restart a foreground listener manually.</p>
+<p>Press <strong>E</strong> in <code>winch-manage</code> or run <code>winch-hotkey -edit-cli</code> to open the config in <code>$EDITOR</code>. If it’s unset or blank, Winch tries <code>$VISUAL</code>, then <code>vi</code>. After saving, choose <strong>Reload shortcuts</strong> or run <code>winch-hotkey -reload</code> to check the file and restart a registered listener.</p>
+<p>Both editors use the login agent’s file when installed, otherwise the shell’s XDG search path. To work on another file, supply its path explicitly.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -edit -config ./hotkeys.conf
+winch-hotkey -edit-cli -config ./hotkeys.conf</code></pre></div>
 <h3 id="identify-a-shortcut"><a href="#identify-a-shortcut">Identify a shortcut</a></h3>
 <ul>
 <li><p><code>winch-hotkey -watch</code> opens the key inspector. Hold modifiers to see them light up, then press a key. The full shortcut stays visible after release. Click the copy button to copy the binding. A checkmark confirms the copy. Clicking away pauses inspection.</p>

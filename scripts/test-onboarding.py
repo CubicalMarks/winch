@@ -21,6 +21,7 @@ for key in ("ZDOTDIR", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_STATE_HOME"):
     os.environ.pop(key, None)
 
 for name, body in {
+    "test-editor": 'test -t 0 && printf "%s\\n" "$@" > "$HOME/edited"',
     "open": 'printf "%s\\n" "$@" > "$HOME/opened"\ntest ! -f "$HOME/fail-open"',
     "launchctl": """echo "$@" >> "$HOME/launchctl"
 marker="$HOME/.local/state/winch/listener.pid"
@@ -159,7 +160,11 @@ restart = f"kickstart -k gui/{os.getuid()}/io.github.cubicalmarks.winch-hotkey"
 assert calls.read_text().count(restart) == 2, calls.read_text()
 
 manager = home / ".local/bin/winch-manage"
+os.environ.update(EDITOR="test-editor --wait", VISUAL="false")
 assert manager.is_symlink()
+log = install(answers={"Choose": iter(["e", "q"])}, manager=manager)
+assert "Edit shortcuts in text editor" in log
+assert (home / "edited").read_text().splitlines() == ["--wait", str(config)]
 assert "Usage: winch-manage" in subprocess.check_output([manager, "-help"], text=True)
 assert subprocess.run([manager], capture_output=True).returncode != 0
 # A linked installation without a setup stamp must not restart the listener.
@@ -249,9 +254,9 @@ plist["WorkingDirectory"] = str(home)
 for path in (str(custom), custom.name):
     plist["ProgramArguments"] = [str(bundle / "Contents/MacOS/winch-hotkey"), "-config", path]
     agent.write_bytes(plistlib.dumps(plist))
-    install(answers={"Choose": iter(["1", "q"])}, finder=True)
-    assert (home / "opened").read_text().splitlines() == ["-e", str(custom)]
-    (home / "opened").unlink()
+    install(answers={"Choose": iter(["E", "q"])}, finder=True)
+    assert (home / "edited").read_text().splitlines() == ["--wait", str(custom)]
+    (home / "edited").unlink()
 plist = plistlib.loads(original)
 xdg = home / "custom config"
 other = xdg / "winch/hotkeys.conf"
@@ -261,9 +266,9 @@ for directory, search in ((xdg, str(home / "missing")), (home / "absent", f"rela
     plist["EnvironmentVariables"]["XDG_CONFIG_HOME"] = str(directory)
     plist["EnvironmentVariables"]["XDG_CONFIG_DIRS"] = search
     agent.write_bytes(plistlib.dumps(plist))
-    install(answers={"Choose": iter(["1", "q"])}, finder=True)
-    assert (home / "opened").read_text().splitlines() == ["-e", str(other)]
-    (home / "opened").unlink()
+    install(answers={"Choose": iter(["E", "q"])}, finder=True)
+    assert (home / "edited").read_text().splitlines() == ["--wait", str(other)]
+    (home / "edited").unlink()
 plist["ProgramArguments"].append("-config")
 agent.write_bytes(plistlib.dumps(plist))
 log = install(answers={"Choose": iter(["1", "q"])}, finder=True)

@@ -97,6 +97,7 @@ enum HotkeyPermission: String, LocalizedError {
 final class HotkeyListener {
     private var presses: HotkeyPresses
     private var tap: CFMachPort?
+    private var interrupted: (@MainActor () -> Void)?
     private let watch: (@MainActor (CGEventType, Hotkey, Bool) -> Bool)?
     private let commandQueue = DispatchQueue(label: "winch-hotkey.commands", qos: .userInteractive)
 
@@ -110,7 +111,28 @@ final class HotkeyListener {
         presses = HotkeyPresses(bindings: [:])
     }
 
-    func run(loop: () -> Void = CFRunLoopRun) throws {
+    // Inline recording shares the editor’s run loop. It must never stop it.
+    @MainActor
+    func startRecording(interrupted: @escaping @MainActor () -> Void) throws {
+        self.interrupted = interrupted
+        try installTap()
+    }
+
+    @MainActor
+    func consumeLocalKey(_ event: CGEvent) -> Bool {
+        guard interrupted != nil, event.type == .keyDown || event.type == .keyUp else { return false }
+        return handle(event.type, event: event) == nil
+    }
+
+    func stop() {
+        if let tap { CFMachPortInvalidate(tap) }
+        tap = nil
+        interrupted = nil
+    }
+
+    deinit { stop() }
+
+    private func installTap() throws {
         guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
 
         var events: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
@@ -134,25 +156,28 @@ final class HotkeyListener {
             guard CGPreflightListenEventAccess() else { throw HotkeyPermission.inputMonitoring }
             throw HotkeyError("Could not start the keyboard event tap. Run winch-hotkey in a logged-in macOS desktop session.")
         }
-        defer { CFMachPortInvalidate(tap) }
 
         guard let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else {
+            CFMachPortInvalidate(tap)
             throw HotkeyError("Could not attach the keyboard event tap to the run loop.")
         }
 
         self.tap = tap
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+    }
+
+    func run(loop: () -> Void = CFRunLoopRun) throws {
+        try installTap()
+        defer { stop() }
         let runLoop = CFRunLoopGetCurrent()
         // Detach the active filter even if macOS stops sending events after revocation.
         let hadInputAccess = CGPreflightListenEventAccess()
         let permissionCheck = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 1, 1, 0, 0) { _ in
             if !AXIsProcessTrusted() || (hadInputAccess && !CGPreflightListenEventAccess()) { CFRunLoopStop(CFRunLoopGetCurrent()) }
         }
-        CFRunLoopAddSource(runLoop, source, .commonModes)
         CFRunLoopAddTimer(runLoop, permissionCheck, .commonModes)
         defer {
             CFRunLoopTimerInvalidate(permissionCheck)
-            CFRunLoopRemoveSource(runLoop, source, .commonModes)
-            self.tap = nil
         }
 
         // Setup matches this PID against launchd before reporting that shortcuts work.
@@ -166,7 +191,9 @@ final class HotkeyListener {
 
     private func handle(_ type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap, AXIsProcessTrusted() {
+            if let interrupted {
+                MainActor.assumeIsolated { interrupted() }
+            } else if let tap, AXIsProcessTrusted() {
                 presses.flagsChanged(keyCode: CGKeyCode(kVK_Function), flags: [])
                 CGEvent.tapEnable(tap: tap, enable: true)
             } else {

@@ -149,12 +149,8 @@ final class HotkeyWatch: NSWindow {
     }
 }
 
-private struct KeyInspector: View {
-    let keys: WatchedKeys
-    @State private var copied = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let symbols = [
+extension Hotkey {
+    static let symbols = [
         "ctrl": "⌃", "alt": "⌥", "shift": "⇧", "cmd": "⌘", "fn": "fn",
         "left": "←", "right": "→", "up": "↑", "down": "↓", "tab": "⇥",
         "leftbracket": "[", "rightbracket": "]", "backslash": "\\", "slash": "/", "semicolon": ";",
@@ -163,10 +159,22 @@ private struct KeyInspector: View {
         "backspace": "⌫", "return": "↩", "escape": "⎋", "space": "Space",
     ]
 
+    static func keycap(_ name: String) -> String {
+        symbols[name] ?? (name.hasPrefix("0x") ? name : name.uppercased())
+    }
+
+    var display: String {
+        (Self.modifierNames(modifiers) + [keyName]).map { Self.symbols[$0] ?? $0.uppercased() }.joined(separator: " ")
+    }
+}
+
+private struct KeyInspector: View {
+    let keys: WatchedKeys
+    @State private var copied = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 19)
-        let held = Hotkey.modifierNames(keys.held)
-        let modifiers = keys.key.map { Hotkey.modifierNames($0.modifiers) } ?? held
         VStack(spacing: 0) {
             HStack {
                 Label("Key inspector", systemImage: "keyboard")
@@ -182,12 +190,12 @@ private struct KeyInspector: View {
             }
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
-                if modifiers.isEmpty && keys.key == nil {
+            Group {
+                if keys.held.isEmpty && keys.key == nil {
                     Text("Press a key or shortcut").font(.system(size: 19, weight: .medium))
+                } else {
+                    Keycaps(key: keys.key, held: keys.held, pressed: keys.pressed)
                 }
-                ForEach(modifiers, id: \.self) { name in keycap(name, active: held.contains(name)) }
-                if let key = keys.key { keycap(key.keyName, active: keys.pressed) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: keys.pressed)
@@ -231,16 +239,39 @@ private struct KeyInspector: View {
         .clipShape(shape)
     }
 
-    private func keycap(_ name: String, active: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
+}
+
+struct Keycaps: View {
+    let key: Hotkey?
+    var held: CGEventFlags = []
+    var pressed = false
+    var scale: CGFloat = 1
+
+    var body: some View {
+        let active = Hotkey.modifierNames(held)
+        let modifiers = key.map { Hotkey.modifierNames($0.modifiers) } ?? active
+        HStack(spacing: 8 * scale) {
+            ForEach(modifiers, id: \.self) { name in Keycap(name: name, active: active.contains(name), scale: scale) }
+            if let key { Keycap(name: key.keyName, active: pressed, scale: scale) }
+        }
+    }
+}
+
+private struct Keycap: View {
+    let name: String
+    let active: Bool
+    let scale: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12 * scale)
         let accent = Color(nsColor: .controlAccentColor)
-        return Text(Self.symbols[name] ?? (name.hasPrefix("0x") ? name : name.uppercased()))
-            .font(.system(size: 27, weight: .medium, design: .rounded))
+        Text(Hotkey.keycap(name))
+            .font(.system(size: 27 * scale, weight: .medium, design: .rounded))
             .lineLimit(1).minimumScaleFactor(0.46)
-            .padding(.horizontal, 8)
-            .frame(minWidth: 54).frame(height: 56)
+            .padding(.horizontal, 8 * scale)
+            .frame(minWidth: 54 * scale).frame(height: 56 * scale)
             .background((active ? accent : .primary).opacity(active ? 0.28 : 0.09), in: shape)
-            .overlay(shape.strokeBorder(active ? accent : .primary.opacity(0.24), lineWidth: 1.5))
+            .overlay(shape.strokeBorder(active ? accent : .primary.opacity(0.24), lineWidth: 1.5 * scale))
             .offset(y: active ? 2 : 0)
             .accessibilityLabel(name)
     }

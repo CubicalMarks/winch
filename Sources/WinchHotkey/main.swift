@@ -4,6 +4,7 @@ import WinchVersion
 
 let usage = """
     Usage: winch-hotkey [-config PATH] [-check]
+           winch-hotkey (-edit | -edit-cli) [-config PATH]
            winch-hotkey -watch | -watch-cli
            winch-hotkey -reload | -status | -config-path | -check-agent PLIST
            winch-hotkey -help | -version
@@ -11,9 +12,12 @@ let usage = """
     Listener
       -config PATH        Read bindings from PATH instead of searching.
       -check              Validate bindings and shell syntax without starting.
+      -edit               Open the graphical shortcut editor.
+      -edit-cli           Edit shortcuts with $EDITOR, $VISUAL or vi.
       -watch              Test shortcuts in the key inspector.
       -watch-cli          Test shortcuts in the foreground terminal.
 
+    Editors use the agent config or shell default unless given -config PATH.
     Both watch modes intercept shortcuts. Escape exits either mode.
     Control–C exits only in terminal mode.
 
@@ -67,6 +71,7 @@ func run(arguments: [String]) throws {
     }
 
     var configPath: String?
+    var editor: String?
     var check = false
     var arguments = arguments.makeIterator()
     while let argument = arguments.next() {
@@ -76,11 +81,22 @@ func run(arguments: [String]) throws {
                 throw HotkeyError("Expected one file path after -config. See -help.")
             }
             configPath = path
+        case "-edit", "-edit-cli":
+            guard editor == nil else { throw HotkeyError("Choose only one editor.") }
+            editor = argument
         case "-check":
             check = true
         default:
             throw HotkeyError("Unknown argument '\(argument)'. See -help.")
         }
+    }
+
+    if let editor {
+        guard !check else { throw HotkeyError("Run -check separately from the editor.") }
+        let file = URL(fileURLWithPath: try configPath ?? HotkeyAgent.configPath(forEditing: true))
+        if editor == "-edit-cli" { try ShortcutFile.editInTerminal(file) }
+        try ShortcutEditor.run(file)
+        return
     }
 
     let marker = check ? nil : ProcessInfo.processInfo.environment["WINCH_READY_FILE"]

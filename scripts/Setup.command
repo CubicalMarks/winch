@@ -353,11 +353,12 @@ manage() {
         if [ -f "$agent" ]; then
             if loaded; then echo "  ✓ Login agent loaded"; else echo "  • Login agent installed but unloaded"; fi
         fi
-        printf '\n  1  Edit shortcuts\n  2  Reload shortcuts\n  3  Manage startup\n  4  Check permissions\n  5  Check for updates\n  6  Run setup again\n  7  Uninstall\n  Q  Quit\n\nChoose an option: '
+        printf '\n  1  Edit shortcuts\n  E  Edit shortcuts in text editor\n  2  Reload shortcuts\n  3  Manage startup\n  4  Check permissions\n  5  Check for updates\n  6  Run setup again\n  7  Uninstall\n  Q  Quit\n\nChoose an option: '
         IFS= read -r choice <&3 || exit 0
         case "$choice" in
             1) select_config || continue
-               if [ -f "$config" ]; then open -e "$config"; else configure_shortcuts || continue; fi ;;
+               if [ -f "$config" ]; then "$tools/winch-hotkey" -edit || continue; else configure_shortcuts || continue; fi ;;
+            e|E) "$tools/winch-hotkey" -edit-cli <&3 || continue ;;
             2) if "$tools/winch-hotkey" -reload; then check_listener; fi ;;
             3) manage_startup ;;
             4) if loaded; then check_listener; else echo "Start shortcuts first to check listener permissions."; fi

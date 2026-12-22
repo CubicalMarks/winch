@@ -13,7 +13,7 @@ struct Hotkey: Hashable {
         hasher.combine(modifiers.rawValue)
     }
 
-    fileprivate init?(description: String) {
+    init?(description: String) {
         let parts = description.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
         guard let key = parts.last?.trimmingCharacters(in: .whitespaces).lowercased(),
             let keyCode = Self.keyCodes[key].map(CGKeyCode.init) ?? Self.hexKeyCode(key)
