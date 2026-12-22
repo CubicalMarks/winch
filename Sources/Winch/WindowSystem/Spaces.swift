@@ -72,6 +72,11 @@ package final class Spaces {
         return numbers
     }
 
+    package func desktopID(for window: CGWindowID) -> UInt64? {
+        let ids = desktopIDs(for: window)
+        return ids.count == 1 ? ids.first : nil
+    }
+
     func location(of window: CGWindowID) -> (number: Int?, inactive: Bool) {
         let ids = desktopIDs(for: window)
         let number = ids.count == 1 ? ids.first.flatMap { numbers[$0] } : nil
@@ -371,8 +376,7 @@ extension Spaces {
     func moveLocked(_ identity: WindowIdentity, in desktop: Desktop, to target: MoveTarget, onMove: (UInt64) -> Void = { _ in })
         throws(WinchError)
     {
-        let membership = desktopIDs(for: identity.id)
-        guard membership.count == 1, let source = membership.first else {
+        guard let source = desktopID(for: identity.id) else {
             throw WinchError("The window must belong to exactly one desktop.")
         }
         let destination = try Self.moveDestination(target, from: source, in: displays(), requireActive: desktop.selection == nil)

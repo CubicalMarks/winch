@@ -78,6 +78,10 @@ package struct WindowHistory: Codable, Equatable {
 
     package mutating func recordFrame(_ frame: CGRect, desktopID: UInt64? = nil, for window: WindowIdentity) {
         clearSnapCycle(for: window)
+        appendFrame(frame, desktopID: desktopID, for: window)
+    }
+
+    private mutating func appendFrame(_ frame: CGRect, desktopID: UInt64?, for window: WindowIdentity) {
         frameChanges.append(FrameChange(window: window, frame: frame, desktopID: desktopID))
         if frameChanges.count > Self.frameLimit {
             frameChanges.removeFirst(frameChanges.count - Self.frameLimit)
@@ -96,11 +100,24 @@ package struct WindowHistory: Codable, Equatable {
     }
 
     package func snapCycle(for window: WindowIdentity) -> SnapCycleProgress? {
-        snapCycles.first { $0.window == window }
+        snapCycles.last { $0.window == window }
     }
 
-    package mutating func recordSnapCycle(_ progress: SnapCycleProgress) {
-        clearSnapCycle(for: progress.window)
+    package func recentSnap(_ side: SnapSettings.Placement, on desktopID: UInt64, in bounds: CGRect, now: Date = Date())
+        -> SnapCycleProgress?
+    {
+        guard let last = snapCycles.last(where: { $0.command.placement == side && $0.desktopID == desktopID && $0.bounds == bounds }),
+            let time = last.snappedAt, (0..<180).contains(now.timeIntervalSince(time))
+        else { return nil }
+        return last
+    }
+
+    package mutating func recordSnapCycle(_ progress: SnapCycleProgress, from original: CGRect? = nil) {
+        if let original, original != progress.applied {
+            appendFrame(original, desktopID: nil, for: progress.window)
+        }
+        // Only the latest entry for a window drives cycling. Keep its other sides for smart snaps.
+        snapCycles.removeAll { $0.window == progress.window && $0.command.placement == progress.command.placement }
         snapCycles.append(progress)
         if snapCycles.count > Self.frameLimit { snapCycles.removeFirst() }
     }
@@ -124,7 +141,7 @@ extension WindowHistory {
         }
     }
 
-    private enum LegacyKey: String, CodingKey { case lastSnapCycle, previousFocus }
+    private enum LegacyKey: String, CodingKey { case previousFocus }
 
     package init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -135,11 +152,7 @@ extension WindowHistory {
             recentFocus = [previous]
         }
         focusStackTraversal = try? values.decode(FocusStackTraversal.self, forKey: .focusStackTraversal)
-        if let entries = try? values.decode([Entry<SnapCycleProgress>].self, forKey: .snapCycles) {
-            snapCycles = entries.compactMap(\.value)
-        } else if let legacy = try? decoder.container(keyedBy: LegacyKey.self).decode(SnapCycleProgress.self, forKey: .lastSnapCycle) {
-            snapCycles = [legacy]
-        }
+        snapCycles = (try? values.decode([Entry<SnapCycleProgress>].self, forKey: .snapCycles))?.compactMap(\.value) ?? []
         previewAccessRequestPID = try? values.decode(pid_t.self, forKey: .previewAccessRequestPID)
     }
 }

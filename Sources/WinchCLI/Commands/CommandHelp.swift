@@ -194,13 +194,17 @@ enum CommandHelp: String, CaseIterable {
 
                 Options
                   -fill         Use the full width for up or down.
-                  -cycle        Cycle size on sides or center.
+                  -cycle        Cycle sides or center through ½, ⅔, ¾, ¼, ⅓.
+                                Moving or resizing resets the cycle.
+                  -smart        Match the opposite snap. A newer split changes
+                                the cycle only if the matching size changes.
+                                Each side lasts 3 minutes per Space and display.
                   -gap POINTS   Leave space between tiles in whole points.
 
                 \(Self.arrangement)
 
                 Example
-                  winch snap left -cycle thirds -gap 12 -smooth 100
+                  winch snap left -smart -cycle thirds -gap 12 -smooth 100
                 """
         case .grow, .shrink:
             details = """

@@ -5,6 +5,28 @@ import Testing
 @testable import Winch
 @testable import WinchCLI
 
+extension SnapCommand {
+    func frame(in bounds: CGRect, from original: CGRect? = nil) -> CGRect? {
+        target(in: bounds, from: original, for: nil, history: WindowHistory(), desktopID: nil)?.frame
+    }
+}
+
+extension WindowHistory {
+    fileprivate mutating func snap(
+        _ command: SnapCommand, in bounds: CGRect, from original: CGRect? = nil,
+        for window: WindowIdentity = WindowIdentity(pid: 1, id: 1, launchedAt: .distantPast),
+        desktopID: UInt64 = 1, applied: CGRect? = nil, now: Date = Date()
+    ) throws -> CGRect {
+        let current = original ?? snapCycle(for: window)?.applied ?? bounds
+        let next = try #require(command.target(in: bounds, from: current, for: window, history: self, desktopID: desktopID))
+        recordSnapCycle(
+            .init(
+                window: window, command: command.settings, bounds: bounds,
+                fraction: next.fraction, applied: applied ?? next.frame, desktopID: desktopID, now: now), from: current)
+        return next.frame
+    }
+}
+
 @Test(arguments: [
     ("left", CGRect(x: -401, y: 24, width: 400, height: 601)),
     ("center", CGRect(x: -200.5, y: 24, width: 400, height: 601)),
@@ -25,6 +47,8 @@ func snapsToTheRequestedRegion(_ placement: String, _ expected: CGRect) throws {
 }
 
 @Test(arguments: [
+    ["snap", "fill", "-smart"], ["snap", "center", "-smart"], ["snap", "bottomLeft", "-smart"],
+    ["snap", "left", "-smart", "--smart"],
     ["snap"], ["snap", "top"], ["snap", "right", "-step", "20"], ["undo", "left"],
     ["snap", "left", "-cycle", "fifths"], ["snap", "fill", "-cycle"],
     ["snap", "topLeft", "-cycle", "thirds"], ["snap", "right", "-cycle", "--cycle"],
@@ -44,21 +68,23 @@ func rejectsInvalidSnapAndUndoArguments(_ arguments: [String]) {
 }
 
 @Test(arguments: [
-    (["left", "-cycle"], [400.0, 600.0, 800.0, 900.0, 300.0], false),
-    (["right", "-cycle", "all"], [400.0, 600.0, 800.0, 900.0, 300.0], true),
-    (["right", "-cycle", "thirds"], [600.0, 800.0, 400.0], true),
-    (["left", "--cycle", "fourths"], [600.0, 900.0, 300.0], false),
+    (["left", "-cycle"], [600.0, 800.0, 900.0, 300.0, 400.0]),
+    (["right", "-cycle", "all"], [600.0, 800.0, 900.0, 300.0, 400.0]),
+    (["up", "-cycle", "thirds"], [600.0, 800.0, 400.0]),
+    (["down", "--cycle", "fourths"], [600.0, 900.0, 300.0]),
 ])
-func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ fromRight: Bool) throws {
+func cyclesThroughSizesAndWraps(_ arguments: [String], _ sizes: [CGFloat]) throws {
     let command = try #require(SnapCommand(arguments: arguments[...]))
-    let bounds = CGRect(x: -1200, y: 30, width: 1200, height: 800)
-    var current = CGRect(x: -900, y: 120, width: 600, height: 500)
-
-    for width in widths + widths.prefix(1) {
-        let target = try #require(command.frame(in: bounds, from: current))
-        let x = fromRight ? bounds.maxX - width : bounds.minX
-        #expect(target == CGRect(x: x, y: bounds.minY, width: width, height: bounds.height))
-        current = target
+    let bounds = CGRect(x: -1200, y: 30, width: 1200, height: 1200)
+    var history = WindowHistory()
+    for size in sizes + sizes.prefix(1) {
+        let target = try history.snap(command, in: bounds)
+        switch arguments[0] {
+        case "left": #expect(target.width == size && target.minX == bounds.minX)
+        case "right": #expect(target.width == size && target.maxX == bounds.maxX)
+        case "up": #expect(target.height == size && target.minY == bounds.minY)
+        default: #expect(target.height == size && target.maxY == bounds.maxY)
+        }
     }
 }
 
@@ -82,18 +108,17 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
     #expect(fill.frame(in: bounds) == CGRect(x: -390, y: 24, width: 779, height: 590))
 }
 
-@Test func recognizesARoundedCycleFrameWithAGap() throws {
-    let command = try #require(SnapCommand(arguments: ["right", "--gap", "11", "-cycle"]))
-    let bounds = CGRect(x: 0, y: 24, width: 801, height: 600)
-    let third = try #require(command.frame(in: bounds))
-    #expect(third == CGRect(x: 539.5, y: 24, width: 250.5, height: 589))
-    let rounded = CGRect(x: 406, y: 24, width: 384, height: 589)
-    #expect(
-        command.frame(in: bounds, from: rounded)
-            == CGRect(x: 272.5, y: 24, width: 517.5, height: 589))
-
-    let moved = rounded.offsetBy(dx: 40, dy: 0)
-    #expect(command.frame(in: bounds, from: moved) == third)
+@Test(arguments: ["left", "center", "right", "up", "down"])
+func onlyRecordedSnapsAdvanceTheCycle(_ side: String) throws {
+    let command = try #require(SnapCommand(arguments: [side, "-cycle", "-gap", "8"]))
+    let bounds = CGRect(x: 0, y: 24, width: 1200, height: 900)
+    let half = try #require(command.frame(in: bounds))
+    var history = WindowHistory()
+    #expect(try history.snap(command, in: bounds, from: half) == half)
+    let larger = try history.snap(command, in: bounds)
+    #expect(larger != half)
+    let moved = larger.offsetBy(dx: 1, dy: 1)
+    #expect(try history.snap(command, in: bounds, from: moved) == command.frame(in: bounds, from: moved))
 }
 
 @Test func rejectsAGapThatLeavesNoRoomForASnapRegion() throws {
@@ -108,107 +133,30 @@ func cyclesThroughWidthsAndWraps(_ arguments: [String], _ widths: [CGFloat], _ f
     #expect(!framesMatch(requested, CGRect(x: 125, y: 81, width: 600, height: 399)))
 }
 
-@Test func cyclesWindowsWithAppConstrainedFrames() throws {
-    let bounds = CGRect(x: 0, y: 39, width: 1800, height: 1130)
-    let left = try #require(SnapCommand(arguments: ["left", "-cycle"]))
-    let right = try #require(SnapCommand(arguments: ["right", "-cycle"]))
-    let leftFrame = CGRect(x: 0, y: 39, width: 1205, height: 1120)
-    let rightFrame = CGRect(x: 905, y: 39, width: 885, height: 1120)
-
-    #expect(left.frame(in: bounds, from: leftFrame) == CGRect(x: 0, y: 39, width: 1350, height: 1130))
-    #expect(right.frame(in: bounds, from: rightFrame) == CGRect(x: 600, y: 39, width: 1200, height: 1130))
-}
-
 @Test func cyclesCenteredWidthsWithAGapAndKeepsTheMidpoint() throws {
     let command = try #require(SnapCommand(arguments: ["center", "-cycle", "thirds", "-gap", "11"]))
     let bounds = CGRect(x: -401, y: 24, width: 801, height: 601)
-    var current = CGRect(x: -320, y: 100, width: 400, height: 300)
+    var history = WindowHistory()
 
     for width: CGFloat in [389, 523, 256, 389] {
-        let frame = try #require(command.frame(in: bounds, from: current))
+        let frame = try history.snap(command, in: bounds)
         #expect(frame.width == width)
         #expect(frame.midX == bounds.midX)
         #expect(frame.minY == bounds.minY)
         #expect(bounds.maxY - frame.maxY == 11)
-        current = frame
     }
 }
 
-@Test func advancesPastAClampedStepToAReachableWidth() throws {
-    let command = try #require(SnapCommand(arguments: ["left", "-cycle"]))
-    let bounds = CGRect(x: 0, y: 0, width: 1800, height: 1000)
-    let launch = Date(timeIntervalSince1970: 12345)
-    let window = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
-    let anotherWindow = WindowIdentity(pid: 100, id: 2, launchedAt: launch)
-    let quarter = try #require(
-        command.frame(
-            in: bounds, from: CGRect(x: 0, y: 0, width: 1350, height: 1000)
-        ))
-    let clamped = CGRect(x: 0, y: 0, width: 520, height: 1000)
-    let progress = SnapCycleProgress(
-        window: window, command: command.settings, bounds: bounds, requested: quarter, applied: clamped
-    )
-
-    #expect(quarter.width == 450)
-    #expect(command.frame(in: bounds, from: clamped, for: window, continuing: progress)?.width == 600)
-    #expect(command.frame(in: bounds, from: clamped, for: anotherWindow, continuing: progress)?.width == 600)
-    #expect(
-        command.frame(
-            in: bounds, from: clamped.offsetBy(dx: 30, dy: 0), for: window, continuing: progress
-        )?.width == 600)
-}
-
 @Test(arguments: ["up", "down"])
-func cyclesHeightsFromHalfAndWraps(_ placement: String) throws {
-    let bounds = CGRect(x: -801, y: -1224, width: 801, height: 1200)
-    let presets: [([String], [CGFloat])] = [
-        ([], [600, 800, 900, 300, 400]),
-        (["all"], [600, 800, 900, 300, 400]),
-        (["thirds"], [600, 800, 400]),
-        (["fourths"], [600, 900, 300]),
-    ]
-    for (preset, heights) in presets {
-        let arguments = [placement, "-cycle"] + preset
-        let command = try #require(SnapCommand(arguments: arguments[...]))
-        let column = CGRect(x: -687.5, y: -912, width: 365.5, height: 515)
-        var current = column
-        for height in heights + heights.prefix(1) {
-            let frame = try #require(command.frame(in: bounds, from: current))
-            let y = placement == "up" ? bounds.minY : bounds.maxY - height
-            #expect(frame == CGRect(x: column.minX, y: y, width: column.width, height: height))
-            current = frame
-        }
-    }
-}
-
-@Test func verticalTilesShareOddGapsAndComplementarySplits() throws {
-    let bounds = CGRect(x: -401, y: 24, width: 801, height: 601)
-    let up = try #require(SnapCommand(arguments: ["up", "-cycle", "-gap", "11"]))
-    let down = try #require(SnapCommand(arguments: ["down", "-gap", "11", "-cycle", "thirds"]))
-    let column = CGRect(x: -390, y: 24, width: 779, height: 590)
-    let top = try #require(up.frame(in: bounds, from: column))
-    let bottom = try #require(down.frame(in: bounds, from: column))
-    #expect(top == CGRect(x: -390, y: 24, width: 779, height: 294.5))
-    #expect(bottom == CGRect(x: -390, y: 329.5, width: 779, height: 284.5))
-    let twoThirds = try #require(up.frame(in: bounds, from: top.integral))
-    let lowerTwoThirds = try #require(down.frame(in: bounds, from: bottom.integral))
-    let lowerThird = try #require(down.frame(in: bounds, from: lowerTwoThirds))
-    #expect(twoThirds.height == 394.5)
-    #expect(lowerThird.minY - twoThirds.maxY == 11)
-    #expect(down.frame(in: bounds, from: bottom.offsetBy(dx: 0, dy: -40)) == bottom)
-    #expect(down.frame(in: CGRect(x: 0, y: 0, width: 800, height: 45)) == nil)
-}
-
-@Test(arguments: ["up", "down"])
-func verticalCycleRemembersAHeightClampedByTheApp(_ placement: String) throws {
+func verticalCycleKeepsTheWidthRoundedByTheApp(_ placement: String) throws {
     let command = try #require(SnapCommand(arguments: [placement, "-cycle"]))
     let bounds = CGRect(x: 0, y: 24, width: 800, height: 1200)
-    let window = WindowIdentity(pid: 100, id: 1, launchedAt: Date(timeIntervalSince1970: 12345))
-    let half = try #require(command.frame(in: bounds))
-    let clamped = CGRect(x: 0, y: placement == "up" ? 24 : 524, width: 800, height: 700)
-    let progress = SnapCycleProgress(window: window, command: command.settings, bounds: bounds, requested: half, applied: clamped)
-    #expect(command.frame(in: bounds, from: clamped, for: window, continuing: progress)?.height == 800)
-    #expect(command.frame(in: bounds, from: clamped) == half)
+    let column = CGRect(x: 50, y: 24, width: 599, height: 900)
+    let clamped = CGRect(x: 50, y: placement == "up" ? 24 : 524, width: 600, height: 700)
+    var history = WindowHistory()
+    _ = try history.snap(command, in: bounds, from: column, applied: clamped)
+    let next = try history.snap(command, in: bounds)
+    #expect(next.height == 800 && next.width == 600)
 }
 
 @Test(arguments: [("left", "up", "topLeft"), ("right", "down", "bottomRight")])
@@ -222,7 +170,9 @@ func verticalSnapsPreserveHorizontalGaps(_ side: String, _ direction: String, _ 
     let half = try #require(vertical.frame(in: bounds, from: column))
     #expect(half == combined.frame(in: bounds))
     #expect(vertical.frame(in: bounds, from: half) == half)
-    let next = try #require(cycle.frame(in: bounds, from: half))
+    var history = WindowHistory()
+    #expect(try history.snap(cycle, in: bounds, from: half) == half)
+    let next = try history.snap(cycle, in: bounds)
     #expect(next.height > half.height)
     #expect(next.minX == column.minX)
     #expect(next.width == column.width)
@@ -238,9 +188,10 @@ func verticalFillSpansTheDisplayAndCyclesWithinMargins(_ placement: String) thro
     let cycle = try #require(SnapCommand(arguments: [placement, "-cycle", "-fill", "-gap", "12"]))
     let narrow = try #require(SnapCommand(arguments: [placement, "-gap", "12", "-cycle"]))
     let halfColumn = try #require(narrow.frame(in: bounds, from: column))
+    var history = WindowHistory()
     var current = halfColumn
     for height: CGFloat in [600, 800, 900, 300, 400, 600] {
-        let target = try #require(cycle.frame(in: bounds, from: current))
+        let target = try history.snap(cycle, in: bounds, from: current)
         let y = placement == "up" ? bounds.minY : bounds.maxY - height + 6
         #expect(target == CGRect(x: -789, y: y, width: 777, height: height - (placement == "up" ? 6 : 18)))
         current = target
@@ -255,4 +206,61 @@ func verticalFillSpansTheDisplayAndCyclesWithinMargins(_ placement: String) thro
     let saved = Data(#"{"placement":"left","cycle":"all","gap":8}"#.utf8)
     let command = try #require(SnapCommand(arguments: ["left", "-cycle", "-gap", "8"]))
     #expect(try JSONDecoder().decode(SnapSettings.self, from: saved) == command.settings)
+}
+
+@Test(arguments: [("left", "right"), ("right", "left"), ("up", "down"), ("down", "up")])
+func onlyANewerChangedSplitInterruptsCycling(_ side: String, _ opposite: String) throws {
+    let a = WindowIdentity(pid: 1, id: 1, launchedAt: .distantPast)
+    let b = WindowIdentity(pid: 2, id: 2, launchedAt: .distantPast)
+    let bounds = CGRect(x: -301, y: 24, width: 1201, height: 901)
+    let first = try #require(SnapCommand(arguments: [side, "-smart", "-cycle", "-gap", "11"]))
+    let second = try #require(SnapCommand(arguments: [opposite, "-smart", "-cycle", "-gap", "11"]))
+    let time = Date().addingTimeInterval(-10)
+    var history = WindowHistory()
+    _ = try history.snap(first, in: bounds, for: a, now: time)
+    let twoThirds = try history.snap(first, in: bounds, for: a, now: time.addingTimeInterval(1))
+    let third = try history.snap(second, in: bounds, for: b, now: time.addingTimeInterval(2))
+    switch side {
+    case "left": #expect(third.minX - twoThirds.maxX == 11)
+    case "right": #expect(twoThirds.minX - third.maxX == 11)
+    case "up": #expect(third.minY - twoThirds.maxY == 11)
+    default: #expect(twoThirds.minY - third.maxY == 11)
+    }
+    // An unchanged split lets A advance. B then picks up the new complement once.
+    _ = try history.snap(first, in: bounds, for: a, now: time.addingTimeInterval(3))
+    #expect(history.snapCycle(for: a)?.fraction == .threeQuarters)
+    _ = try history.snap(second, in: bounds, for: b, now: time.addingTimeInterval(4))
+    #expect(history.snapCycle(for: b)?.fraction == .quarter)
+    #expect(try history.snap(second, in: bounds, for: b) == third)
+    #expect(try history.snap(second, in: bounds, for: b) == second.frame(in: bounds))
+}
+
+@Test func changingDesktopStartsWithTheLocalSplitEvenAtTheSameFrame() throws {
+    let a = WindowIdentity(pid: 1, id: 1, launchedAt: .distantPast)
+    let b = WindowIdentity(pid: 1, id: 2, launchedAt: .distantPast)
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 900)
+    let left = try #require(SnapCommand(arguments: ["left", "-cycle"]))
+    let right = try #require(SnapCommand(arguments: ["right", "-smart", "-cycle"]))
+    var history = WindowHistory()
+    _ = try history.snap(left, in: bounds, for: a)
+    _ = try history.snap(left, in: bounds, for: a)
+    #expect(try history.snap(right, in: bounds, for: b, desktopID: 2).width == 600)
+    #expect(try history.snap(right, in: bounds, for: b, desktopID: 1).width == 400)
+}
+
+@Test func smartSnapRemembersEachSideAndRespectsThePreset() throws {
+    let a = WindowIdentity(pid: 1, id: 1, launchedAt: .distantPast)
+    let b = WindowIdentity(pid: 1, id: 2, launchedAt: .distantPast)
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 900)
+    let left = try #require(SnapCommand(arguments: ["left", "-cycle"]))
+    let up = try #require(SnapCommand(arguments: ["up"]))
+    let right = try #require(SnapCommand(arguments: ["right", "-smart"]))
+    let thirds = try #require(SnapCommand(arguments: ["right", "-smart", "-cycle", "thirds"]))
+    var history = WindowHistory()
+    for _ in 1...3 { _ = try history.snap(left, in: bounds, for: a) }
+    _ = try history.snap(up, in: bounds, for: a)
+    #expect(try history.snap(thirds, in: bounds, for: b).width == 600)
+    #expect(try history.snap(right, in: bounds, for: b).width == 300)
+    #expect(try history.snap(right, in: bounds, for: b).width == 300)
+    #expect(try history.snap(right, in: bounds, for: a).width == 600)
 }

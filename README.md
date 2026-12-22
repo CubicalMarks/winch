@@ -377,7 +377,7 @@ winch snap bottomLeft
 winch snap bottomRight
 winch snap fill
 winch snap center -cycle thirds
-winch snap right -cycle -gap 12
+winch snap right -smart -cycle -gap 12
 winch snap down -cycle -gap 12
 winch snap topLeft -gap 12
 ```
@@ -386,12 +386,26 @@ winch snap topLeft -gap 12
 
 Repeat a snap with `-cycle` to change the width or height.
 
-- `-cycle` or `-cycle all` for left, center and right — ⅓ → ½ → ⅔ → ¾ → ¼
-- `-cycle` or `-cycle all` for up and down — ½ → ⅔ → ¾ → ¼ → ⅓
+- `-cycle` or `-cycle all` — ½ → ⅔ → ¾ → ¼ → ⅓
 - `-cycle thirds` — ½ → ⅔ → ⅓
 - `-cycle fourths` — ½ → ¾ → ¼
 
-Winch matches the current frame to a step or starts at the first step. It remembers the requested step even if the app limits the window size.
+A fresh cycle starts at ½, even if you already arranged the window at that size by hand. Repeating the same snap advances from the last step Winch recorded for that window, even if the app limited its size. Moving or resizing the window resets the cycle.
+
+Add `-smart` to pair two windows. With the starter shortcuts, press **Control–Option–1** twice to give Codex the left two thirds. Focus Firefox and press **Control–Option–3** once to give it the remaining third.
+
+```sh
+winch snap left -smart -cycle
+winch snap left -smart -cycle
+# Focus the other window.
+winch snap right -smart
+```
+
+Winch remembers each direction independently for three minutes on the same Space and display. If the last left snap was ⅔, each new window you snap right with `-smart` starts at ⅓. Repeat with `-cycle` to advance that window through ½, ⅔ and so on. Snapping right leaves the left split and its timer unchanged.
+
+If you change the left window from ⅔ to ¾, the next right snap adjusts its partner to ¼. Press again to cycle to ⅓. A newer snap on the opposite side only interrupts the cycle when the complementary size changes.
+
+The same applies to up and down. Only the window taking the remaining space needs `-smart`. If the opposite snap belongs to the same window, has expired or falls outside the chosen preset, normal snapping applies.
 
 `-gap` sets spacing in whole screen points and defaults to 0. `-gap 12` leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For `up` and `down`, the gap applies only vertically unless you add `-fill`, which also applies the left and right margins.
 
