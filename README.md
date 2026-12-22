@@ -34,6 +34,8 @@ After first-time setup from Finder, Terminal stays open at a shell prompt. Try `
 
 Open **Winch.app** or run `winch-manage` in an interactive terminal to use the same menu. You can edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.
 
+Choose **Edit shortcuts** or run `winch-hotkey -edit` to record shortcuts, configure Winch actions or enter shell commands. Use `winch-hotkey -edit-cli` to open the [same file](docs/winch-hotkey.md#edit-shortcuts) in your preferred text editor. Both accept `-config PATH`.
+
 Choose **Check for updates** to compare your version with the latest stable release on GitHub. Winch checks only when asked. You can open the release notes or choose **Update Winch** to install a newer version. Development builds get the same offer when the stable release has a higher version number.
 
 Winch verifies the archive checksum and Developer ID signatures, replaces the app in its current folder and reloads the listener if loaded. If setup fails, Winch restores the previous app. You can also replace Winch.app using the disk image and open it again.

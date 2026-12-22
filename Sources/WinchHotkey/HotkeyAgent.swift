@@ -12,15 +12,15 @@ enum HotkeyAgent {
         URL(fileURLWithPath: home).appending(path: "Library/LaunchAgents/\(label).plist")
     }
 
-    static func configPath() throws -> String {
+    static func configPath(forEditing: Bool = false) throws -> String {
         if FileManager.default.fileExists(atPath: file.path) {
-            return try configPath(for: file)
+            return try configPath(for: file, forEditing: forEditing)
         }
         return HotkeyConfiguration.lookup(environment: ProcessInfo.processInfo.environment).file.path
     }
 
     // Editing, installation and reload must all use the job's settings.
-    static func configPath(for file: URL) throws -> String {
+    static func configPath(for file: URL, forEditing: Bool = false) throws -> String {
         guard let data = try? Data(contentsOf: file),
             let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
             plist["Label"] as? String == label,
@@ -33,6 +33,7 @@ enum HotkeyAgent {
         else { throw HotkeyError("Check the shortcut arguments and environment in \(file.path).") }
         guard let program = plist["Program"] as? String ?? arguments.first,
             URL(fileURLWithPath: program).resolvingSymlinksInPath() == executable.resolvingSymlinksInPath()
+                || (forEditing && URL(fileURLWithPath: program).lastPathComponent == "winch-hotkey")
         else { throw HotkeyError("The login agent uses a different executable. Run -reload with that copy of winch-hotkey.") }
 
         let workingDirectory = URL(fileURLWithPath: plist["WorkingDirectory"] as? String ?? "/", isDirectory: true)

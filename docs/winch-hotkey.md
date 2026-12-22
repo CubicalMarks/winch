@@ -53,6 +53,27 @@ Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the f
 - Each matched press starts a command. Holding the shortcut repeats it at the macOS key-repeat rate. Config errors include the file and line number.
 - Commands run asynchronously with `/bin/sh -c`, inherit the listener's environment and working directory, and get empty stdin. Keep `winch` and `winch-switch` on the listener's `PATH` or use absolute executable paths.
 
+## Edit shortcuts
+
+Choose **Edit shortcuts** in Winch.app or run `winch-hotkey -edit`. Click a row to edit it, use its switch to enable or disable it, or hover over it to reveal the duplicate and remove buttons. If two commands share a shortcut, enabling one offers to disable the other. Disabling a binding comments it out with `#`. Comments, blank lines and untouched bindings keep their formatting.
+
+Use **↑** and **↓** to select a shortcut, **Return** to edit it, and **Space** to enable or disable it. Press **⌘N** to add a shortcut, **⌘D** to duplicate the selected shortcut, or **⌘⌫** to remove it. Changes stay in the editor until you save. Press **⌘F** to search. From the search field, press **↓** to select the first result or **Return** to edit it.
+
+Adding or duplicating a shortcut starts recording automatically. To change an existing shortcut, click its keycaps in the editor. The keycaps light up as you type. Release the key to accept it. Escape, clicking elsewhere or switching away cancels recording and keeps the previous binding. Recording requires Accessibility access. To enter a binding without recording, copy text such as `ctrl + alt - 1`, then right-click the keycaps and choose **Paste Shortcut**.
+
+Choose an action and adjust its options while watching the generated command. Select **Shell command** to edit the command directly. Commands the controls cannot reproduce exactly open as shell commands.
+
+**Save** checks for duplicate shortcuts and shell syntax errors, requires at least one enabled shortcut and checks for external edits before replacing the file. **Save & Reload** also restarts the registered login listener when it uses this executable and file. Restart a foreground listener manually.
+
+Run `winch-hotkey -edit-cli` to use `$VISUAL`, then `$EDITOR`, falling back to `vi`. Your text editor controls saving. Run `winch-hotkey -reload` afterwards to check the file and restart a registered listener.
+
+Both editors use the login agent’s file when installed, otherwise the shell’s XDG search path. To work on another file, supply its path explicitly.
+
+```sh
+winch-hotkey -edit -config ./hotkeys.conf
+winch-hotkey -edit-cli -config ./hotkeys.conf
+```
+
 ## Identify a shortcut
 
 - `winch-hotkey -watch` opens the key inspector. Hold modifiers to see them light up, then press a key. The full shortcut stays visible after release. Click the copy button to copy the binding. A checkmark confirms the copy. Clicking away pauses inspection.

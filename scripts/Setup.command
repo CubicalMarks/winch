@@ -357,7 +357,7 @@ manage() {
         IFS= read -r choice <&3 || exit 0
         case "$choice" in
             1) select_config || continue
-               if [ -f "$config" ]; then open -e "$config"; else configure_shortcuts || continue; fi ;;
+               if [ -f "$config" ]; then "$tools/winch-hotkey" -edit || continue; else configure_shortcuts || continue; fi ;;
             2) if "$tools/winch-hotkey" -reload; then check_listener; fi ;;
             3) manage_startup ;;
             4) if loaded; then check_listener; else echo "Start shortcuts first to check listener permissions."; fi
