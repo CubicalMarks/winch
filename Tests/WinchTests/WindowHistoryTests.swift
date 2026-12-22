@@ -135,7 +135,7 @@ import Testing
     let command = try #require(SnapCommand(arguments: ["left", "-cycle"]))
     let progress = SnapCycleProgress(
         window: first, command: command.settings, bounds: CGRect(x: 0, y: 0, width: 1800, height: 1000),
-        requested: original, applied: intermediate
+        fraction: .half, applied: intermediate
     )
     history.recordSnapCycle(progress)
     try storage.save(history)
@@ -182,28 +182,19 @@ import Testing
     let snap = try #require(SnapCommand(arguments: ["up", "-fill", "-cycle", "-gap", "8"]))
     history.recordSnapCycle(
         SnapCycleProgress(
-            window: second, command: snap.settings, bounds: frame, requested: frame, applied: frame
+            window: second, command: snap.settings, bounds: frame, fraction: .half, applied: frame
         ))
 
     let data = try JSONEncoder().encode(history)
     #expect(try JSONDecoder().decode(WindowHistory.self, from: data) == history)
     var record = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    var progress = try #require((record.removeValue(forKey: "snapCycles") as? [[String: Any]])?.first)
-    record["lastSnapCycle"] = progress
+    var progress = try #require((record["snapCycles"] as? [[String: Any]])?.first)
+    // Older versions recorded the requested frame instead of the cycle fraction.
+    progress["requested"] = progress["applied"]
+    progress["fraction"] = nil
+    record["snapCycles"] = [progress]
     let legacy = try JSONSerialization.data(withJSONObject: record)
-    #expect(try JSONDecoder().decode(WindowHistory.self, from: legacy) == history)
-    var command = try #require(progress["command"] as? [String: Any])
-    command["placement"] = "futurePlacement"
-    progress["command"] = command
-    record["lastSnapCycle"] = progress
-    let newer = try JSONSerialization.data(withJSONObject: record)
-    let recovered = try JSONDecoder().decode(WindowHistory.self, from: newer)
-    #expect(recovered == expected)
-    #expect(recovered.snapCycles.isEmpty)
-
-    record["lastSnapCycle"] = "malformed"
-    let malformed = try JSONSerialization.data(withJSONObject: record)
-    #expect(try JSONDecoder().decode(WindowHistory.self, from: malformed) == expected)
+    #expect(try JSONDecoder().decode(WindowHistory.self, from: legacy) == expected)
 }
 
 @Test func historySkipsUnreadableEntriesAndKeepsTheirNeighborsInOrder() throws {
@@ -262,18 +253,17 @@ import Testing
 func constrainedWindowsAdvanceIndependentlyAcrossBatches(_ side: String) throws {
     let command = try #require(SnapCommand(arguments: [side, "-cycle"]))
     let bounds = CGRect(x: 0, y: 0, width: 1200, height: 900)
-    let third = try #require(command.frame(in: bounds))
     let clamped = CGRect(x: side == "left" ? 0 : 740, y: 0, width: 460, height: 900)
     let first = WindowIdentity(pid: 100, id: 1, launchedAt: Date(timeIntervalSince1970: 12345))
     let second = WindowIdentity(pid: 100, id: 2, launchedAt: first.launchedAt)
     var history = WindowHistory()
     for window in [first, second] {
-        history.recordSnapCycle(.init(window: window, command: command.settings, bounds: bounds, requested: third, applied: clamped))
+        history.recordSnapCycle(.init(window: window, command: command.settings, bounds: bounds, fraction: .half, applied: clamped))
     }
     history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
     for window in [first, second] {
-        let next = command.frame(in: bounds, from: clamped, for: window, continuing: history.snapCycle(for: window))
-        #expect(next?.width == 600)
+        let next = command.target(in: bounds, from: clamped, for: window, history: history, desktopID: nil)?.frame
+        #expect(next?.width == 800)
         history.recordFrame(clamped, for: window)
         #expect(history.snapCycle(for: window) == nil)
     }
@@ -290,7 +280,8 @@ func constrainedWindowsAdvanceIndependentlyAcrossBatches(_ side: String) throws 
         let window = WindowIdentity(pid: 12345, id: UInt32(id), launchedAt: Date(timeIntervalSince1970: 12345))
         history.recordFrame(frame, desktopID: 5, for: window)
         history.recordFocus(from: nil, to: window)
-        history.recordSnapCycle(.init(window: window, command: settings, bounds: frame, requested: frame, applied: frame))
+        history.recordSnapCycle(
+            .init(window: window, command: settings, bounds: frame, fraction: .half, applied: frame, desktopID: 5, now: window.launchedAt))
     }
     try storage.save(history)
     var saved = storage.load()
@@ -300,4 +291,28 @@ func constrainedWindowsAdvanceIndependentlyAcrossBatches(_ side: String) throws 
     for progress in history.snapCycles {
         #expect(saved.popChange(for: progress.window)?.frame == frame)
     }
+}
+
+@Test func recentSnapsAreScopedToTheDesktopAndDisplayAndExpire() throws {
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let other = bounds.offsetBy(dx: 1200, dy: 0)
+    let now = Date(timeIntervalSince1970: 12345)
+    let settings = SnapSettings(placement: .left, cycle: .all, gap: 0)
+    var history = WindowHistory()
+    for (index, display) in [bounds, bounds, other].enumerated() {
+        let window = WindowIdentity(pid: 1, id: UInt32(index + 1), launchedAt: now)
+        history.recordSnapCycle(
+            .init(
+                window: window, command: settings, bounds: display, fraction: .half, applied: display,
+                desktopID: index == 1 ? 2 : 1, now: now))
+    }
+    let right = SnapSettings(placement: .right, cycle: .all, gap: 0)
+    history.recordSnapCycle(
+        .init(
+            window: .init(pid: 1, id: 4, launchedAt: now), command: right, bounds: bounds,
+            fraction: .half, applied: bounds, desktopID: 1, now: now.addingTimeInterval(60)))
+    history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
+    #expect(history.recentSnap(.left, on: 1, in: bounds, now: now.addingTimeInterval(179))?.window.id == 1)
+    #expect(history.recentSnap(.left, on: 1, in: bounds, now: now.addingTimeInterval(180)) == nil)
+    #expect(history.recentSnap(.right, on: 1, in: bounds, now: now.addingTimeInterval(180))?.window.id == 4)
 }

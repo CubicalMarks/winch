@@ -395,18 +395,25 @@ winch snap bottomLeft
 winch snap bottomRight
 winch snap fill
 winch snap center -cycle thirds
-winch snap right -cycle -gap 12
+winch snap right -smart -cycle -gap 12
 winch snap down -cycle -gap 12
 winch snap topLeft -gap 12</code></pre></div>
 <p><code>left</code>, <code>center</code> and <code>right</code> use half the usable width and full height. <code>up</code> and <code>down</code> keep the window’s width and horizontal position and use half the usable height. Add <code>-fill</code> to <code>up</code> or <code>down</code> to span the usable width in one step. Corners take a quarter. <code>fill</code> uses the entire usable area. Apps may limit size or position.</p>
 <p>Repeat a snap with <code>-cycle</code> to change the width or height.</p>
 <ul>
-<li><code>-cycle</code> or <code>-cycle all</code> for left, center and right — ⅓ → ½ → ⅔ → ¾ → ¼</li>
-<li><code>-cycle</code> or <code>-cycle all</code> for up and down — ½ → ⅔ → ¾ → ¼ → ⅓</li>
+<li><code>-cycle</code> or <code>-cycle all</code> — ½ → ⅔ → ¾ → ¼ → ⅓</li>
 <li><code>-cycle thirds</code> — ½ → ⅔ → ⅓</li>
 <li><code>-cycle fourths</code> — ½ → ¾ → ¼</li>
 </ul>
-<p>Winch matches the current frame to a step or starts at the first step. It remembers the requested step even if the app limits the window size.</p>
+<p>A fresh cycle starts at ½, even if you already arranged the window at that size by hand. Repeating the same snap advances from the last step Winch recorded for that window, even if the app limited its size. Moving or resizing the window resets the cycle.</p>
+<p>Add <code>-smart</code> to pair two windows. With the starter shortcuts, press <strong>Control–Option–1</strong> twice to give Codex the left two thirds. Focus Firefox and press <strong>Control–Option–3</strong> once to give it the remaining third.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch snap left -smart -cycle
+winch snap left -smart -cycle
+# Focus the other window.
+winch snap right -smart</code></pre></div>
+<p>Winch remembers each direction independently for three minutes on the same Space and display. If the last left snap was ⅔, each new window you snap right with <code>-smart</code> starts at ⅓. Repeat with <code>-cycle</code> to advance that window through ½, ⅔ and so on. Snapping right leaves the left split and its timer unchanged.</p>
+<p>If you change the left window from ⅔ to ¾, the next right snap adjusts its partner to ¼. Press again to cycle to ⅓. A newer snap on the opposite side only interrupts the cycle when the complementary size changes.</p>
+<p>The same applies to up and down. Only the window taking the remaining space needs <code>-smart</code>. If the opposite snap belongs to the same window, has expired or falls outside the chosen preset, normal snapping applies.</p>
 <p><code>-gap</code> sets spacing in whole screen points and defaults to 0. <code>-gap 12</code> leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For <code>up</code> and <code>down</code>, the gap applies only vertically unless you add <code>-fill</code>, which also applies the left and right margins.</p>
 <h3 id="undo-a-window-change"><a href="#undo-a-window-change">Undo a window change</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch undo</code></pre></div>
@@ -465,7 +472,7 @@ winch snap topLeft -gap 12</code></pre></div>
 </tr>
 <tr>
 <td>Control–Option–1 / 2 / 3</td>
-<td>Snap left, center or right. Repeat to cycle widths</td>
+<td>Snap left, center or right. Opposite sides share the split. Repeat to cycle widths</td>
 </tr>
 <tr>
 <td>Control–Option–C</td>
@@ -539,12 +546,12 @@ ctrl + cmd - up      : ~/.local/bin/winch focus up
 ctrl + cmd - down    : ~/.local/bin/winch focus down
 ctrl + cmd - return  : ~/.local/bin/winch focus last
 
-ctrl + alt - 1        : ~/.local/bin/winch snap left -cycle -gap 8
+ctrl + alt - 1        : ~/.local/bin/winch snap left -smart -cycle -gap 8
 ctrl + alt - 2        : ~/.local/bin/winch snap center -cycle -gap 8
-ctrl + alt - 3        : ~/.local/bin/winch snap right -cycle -gap 8
+ctrl + alt - 3        : ~/.local/bin/winch snap right -smart -cycle -gap 8
 ctrl + alt - return   : ~/.local/bin/winch snap fill
 ctrl + alt - backspace : ~/.local/bin/winch undo</code></pre></div>
-<p>Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run <code>skhd --reload</code>.</p>
+<p>Press a snap shortcut again to cycle widths. For example, snap one window to the left two thirds, then snap another to the right. With <code>-smart</code>, it takes the remaining third. If skhd has not picked up your changes, run <code>skhd --reload</code>.</p>
 <h2 id="license"><a href="#license">License</a></h2>
 <h3>MIT License</h3>
 <p>Copyright (c) 2026 Marcus Libäck</p>

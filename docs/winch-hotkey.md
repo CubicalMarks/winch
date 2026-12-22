@@ -16,7 +16,7 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Control–Command–Return | Focus the previous window across Spaces, skipping minimized windows and hidden apps. Press again to switch back. |
 | Control–Option–Arrows | Move by 64 points |
 | Fn–Control–Arrows | Move the right or bottom edge by 56 points to resize |
-| Control–Option–1 / 2 / 3 | Snap left, center or right. Repeat to cycle widths |
+| Control–Option–1 / 2 / 3 | Snap left, center or right. Opposite sides share the split. Repeat to cycle widths |
 | Control–Option–C | Center without resizing |
 | Control–Option–Return | Fill the display |
 | Control–Option–Backspace | Undo the last window change |
@@ -120,11 +120,11 @@ ctrl + cmd - up      : ~/.local/bin/winch focus up
 ctrl + cmd - down    : ~/.local/bin/winch focus down
 ctrl + cmd - return  : ~/.local/bin/winch focus last
 
-ctrl + alt - 1        : ~/.local/bin/winch snap left -cycle -gap 8
+ctrl + alt - 1        : ~/.local/bin/winch snap left -smart -cycle -gap 8
 ctrl + alt - 2        : ~/.local/bin/winch snap center -cycle -gap 8
-ctrl + alt - 3        : ~/.local/bin/winch snap right -cycle -gap 8
+ctrl + alt - 3        : ~/.local/bin/winch snap right -smart -cycle -gap 8
 ctrl + alt - return   : ~/.local/bin/winch snap fill
 ctrl + alt - backspace : ~/.local/bin/winch undo
 ```
 
-Press a left, center, or right snap shortcut again to cycle widths. If skhd has not picked up your changes, run `skhd --reload`.
+Press a snap shortcut again to cycle widths. For example, snap one window to the left two thirds, then snap another to the right. With `-smart`, it takes the remaining third. If skhd has not picked up your changes, run `skhd --reload`.

@@ -244,7 +244,7 @@ Adjacent moves skip full-screen Spaces.
 Follow the focused window, or stay on the current Space when given IDs.
 .It Cm summon
 Center under the pointer without resizing.
-.It Cm snap Ar position Oo Fl fill Oc Oo Fl cycle Oo Ar preset Oc Oc Op Fl gap Ar points
+.It Cm snap Ar position Op Fl smart Op Fl fill Oo Fl cycle Oo Ar preset Oc Oc Op Fl gap Ar points
 Choose
 .Cm left , center , right , up , down , topLeft , topRight ,
 .Cm bottomLeft , bottomRight
@@ -259,15 +259,32 @@ sets spacing between tiles.
 Use
 .Fl cycle
 on sides or center to change size on repeated invocations.
+A fresh cycle starts at one half, even for a manually arranged half-size window.
+Repeating the same snap advances from the recorded step for that window.
+Moving or resizing the window resets the cycle.
 The default
 .Cm all
-cycles through thirds, halves, two thirds, three quarters and quarters.
-For up and down, the order is one half, two thirds, three quarters,
-one quarter and one third.
+cycles through one half, two thirds, three quarters, one quarter and one third.
 .Cm thirds
 cycles through halves, two thirds and thirds.
 .Cm fourths
 cycles through halves, three quarters and quarters.
+.Pp
+With
+.Fl smart ,
+start at the complementary size if another window was last snapped to
+the opposite side on this Space and display within three minutes.
+Winch remembers left, right, up and down independently.
+Snapping to one side does not restart the opposite side's timer.
+For example, after snapping a window to the left two thirds,
+.Cm snap right Fl smart
+starts each new window at the remaining third.
+With
+.Fl cycle ,
+the starting size must belong to the preset and repeated snaps
+continue from that size.
+A newer opposite snap interrupts the cycle only if it calls for a
+different complementary size in the preset.
 .It Cm grow Ns | Ns Cm shrink Ar axis Oo Fl step Ar points Oc Op Fl anchor Ar anchor
 Change the total width
 .Pq Cm horizontal

@@ -1,31 +1,29 @@
 import CoreGraphics
 import Winch
 
+extension SnapSettings.Placement {
+    fileprivate var opposite: Self? {
+        switch self {
+        case .left: .right
+        case .right: .left
+        case .up: .down
+        case .down: .up
+        default: nil
+        }
+    }
+}
+
 struct SnapCommand: Equatable {
     static let usage = """
-        winch snap POSITION [-fill] [-gap POINTS]
+        winch snap POSITION [-smart] [-fill] [-gap POINTS]
                             [-cycle [all|thirds|fourths]] [-smooth [MS]]
         """
 
-    private static let cycleFrameTolerance: CGFloat = 16
-
-    private enum Fraction: Int {
-        // Twelfths give the complementary fractions a common split coordinate.
-        case quarter = 3
-        case third = 4
-        case half = 6
-        case twoThirds = 8
-        case threeQuarters = 9
-
-        private static let unitsPerWhole = 12
-
-        func points(in length: CGFloat, complemented: Bool = false) -> CGFloat {
-            let units = complemented ? Self.unitsPerWhole - rawValue : rawValue
-            return (length * CGFloat(units) / CGFloat(Self.unitsPerWhole)).rounded(.down)
-        }
-    }
+    typealias Fraction = SnapSettings.Fraction
+    typealias Target = (frame: CGRect, fraction: Fraction)
 
     let settings: SnapSettings
+    private var smart = false
 
     private var isVertical: Bool {
         settings.placement == .up || settings.placement == .down
@@ -49,6 +47,9 @@ struct SnapCommand: Equatable {
                 } else {
                     cycle = .all
                 }
+            case "-smart", "--smart":
+                guard !smart, placement.opposite != nil else { return nil }
+                smart = true
             case "-fill":
                 guard !fillWidth, placement == .up || placement == .down else { return nil }
                 fillWidth = true
@@ -65,56 +66,48 @@ struct SnapCommand: Equatable {
         settings = SnapSettings(placement: placement, cycle: cycle, gap: gap ?? 0, fillWidth: fillWidth)
     }
 
-    func frame(
-        in bounds: CGRect, from original: CGRect? = nil,
-        for window: WindowIdentity? = nil, continuing progress: SnapCycleProgress? = nil
-    ) -> CGRect? {
-        let fractions: [Fraction] =
-            switch settings.cycle {
-            case .all where isVertical: [.half, .twoThirds, .threeQuarters, .quarter, .third]
-            case .all: [.third, .half, .twoThirds, .threeQuarters, .quarter]
-            case .thirds: [.half, .twoThirds, .third]
-            case .fourths: [.half, .threeQuarters, .quarter]
-            case nil: [.half]
-            }
-        let targets = fractions.compactMap { frame(in: bounds, from: original ?? bounds, fraction: $0) }
-        guard targets.count == fractions.count, let first = targets.first else { return nil }
-        guard settings.cycle != nil, let original else { return first }
-        if let progress, progress.window == window, progress.command == settings,
-            progress.bounds == bounds, progress.applied == original,
-            let current = targets.firstIndex(of: progress.requested)
-        {
-            return targets[(current + 1) % targets.count]
-        }
-
-        // A half-height column is not yet a full-width cycle step.
-        if settings.fillsWidth && abs(original.width - first.width) > Self.cycleFrameTolerance { return first }
-
-        // Apps may round the snapped dimension to a resize increment.
-        let dimension: KeyPath<CGRect, CGFloat> = isVertical ? \.height : \.width
-        let anchor = cycleAnchor(of: original)
-        func distance(_ index: Int) -> CGFloat {
-            abs(original[keyPath: dimension] - targets[index][keyPath: dimension])
-        }
-        let current = targets.indices.filter { index in
-            let target = targets[index]
-            return abs(anchor - cycleAnchor(of: target)) <= Self.cycleFrameTolerance
-                && distance(index) <= Self.cycleFrameTolerance
-        }.min { first, second in
-            distance(first) < distance(second)
-        }
-        guard let current else { return first }
-        return targets[(current + 1) % targets.count]
+    private func oppositeSnap(in history: WindowHistory, for window: WindowIdentity?, on desktopID: UInt64?, bounds: CGRect)
+        -> SnapCycleProgress?
+    {
+        guard smart, let window, let desktopID, let opposite = settings.placement.opposite,
+            let last = history.recentSnap(opposite, on: desktopID, in: bounds), last.window != window
+        else { return nil }
+        return last
     }
 
-    private func cycleAnchor(of frame: CGRect) -> CGFloat {
-        switch settings.placement {
-        case .up: frame.minY
-        case .down: frame.maxY
-        case .right: frame.maxX
-        case .center: frame.midX
-        default: frame.minX
+    func target(
+        in bounds: CGRect, from original: CGRect?, for window: WindowIdentity?,
+        history: WindowHistory, desktopID: UInt64?
+    ) -> Target? {
+        let opposite = oppositeSnap(in: history, for: window, on: desktopID, bounds: bounds)
+        let start = opposite?.fraction.complement
+        let fractions: [Fraction] =
+            switch settings.cycle {
+            case .all: [.half, .twoThirds, .threeQuarters, .quarter, .third]
+            case .thirds: [.half, .twoThirds, .third]
+            case .fourths: [.half, .threeQuarters, .quarter]
+            case nil: [start ?? .half]
+            }
+        var targets: [Target] = []
+        for fraction in fractions {
+            guard let frame = frame(in: bounds, from: original ?? bounds, fraction: fraction) else { return nil }
+            targets.append((frame, fraction))
         }
+        guard let first = targets.first else { return nil }
+        guard settings.cycle != nil, let original else { return first }
+        let match = targets.first { $0.fraction == start }
+        if let window, let progress = history.snapCycle(for: window), progress.command == settings,
+            progress.desktopID == desktopID, progress.bounds == bounds, progress.applied == original,
+            let current = fractions.firstIndex(of: progress.fraction)
+        {
+            if let match, match.fraction != progress.fraction,
+                let theirs = opposite?.snappedAt, let ours = progress.snappedAt, theirs > ours
+            {
+                return match
+            }
+            return targets[(current + 1) % targets.count]
+        }
+        return match ?? first
     }
 
     private func frame(in bounds: CGRect, from original: CGRect, fraction: Fraction) -> CGRect? {
@@ -159,7 +152,11 @@ struct SnapCommand: Equatable {
             missingWindow: "No focused window to snap."
         ) { (window, original, bounds, identity, history) throws(WinchError) in
             guard let bounds else { throw WinchError("Could not find a display for the window.") }
-            guard let target = frame(in: bounds, from: original, for: identity, continuing: identity.flatMap { history.snapCycle(for: $0) })
+            let tracksSnap = settings.cycle != nil || settings.placement.opposite != nil
+            let desktopID = tracksSnap ? identity.flatMap { Spaces()?.desktopID(for: $0.id) } : nil
+            guard
+                let (target, fraction) = target(
+                    in: bounds, from: original, for: identity, history: history, desktopID: desktopID)
             else {
                 throw WinchError("The gap leaves no room for one or more snap regions on this display.")
             }
@@ -172,15 +169,15 @@ struct SnapCommand: Equatable {
                 settings.placement == .fill ? WindowFrameConfirmation.animatedTimeout : WindowFrameConfirmation.standardTimeout
             let applied = target == original ? original : window.frameAfterUpdate(from: original, timeout: timeout)
             guard let applied else { return }
-            if applied != original {
-                history.recordFrame(original, for: identity)
-            }
-            if settings.cycle != nil {
+            if settings.cycle != nil || desktopID != nil {
                 // A step can advance even if the app left the window at its minimum size.
                 history.recordSnapCycle(
                     SnapCycleProgress(
-                        window: identity, command: settings, bounds: bounds, requested: target, applied: applied
-                    ))
+                        window: identity, command: settings, bounds: bounds, fraction: fraction, applied: applied,
+                        desktopID: desktopID
+                    ), from: original)
+            } else if applied != original {
+                history.recordFrame(original, for: identity)
             } else {
                 history.clearSnapCycle(for: identity)
             }
