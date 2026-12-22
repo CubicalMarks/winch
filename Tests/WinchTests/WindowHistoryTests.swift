@@ -262,18 +262,18 @@ import Testing
 func constrainedWindowsAdvanceIndependentlyAcrossBatches(_ side: String) throws {
     let command = try #require(SnapCommand(arguments: [side, "-cycle"]))
     let bounds = CGRect(x: 0, y: 0, width: 1200, height: 900)
-    let third = try #require(command.frame(in: bounds))
+    let half = try #require(command.frame(in: bounds))
     let clamped = CGRect(x: side == "left" ? 0 : 740, y: 0, width: 460, height: 900)
     let first = WindowIdentity(pid: 100, id: 1, launchedAt: Date(timeIntervalSince1970: 12345))
     let second = WindowIdentity(pid: 100, id: 2, launchedAt: first.launchedAt)
     var history = WindowHistory()
     for window in [first, second] {
-        history.recordSnapCycle(.init(window: window, command: command.settings, bounds: bounds, requested: third, applied: clamped))
+        history.recordSnapCycle(.init(window: window, command: command.settings, bounds: bounds, requested: half, applied: clamped))
     }
     history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
     for window in [first, second] {
         let next = command.frame(in: bounds, from: clamped, for: window, continuing: history.snapCycle(for: window))
-        #expect(next?.width == 600)
+        #expect(next?.width == 800)
         history.recordFrame(clamped, for: window)
         #expect(history.snapCycle(for: window) == nil)
     }
@@ -300,4 +300,22 @@ func constrainedWindowsAdvanceIndependentlyAcrossBatches(_ side: String) throws 
     for progress in history.snapCycles {
         #expect(saved.popChange(for: progress.window)?.frame == frame)
     }
+}
+
+@Test func recentSnapsAreScopedToTheDesktopAndDisplayAndExpire() throws {
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let other = bounds.offsetBy(dx: 1200, dy: 0)
+    let now = Date(timeIntervalSince1970: 12345)
+    let settings = SnapSettings(placement: .left, cycle: .all, gap: 0)
+    var history = WindowHistory()
+    for (index, display) in [bounds, bounds, other].enumerated() {
+        let window = WindowIdentity(pid: 1, id: UInt32(index + 1), launchedAt: now)
+        history.recordSnapCycle(
+            .init(
+                window: window, command: settings, bounds: display, requested: display, applied: display,
+                desktopID: index == 1 ? 2 : 1, now: now))
+    }
+    history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
+    #expect(history.recentSnap(on: 1, in: bounds, now: now.addingTimeInterval(179))?.window.id == 1)
+    #expect(history.recentSnap(on: 1, in: bounds, now: now.addingTimeInterval(180)) == nil)
 }

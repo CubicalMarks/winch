@@ -99,6 +99,15 @@ package struct WindowHistory: Codable, Equatable {
         snapCycles.first { $0.window == window }
     }
 
+    package func recentSnap(on desktopID: UInt64, in bounds: CGRect, now: Date = Date())
+        -> SnapCycleProgress?
+    {
+        guard let last = snapCycles.last(where: { $0.desktopID == desktopID && $0.bounds == bounds }),
+            let time = last.snappedAt, (0..<180).contains(now.timeIntervalSince(time))
+        else { return nil }
+        return last
+    }
+
     package mutating func recordSnapCycle(_ progress: SnapCycleProgress) {
         clearSnapCycle(for: progress.window)
         snapCycles.append(progress)
