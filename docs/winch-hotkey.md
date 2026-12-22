@@ -9,9 +9,11 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Shortcut | Action |
 | --- | --- |
 | Command–Tab | Switch windows across Spaces, replacing the macOS app switcher |
-| Shift–Command–Tab | Focus the previous window across Spaces. Press again to switch back |
+| Shift–Command–Tab | Cycle backwards across Spaces |
 | Option–Tab | Switch windows on active Spaces |
+| Shift–Option–Tab | Cycle backwards on active Spaces |
 | Control–Command–Arrows | Focus in the chosen direction |
+| Control–Command–Return | Focus the previous window across Spaces, skipping minimized windows and hidden apps. Press again to switch back. |
 | Control–Option–Arrows | Move by 64 points |
 | Fn–Control–Arrows | Move the right or bottom edge by 56 points to resize |
 | Control–Option–1 / 2 / 3 | Snap left, center or right. Repeat to cycle widths |
@@ -20,7 +22,9 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Control–Option–Backspace | Undo the last window change |
 | Control–Option–Z | Toggle Zen. Press again to restore the other windows |
 
-Shift–Command–Tab runs `winch focus last` even while the picker is open. Use Left Arrow to cycle backwards in the picker.
+While the switcher is open, keep holding Command or Option. Press **M** to minimize or restore the selected window, **H** to hide or unhide its app, **W** to close the window or **Q** to quit the app. Press **S** to search instead. These keys work inside the switcher without extra bindings.
+
+The Shift bindings use `winch-switch -reverse`. If your existing config binds Shift–Command–Tab to `winch focus last`, move that command to Control–Command–Return or another shortcut before using the new binding.
 
 The starter shortcuts use `-smooth` for snapping, centering, filling the display and undo. Arrow keys move and resize windows immediately. Remove `-smooth` from any binding to make it instant.
 
@@ -114,6 +118,7 @@ ctrl + cmd - left    : ~/.local/bin/winch focus left
 ctrl + cmd - right   : ~/.local/bin/winch focus right
 ctrl + cmd - up      : ~/.local/bin/winch focus up
 ctrl + cmd - down    : ~/.local/bin/winch focus down
+ctrl + cmd - return  : ~/.local/bin/winch focus last
 
 ctrl + alt - 1        : ~/.local/bin/winch snap left -cycle -gap 8
 ctrl + alt - 2        : ~/.local/bin/winch snap center -cycle -gap 8

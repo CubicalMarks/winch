@@ -6,7 +6,7 @@ import Winch
 // until the picker commits or dismisses its selection.
 @MainActor
 func withSwitcherLaunch(
-    hold: SwitchHold?,
+    hold: SwitchHold?, reverse: Bool = false,
     lockPath path: String? = lockPath(named: "winch-switch.lock"),
     run: (SwitchCycleSocket?) throws(WinchError) -> Void
 ) throws(WinchError) {
@@ -25,7 +25,7 @@ func withSwitcherLaunch(
             return
         }
         guard let hold else { return }
-        if SwitchCycleSocket.send(hold, to: socketPath) { return }
+        if SwitchCycleSocket.send(hold, reverse: reverse, to: socketPath) { return }
         Thread.sleep(forTimeInterval: 0.005)
     } while clock.now < deadline
     throw WinchError("The previous Winch switch did not finish in time.")
@@ -82,19 +82,21 @@ final class SwitchCycleSocket {
     func drain() -> Int {
         guard let descriptor else { return 0 }
         var cycles = 0
-        var message: UInt8 = 0
+        var message: Int8 = 0
         while recv(descriptor, &message, 1, MSG_DONTWAIT) == 1 {
             if message == hold.rawValue { cycles += 1 }
+            if message == -hold.rawValue { cycles -= 1 }
         }
         return cycles
     }
 
-    static func send(_ hold: SwitchHold, to path: String) -> Bool {
+    static func send(_ hold: SwitchHold, reverse: Bool = false, to path: String) -> Bool {
         guard var address = address(for: path) else { return false }
         let descriptor = socket(AF_UNIX, SOCK_DGRAM, 0)
         guard descriptor >= 0 else { return false }
         defer { close(descriptor) }
-        var message = hold.rawValue
+        // The sign carries direction. The magnitude identifies the held modifier.
+        var message = reverse ? -hold.rawValue : hold.rawValue
         return withAddress(&address) { sendto(descriptor, &message, 1, MSG_DONTWAIT, $0, $1) } == 1
     }
 

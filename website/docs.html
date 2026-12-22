@@ -240,7 +240,8 @@ winch focus right
 winch focus up
 winch focus down
 winch focus last</code></pre></div>
-<p><code>focus last</code> tries windows from <code>winch focus</code> and <code>winch-switch</code> in most-recent-first order, skipping the current window. Winch switches Spaces, unhides apps and restores minimized windows as needed. Winch skips closed windows. If a focus request fails temporarily, Winch stops and keeps the window in history for the next attempt. Repeat to toggle between the two most recent available windows.</p>
+<p>The starter shortcuts bind <strong>Control–Command–Return</strong> to <code>winch focus last</code>. Press it again to switch back.</p>
+<p><code>focus last</code> returns to the most recent other window focused by <code>winch focus</code> or <code>winch-switch</code>, switching Spaces if needed. It skips minimized windows and hidden apps until you restore or unhide them. Closed windows drop out of history. If a focus request fails temporarily, Winch stops and keeps the window in history for the next attempt.</p>
 <p>If no visible window has focus, any direction picks the frontmost window on the pointer’s display. If that display is empty, Winch picks the frontmost window elsewhere.</p>
 <p><strong>Directional order</strong></p>
 <ul>
@@ -273,9 +274,37 @@ winch-switch -style=list</code></pre></div>
 <ul>
 <li>Cycle with Tab or Shift-Tab, move with arrows, select with Return or a click, and cancel with Escape. Without <code>-hold</code>, repeated launches are ignored.</li>
 <li>Type an app name or window title to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names or titles rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.</li>
-<li>With <code>-hold</code>, keep holding Command or Option and press <strong>W</strong> to close the selected window or <strong>Q</strong> to quit its app. In <code>-app</code> mode, W brings the app’s next window into the same slot if one is available. Both keys work only while the selected card is visible. Winch leaves save prompts to the app. Each press acts once. During search, W and Q type normally.</li>
-<li>With <code>-hold</code>, press <strong>S</strong> while holding Command or Option, release the modifier, then type. Return switches and Escape cancels.</li>
 </ul>
+<p>With <code>-hold</code>, keep holding Command or Option and press one of these keys. Window and app actions require a visible selection and act once per press. During search these keys type normally.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>S</strong></td>
+<td>Start searching. Release the modifier and type.</td>
+</tr>
+<tr>
+<td><strong>M</strong></td>
+<td>Minimize or restore the selected window. A downward chevron marks minimized windows.</td>
+</tr>
+<tr>
+<td><strong>H</strong></td>
+<td>Hide or unhide the entire app. A slashed eye marks its hidden windows.</td>
+</tr>
+<tr>
+<td><strong>W</strong></td>
+<td>Close the selected window. In <code>-app</code> mode, the app’s next window takes its place if available.</td>
+</tr>
+<tr>
+<td><strong>Q</strong></td>
+<td>Quit the selected app. Winch leaves save prompts to the app.</td>
+</tr>
+</tbody></table>
+<p>Cards stay in place when you minimize or hide. Selection moves to the next window that isn’t minimized or hidden. If none remain, release the modifier to dismiss the picker. Restoring or unhiding keeps the selection.</p>
 <p><strong>Choose windows</strong></p>
 <ul>
 <li><code>-desktop=current</code> (default) includes active Spaces on all displays. <code>-desktop=screen</code> limits results to the picker display’s active Space. Both include hidden apps. Selecting a hidden or minimized window unhides its app or restores it from the Dock and focuses it.</li>
@@ -297,9 +326,11 @@ winch-switch -style=list</code></pre></div>
 <p>After the previously focused window, Winch prioritizes missing previews over older ones. Shared memory holds up to 64 compressed previews for the login session, evicting the oldest capture when full.</p>
 <p><strong>Hold to switch</strong></p>
 <p>The <a href="#configuration">default hotkey config</a> includes both shortcuts. Command–Tab covers all desktops and Option–Tab covers active Spaces.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">cmd - tab : winch-switch -desktop=all -hold=cmd
-alt - tab : winch-switch -hold=option</code></pre></div>
-<p>Hold the modifier, tap Tab to cycle and release to focus. Use Left Arrow to cycle backwards. The starter config binds Shift–Command–Tab to <code>winch focus last</code> to switch back without opening the picker.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-text">cmd - tab         : winch-switch -desktop=all -hold=cmd
+shift + cmd - tab : winch-switch -desktop=all -hold=cmd -reverse
+alt - tab         : winch-switch -hold=option
+shift + alt - tab : winch-switch -hold=option -reverse</code></pre></div>
+<p>Hold the modifier, tap Tab to cycle and release to focus. Add Shift to cycle backwards. <code>-reverse</code> opens the picker on the last card. If the picker is already open with the same <code>-hold</code> modifier, it steps back one card. You can change direction without releasing the modifier.</p>
 <p>To restore the macOS app switcher in both directions, comment out the Command–Tab and Shift–Command–Tab lines and reload the listener.</p>
 <h3 id="switch-desktops-instantly"><a href="#switch-desktops-instantly">Switch desktops instantly</a></h3>
 <p>Jump to an adjacent, numbered or last-used Space on the pointer’s display, even if it’s empty.</p>
@@ -406,15 +437,23 @@ winch snap topLeft -gap 12</code></pre></div>
 </tr>
 <tr>
 <td>Shift–Command–Tab</td>
-<td>Focus the previous window across Spaces. Press again to switch back</td>
+<td>Cycle backwards across Spaces</td>
 </tr>
 <tr>
 <td>Option–Tab</td>
 <td>Switch windows on active Spaces</td>
 </tr>
 <tr>
+<td>Shift–Option–Tab</td>
+<td>Cycle backwards on active Spaces</td>
+</tr>
+<tr>
 <td>Control–Command–Arrows</td>
 <td>Focus in the chosen direction</td>
+</tr>
+<tr>
+<td>Control–Command–Return</td>
+<td>Focus the previous window across Spaces, skipping minimized windows and hidden apps. Press again to switch back.</td>
 </tr>
 <tr>
 <td>Control–Option–Arrows</td>
@@ -445,7 +484,8 @@ winch snap topLeft -gap 12</code></pre></div>
 <td>Toggle Zen. Press again to restore the other windows</td>
 </tr>
 </tbody></table>
-<p>Shift–Command–Tab runs <code>winch focus last</code> even while the picker is open. Use Left Arrow to cycle backwards in the picker.</p>
+<p>While the switcher is open, keep holding Command or Option. Press <strong>M</strong> to minimize or restore the selected window, <strong>H</strong> to hide or unhide its app, <strong>W</strong> to close the window or <strong>Q</strong> to quit the app. Press <strong>S</strong> to search instead. These keys work inside the switcher without extra bindings.</p>
+<p>The Shift bindings use <code>winch-switch -reverse</code>. If your existing config binds Shift–Command–Tab to <code>winch focus last</code>, move that command to Control–Command–Return or another shortcut before using the new binding.</p>
 <p>The starter shortcuts use <code>-smooth</code> for snapping, centering, filling the display and undo. Arrow keys move and resize windows immediately. Remove <code>-smooth</code> from any binding to make it instant.</p>
 <p><strong>Fn–Control–Arrows override <a href="https://support.apple.com/guide/mac-help/mchl9674d0b0/mac">macOS window tiling</a>.</strong> To keep native tiling, or if your keyboard handles Fn internally, replace <code>fn</code> with <code>shift</code> in the four resize bindings. If you use Control–Option for VoiceOver, remap those shortcuts before starting the listener.</p>
 <p>Create <code>$XDG_CONFIG_HOME/winch/hotkeys.conf</code>, using <code>~/.config/winch/hotkeys.conf</code> when <code>XDG_CONFIG_HOME</code> is unset or empty. The listener uses the first readable file, starting with the user config and then searching <code>XDG_CONFIG_DIRS</code> in order. The system default is <code>/etc/xdg</code>. Relative XDG paths are ignored. <a href="https://specifications.freedesktop.org/basedir/latest/">XDG Base Directory Specification</a></p>
@@ -497,6 +537,7 @@ launchctl bootstrap &quot;gui/$(id -u)&quot; &quot;$HOME/Library/LaunchAgents/io
 ctrl + cmd - right   : ~/.local/bin/winch focus right
 ctrl + cmd - up      : ~/.local/bin/winch focus up
 ctrl + cmd - down    : ~/.local/bin/winch focus down
+ctrl + cmd - return  : ~/.local/bin/winch focus last
 
 ctrl + alt - 1        : ~/.local/bin/winch snap left -cycle -gap 8
 ctrl + alt - 2        : ~/.local/bin/winch snap center -cycle -gap 8

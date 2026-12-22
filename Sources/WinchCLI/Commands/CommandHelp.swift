@@ -156,9 +156,11 @@ enum CommandHelp: String, CaseIterable {
                 Focus a neighbour or a window by ID.
                 Visit shared windows before moving on to the next stack.
                 last returns to the most recent available window in Winch history.
-                It can switch Spaces, unhide apps and restore minimized windows.
+                It switches Spaces but skips minimized windows and hidden apps.
                 Closed windows drop out of history. Repeat to switch back.
-                Direct focus takes exactly one distinct ID.
+
+                Direct focus takes one distinct ID and can restore a minimized
+                window or unhide its app.
 
                 Example
                   winch find -app Safari | head -1 | winch focus

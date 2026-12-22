@@ -105,13 +105,18 @@ extension Desktop {
 }
 
 extension Desktop {
-    package func windowForFocus(_ identity: WindowIdentity, app: NSRunningApplication, onOtherSpace: Bool, spaces: Spaces?)
+    package func windowForFocus(
+        _ identity: WindowIdentity, app: NSRunningApplication, onOtherSpace: Bool, spaces: Spaces?, restore: Bool = true
+    )
         throws(WinchError) -> AccessibleWindow
     {
         if onOtherSpace {
             guard let spaces, spaces.reveal(identity) else { throw WinchError("Could not switch to the selected desktop.") }
         }
-        if app.isHidden { app.unhide() }
+        if app.isHidden {
+            guard restore else { throw .windowNotShown }
+            app.unhide()
+        }
 
         func isVisible() -> Bool {
             visibleWindows().contains { $0.id == identity.id && $0.pid == identity.pid }
@@ -131,6 +136,7 @@ extension Desktop {
         guard let target else { throw WinchError("The selected window is no longer available.") }
 
         if target.isMinimized {
+            guard restore else { throw .windowNotShown }
             guard target.restore(),
                 confirmAccessibilityChange(timeout: .milliseconds(500), interval: 0.02, processEvents: true, isVisible)
             else {
@@ -150,12 +156,14 @@ extension Desktop {
     }
 
     // The caller holds the history lock and records the change after focus succeeds.
-    package func focusSelection() throws(WinchError) -> WindowIdentity {
+    package func focusSelection(restore: Bool = true) throws(WinchError) -> WindowIdentity {
         guard let target = selection, targetIsCurrent(target.identity) else { throw WinchError("Window unavailable.") }
         let identity = target.identity
         let spaces = Spaces()
         let other = spaces?.isWindowOnInactiveDesktop(identity.id) == true
-        let window = try windowForFocus(identity, app: target.app, onOtherSpace: other, spaces: spaces)
+        // Skip known hidden or minimized windows before switching Spaces.
+        if other, !restore, target.app.isHidden || target.window?.isMinimized == true { throw .windowNotShown }
+        let window = try windowForFocus(identity, app: target.app, onOtherSpace: other, spaces: spaces, restore: restore)
         guard focus(window, for: identity.pid, timeout: Desktop.directFocusTimeout, visibleTarget: identity) else {
             throw WinchError("Could not focus the window.")
         }

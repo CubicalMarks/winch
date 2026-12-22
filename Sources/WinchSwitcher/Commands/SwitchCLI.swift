@@ -23,7 +23,7 @@ package enum WinchSwitchEntryPoint {
         // Release the switcher lock and hand off focus before draining screenshots.
         defer { SwitchCaptureDrain.shared.waitForCompletion() }
         do {
-            try withSwitcherLaunch(hold: command.hold) { (cycles) throws(WinchError) in
+            try withSwitcherLaunch(hold: command.hold, reverse: command.reverse) { (cycles) throws(WinchError) in
                 let accessibilityOptions = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
                 guard AXIsProcessTrustedWithOptions(accessibilityOptions as CFDictionary) else {
                     throw WinchError("Allow Accessibility access in System Settings → Privacy & Security, then run winch-switch again.")

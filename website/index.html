@@ -156,7 +156,7 @@
           <p><code>winch-hotkey</code> binds global keyboard shortcuts to shell commands. Try these custom bindings, or download the <a href="examples/hotkeys.conf" download>default shortcuts</a>.</p>
           <div class="bindings" role="group" aria-label="Simulate a shortcut">
             <button data-binding="alt - space : winch-switch" aria-expanded="false" aria-controls="shortcut-picker">Open switcher <span><kbd>⌥</kbd><kbd>Space</kbd></span></button>
-            <button data-binding="shift + cmd - tab : winch focus last">Focus last <span><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Tab</kbd></span></button>
+            <button data-binding="ctrl + cmd - return : winch focus last">Focus last <span><kbd>⌃</kbd><kbd>⌘</kbd><kbd>↩</kbd></span></button>
             <button data-binding="ctrl + alt - 1 : winch snap left">Snap left <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>1</kbd></span></button>
             <button data-binding="ctrl + alt - 3 : winch snap right">Snap right <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>3</kbd></span></button>
             <button data-binding="shift + alt - h : winch move edge left">Left edge <span><kbd>⇧</kbd><kbd>⌥</kbd><kbd>H</kbd></span></button>
@@ -236,7 +236,7 @@
       <div>
         <code>winch focus last</code>
         <h3>Jump straight back</h3>
-        <p>Winch and the switcher share focus history. With the starter shortcuts, ⇧⌘Tab takes you back, even across Spaces.</p>
+        <p>Winch and the switcher share focus history. With the starter shortcuts, ⌃⌘Return takes you back, even across Spaces.</p>
       </div>
       <div>
         <code>winch-hotkey -watch</code>
@@ -263,7 +263,7 @@
         <div>
           <dl>
             <dt>winch focus right</dt><dd>Focus a window to the right. You can also use <code>left</code>, <code>up</code> or <code>down</code>.</dd>
-            <dt>winch focus last</dt><dd>Return to the previous window across Spaces. Repeat to switch back. Closed windows drop out of history.</dd>
+            <dt>winch focus last</dt><dd>Return to the previous window across Spaces, skipping minimized windows and hidden apps. Repeat to switch back.</dd>
             <dt>winch zen</dt><dd>Keep the focused window in view and clear the others from this Space. Run again to restore them. Hiding an app also hides its windows on other Spaces.</dd>
           </dl>
         </div>
@@ -310,6 +310,7 @@
             <dt>winch-switch</dt><dd>Type to search windows on active Spaces. Use Tab or the arrow keys to select, Return to switch and Escape to cancel.</dd>
             <dt>winch-switch -desktop=all</dt><dd>Include other Spaces. Use <code>-desktop=screen</code> to limit results to the current screen’s active Space.</dd>
             <dt>winch-switch -style=list</dt><dd>Choose a list, <code>icons</code> or <code>thumbnails</code>. Add <code>-app</code> to show one window per app.</dd>
+            <dt>winch-switch -hold=option -reverse</dt><dd>Bind to Shift–Option–Tab to start at the last window or step backwards.</dd>
             <dt>winch-switch -hold=option</dt><dd>Bind to Option–Tab to cycle while holding Option. Release to switch.</dd>
           </dl>
         </div>

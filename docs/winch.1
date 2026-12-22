@@ -183,8 +183,10 @@ returns to the most recent other window focused by
 .Nm Cm focus
 or
 .Sy winch-switch .
-This can switch Spaces, unhide an application or restore a minimized window.
-Winch skips closed windows.
+Winch switches Spaces if needed.
+It skips minimized windows and hidden applications until you restore or
+unhide them.
+Closed windows drop out of history.
 If a focus request fails temporarily, Winch stops and keeps the window
 in history for the next attempt.
 Repeat to switch back.

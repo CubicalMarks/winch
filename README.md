@@ -185,7 +185,9 @@ winch focus down
 winch focus last
 ```
 
-`focus last` tries windows from `winch focus` and `winch-switch` in most-recent-first order, skipping the current window. Winch switches Spaces, unhides apps and restores minimized windows as needed. Winch skips closed windows. If a focus request fails temporarily, Winch stops and keeps the window in history for the next attempt. Repeat to toggle between the two most recent available windows.
+The starter shortcuts bind **Control–Command–Return** to `winch focus last`. Press it again to switch back.
+
+`focus last` returns to the most recent other window focused by `winch focus` or `winch-switch`, switching Spaces if needed. It skips minimized windows and hidden apps until you restore or unhide them. Closed windows drop out of history. If a focus request fails temporarily, Winch stops and keeps the window in history for the next attempt.
 
 If no visible window has focus, any direction picks the frontmost window on the pointer’s display. If that display is empty, Winch picks the frontmost window elsewhere.
 
@@ -230,8 +232,18 @@ winch-switch -style=list
 
 - Cycle with Tab or Shift-Tab, move with arrows, select with Return or a click, and cancel with Escape. Without `-hold`, repeated launches are ignored.
 - Type an app name or window title to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names or titles rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.
-- With `-hold`, keep holding Command or Option and press **W** to close the selected window or **Q** to quit its app. In `-app` mode, W brings the app’s next window into the same slot if one is available. Both keys work only while the selected card is visible. Winch leaves save prompts to the app. Each press acts once. During search, W and Q type normally.
-- With `-hold`, press **S** while holding Command or Option, release the modifier, then type. Return switches and Escape cancels.
+
+With `-hold`, keep holding Command or Option and press one of these keys. Window and app actions require a visible selection and act once per press. During search these keys type normally.
+
+| Key | Action |
+| --- | --- |
+| **S** | Start searching. Release the modifier and type. |
+| **M** | Minimize or restore the selected window. A downward chevron marks minimized windows. |
+| **H** | Hide or unhide the entire app. A slashed eye marks its hidden windows. |
+| **W** | Close the selected window. In `-app` mode, the app’s next window takes its place if available. |
+| **Q** | Quit the selected app. Winch leaves save prompts to the app. |
+
+Cards stay in place when you minimize or hide. Selection moves to the next window that isn’t minimized or hidden. If none remain, release the modifier to dismiss the picker. Restoring or unhiding keeps the selection.
 
 **Choose windows**
 
@@ -262,11 +274,13 @@ After the previously focused window, Winch prioritizes missing previews over old
 The [default hotkey config](docs/winch-hotkey.md#configuration) includes both shortcuts. Command–Tab covers all desktops and Option–Tab covers active Spaces.
 
 ```text
-cmd - tab : winch-switch -desktop=all -hold=cmd
-alt - tab : winch-switch -hold=option
+cmd - tab         : winch-switch -desktop=all -hold=cmd
+shift + cmd - tab : winch-switch -desktop=all -hold=cmd -reverse
+alt - tab         : winch-switch -hold=option
+shift + alt - tab : winch-switch -hold=option -reverse
 ```
 
-Hold the modifier, tap Tab to cycle and release to focus. Use Left Arrow to cycle backwards. The starter config binds Shift–Command–Tab to `winch focus last` to switch back without opening the picker.
+Hold the modifier, tap Tab to cycle and release to focus. Add Shift to cycle backwards. `-reverse` opens the picker on the last card. If the picker is already open with the same `-hold` modifier, it steps back one card. You can change direction without releasing the modifier.
 
 To restore the macOS app switcher in both directions, comment out the Command–Tab and Shift–Command–Tab lines and reload the listener.
 

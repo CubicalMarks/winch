@@ -7,6 +7,8 @@ private let pickerTransitionDuration: TimeInterval = 0.12
 
 enum SwitchHeldKey: String {
     case search = "s"
+    case minimize = "m"
+    case hide = "h"
     case close = "w"
     case quit = "q"
     case ignoreRepeat
@@ -34,7 +36,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private let fadeDuration: TimeInterval
     private var searchField: NSSearchField?
     private var searchTriggerKey: Int?
-    private var pendingRemoval: SwitchRemoval?
+    private var pendingAction: SwitchAction?
     private var confirmation: Task<Void, Never>?
     private var previewSession: SwitchPreviewSession?
     private var finished = false
@@ -44,15 +46,17 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private var handoffError: WinchError?
 
     var selectedIndex: Int { model.selected }
+    var shouldRestoreFocus: Bool { !model.skipRelease }
 
     init(
-        candidates: [SwitchCandidate], initialIndex: Int, area: CGRect, hold: SwitchHold?, showPreviews: Bool,
+        candidates: [SwitchCandidate], initialOffset: Int, area: CGRect, hold: SwitchHold?, showPreviews: Bool,
         thumbnailWidth: CGFloat = CGFloat(SwitchCommand.defaultThumbnailWidth), backingScale: CGFloat = 1,
         fadeDuration: TimeInterval = 0, cycles: SwitchCycleSocket? = nil, style: SwitchStyle = .thumbnails, byApplication: Bool = false
     ) {
         model = PickerModel(
-            candidates: candidates, selected: initialIndex, area: area, thumbnailWidth: showPreviews ? thumbnailWidth : nil,
+            candidates: candidates, selected: 0, area: area, thumbnailWidth: showPreviews ? thumbnailWidth : nil,
             style: style, isSearching: hold == nil, byApplication: byApplication)
+        model.advance(initialOffset)
         self.hold = hold
         self.cycles = cycles
         showsPreviews = showPreviews
@@ -67,7 +71,6 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
         )
         panel.delegate = self
-        panel.appearance = NSAppearance(named: .darkAqua)
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
@@ -153,7 +156,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             if !modifierFlags().contains(hold.modifier) {
                 return model.candidates[model.index(after: cycles?.finish() ?? 0)]
             }
-            model.advance(cycles?.drain() ?? 0)
+            drainCycles()
         }
 
         let panel = self.panel
@@ -183,10 +186,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                 {
                     switch action {
                     case .search: self.beginHeldSearch(key: key)
-                    case .close, .quit:
-                        if let target = self.model.visibleSelection {
-                            self.requestRemoval(action == .close ? .close(target) : .quit(target.pid))
-                        }
+                    case .close, .quit, .minimize, .hide:
+                        if let request = self.model.request(for: action) { self.perform(request) }
                     case .ignoreRepeat: break
                     }
                     return true
@@ -199,7 +200,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             cycles?.monitor { [weak self] in
                 guard let self, !self.finished else { return }
                 if self.model.isSearching || modifierFlags().contains(hold.modifier) {
-                    self.model.advance(self.cycles?.drain() ?? 0)
+                    self.drainCycles()
                 } else {
                     self.finishHeldSelection()
                 }
@@ -256,23 +257,28 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         refreshLayout()
     }
 
-    private func requestRemoval(_ removal: SwitchRemoval) {
-        guard pendingRemoval == nil else { return }
+    private func perform(_ action: SwitchAction) {
+        guard pendingAction == nil else { return }
         let candidate = model.candidates[model.selected]
-        pendingRemoval = removal
+        pendingAction = action
         confirmation = Task.immediate { [weak self] in
-            guard let confirmed = await removal.request(for: candidate) else {
-                guard let self, !self.finished else { return }
-                self.pendingRemoval = nil
+            let outcome = await action.perform(on: candidate)
+            guard let self, !self.finished else { return }
+            self.pendingAction = nil
+            // An accepted close or quit may still be waiting on a save prompt.
+            if outcome == .rejected {
                 NSSound.beep()
                 return
             }
-            let deadline = ContinuousClock.now + .seconds(2)
-            let removed = await SwitchRemoval.waitForConfirmation(until: deadline, confirmed: confirmed)
-            guard let self, !self.finished else { return }
-            self.pendingRemoval = nil
-            guard removed else { return }
-            if self.model.remove(removal) { self.refreshLayout() } else { self.finish(nil) }
+            switch action {
+            case .close, .quit:
+                guard outcome == .confirmed else { return }
+                if self.model.remove(action) { self.refreshLayout() } else { self.finish(nil) }
+            case .minimize, .hide:
+                // Apply queued navigation before deciding whether to advance automatically.
+                self.drainCycles()
+                self.model.updateVisibility(action, confirmed: outcome == .confirmed)
+            }
         }
     }
 
@@ -337,9 +343,21 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         }
     }
 
+    private func drainCycles() {
+        guard let cycles else { return }
+        model.advance(cycles.drain())
+    }
+
     private func finishHeldSelection() {
         guard !finished, !model.isSearching else { return }
-        finish(model.index(after: cycles?.finish() ?? 0))
+        switch pendingAction {
+        case .minimize, .hide:
+            // Keep the socket drained while the release timer waits for confirmation.
+            drainCycles()
+        default:
+            model.advance(cycles?.finish() ?? 0)
+            finish(model.skipRelease ? nil : model.selected)
+        }
     }
 
     private func beginHeldSearch(key: Int) {
@@ -383,7 +401,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         finished = true
         confirmation?.cancel()
         // Releasing the modifier while the app is closing must not refocus it.
-        let index = index.flatMap { pendingRemoval?.includes(model.candidates[$0].identity) == true ? nil : $0 }
+        let index = index.flatMap { pendingAction?.includes(model.candidates[$0].identity) == true ? nil : $0 }
         confirmedIndex = index
         cycles?.finish()
         previewSession?.stop()
@@ -468,7 +486,8 @@ final class PickerModel: ObservableObject {
     private(set) var candidates: [SwitchCandidate]
     private let byApplication: Bool
     private var siblings: [SwitchCandidate]
-    private var removals: [SwitchRemoval] = []
+    private var removals: [SwitchAction] = []
+    private var restored: Set<WindowIdentity> = []
     private(set) var fullLayout: SwitchPanelLayout
     private lazy var searchFields = candidates.map(Self.searchField)
 
@@ -485,9 +504,19 @@ final class PickerModel: ObservableObject {
             notifyViewportChanged()
         }
     }
+    // A card can be replaced in place, or remain minimized after unhiding.
+    private var visibilityChange: (action: SwitchAction, confirmed: Bool)?
+    var skipRelease: Bool {
+        guard let change = visibilityChange else { return false }
+        let candidate = candidates[selected]
+        return change.confirmed ? candidate.hiddenOrMinimized : change.action.includes(candidate.identity)
+    }
     @Published var selected: Int {
         didSet {
-            if oldValue != selected { selectionChanged?(candidates[selected].identity) }
+            if oldValue != selected {
+                visibilityChange = nil
+                selectionChanged?(candidates[selected].identity)
+            }
         }
     }
     @Published var previews: [WindowIdentity: CGImage] = [:]
@@ -501,6 +530,46 @@ final class PickerModel: ObservableObject {
             guard let viewport, layout.isVisible(position, in: viewport) else { return nil }
         }
         return candidates[selected].identity
+    }
+
+    func request(for key: SwitchHeldKey) -> SwitchAction? {
+        guard let id = visibleSelection else { return nil }
+        switch key {
+        case .close: return .close(id)
+        case .quit: return .quit(id.pid)
+        case .minimize: return .minimize(id, !candidates[selected].minimized)
+        case .hide: return .hide(id.pid, !candidates[selected].hidden)
+        default: return nil
+        }
+    }
+
+    func updateVisibility(_ action: SwitchAction, confirmed: Bool = true) {
+        let affectsSelection = action.includes(candidates[selected].identity)
+        if affectsSelection { visibilityChange = (action, confirmed) }
+        // A timed-out request may still take effect. Don't undo it on release.
+        guard confirmed else { return }
+        objectWillChange.send()
+        let movedOffscreen: Bool
+        switch action {
+        case .minimize(let id, let minimized):
+            guard let index = candidates.firstIndex(where: { $0.identity == id }) else { return }
+            candidates[index].minimized = minimized
+            if !minimized { restored.insert(id) }
+            movedOffscreen = minimized
+        case .hide(let pid, let hidden):
+            for i in candidates.indices where candidates[i].identity.pid == pid { candidates[i].hidden = hidden }
+            for i in siblings.indices where siblings[i].identity.pid == pid { siblings[i].hidden = hidden }
+            movedOffscreen = hidden
+        default: return
+        }
+        guard affectsSelection, movedOffscreen else { return }
+        for offset in displayedIndices.indices.dropFirst() {
+            let next = index(after: offset)
+            if !candidates[next].hiddenOrMinimized {
+                selected = next
+                return
+            }
+        }
     }
 
     private var visibleRows: Range<Int> {
@@ -563,6 +632,13 @@ final class PickerModel: ObservableObject {
     }
 
     func appendRecovered(_ windows: [SwitchCandidate]) -> Bool {
+        // A window seen mid-animation may now be minimized. Keep explicit restores.
+        let minimized = Set(windows.filter(\.minimized).map(\.identity)).subtracting(restored)
+        if !minimized.isEmpty {
+            objectWillChange.send()
+            for i in candidates.indices where minimized.contains(candidates[i].identity) { candidates[i].minimized = true }
+            for i in siblings.indices where minimized.contains(siblings[i].identity) { siblings[i].minimized = true }
+        }
         var known = Set((candidates + siblings).map(\.identity))
         // Recovery can have read a window just before W or Q removed it.
         let recovered = windows.filter { window in
@@ -579,7 +655,7 @@ final class PickerModel: ObservableObject {
     }
 
     // Keep the same selection if it survived, otherwise prefer the following window.
-    func remove(_ removal: SwitchRemoval) -> Bool {
+    func remove(_ removal: SwitchAction) -> Bool {
         if case .close(let id) = removal, let slot = candidates.firstIndex(where: { $0.identity == id }),
             let next = siblings.firstIndex(where: { $0.identity.pid == id.pid })
         {
@@ -686,7 +762,7 @@ private struct CardHighlight: ViewModifier {
         content
             .background {
                 shape.fill(accent.opacity(selected ? 0.14 : 0))
-                shape.fill(.white.opacity(hovered ? 0.08 : 0))
+                shape.fill(.primary.opacity(hovered ? 0.08 : 0))
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: hovered)
                 shape.strokeBorder(selected ? accent : .clear, lineWidth: 2)
             }
@@ -736,14 +812,20 @@ private struct PickerGrid: View {
             }
             HStack(spacing: 18) {
                 if let hold, !model.isSearching {
+                    let candidate = model.candidates[model.selected]
+                    let minimize = candidate.minimized ? "Restore" : "Minimize"
+                    let hide = candidate.hidden ? "Unhide" : "Hide"
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 18) {
                             Label("Release \(hold.label) to switch", systemImage: hold.symbol)
                             Text("S to search")
+                            Text("M to \(minimize.lowercased())")
+                            Text("H to \(hide.lowercased())")
                             Text("W to close")
                             Text("Q to quit app")
                         }.fixedSize()
-                        Text("S Search    W Close    Q Quit app")
+                        Text("S Search    M \(minimize)    H \(hide)    W Close    Q Quit").fixedSize()
+                        Text("S Search   M \(minimize)   H \(hide)")
                     }
                 } else {
                     Label("Return to switch", systemImage: "return")
@@ -794,7 +876,7 @@ private struct PickerGrid: View {
                         appIcon(candidate, size: 60)
                         HStack(spacing: 4) {
                             Text(candidate.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                            desktopIndicator(candidate)
+                            indicators(candidate)
                         }
                     }
                 } else {
@@ -802,7 +884,7 @@ private struct PickerGrid: View {
                         HStack(spacing: 6) {
                             appIcon(candidate, size: card.preview == nil ? 24 : 18)
                             Text(candidate.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                            desktopIndicator(candidate)
+                            indicators(candidate)
                         }
                         .frame(maxWidth: .infinity, minHeight: layout.titleHeight, alignment: .leading)
                         if let size = card.preview {
@@ -825,9 +907,17 @@ private struct PickerGrid: View {
     }
 
     @ViewBuilder
-    private func desktopIndicator(_ candidate: SwitchCandidate) -> some View {
+    private func indicators(_ candidate: SwitchCandidate) -> some View {
+        if layout.style != .icons && (candidate.hiddenOrMinimized || candidate.inactiveDesktopNumber != nil) {
+            Spacer(minLength: 0)
+        }
+        if candidate.minimized {
+            Image(systemName: "chevron.down").foregroundStyle(.secondary)
+        }
+        if candidate.hidden {
+            Image(systemName: "eye.slash").foregroundStyle(.secondary)
+        }
         if let number = candidate.inactiveDesktopNumber {
-            if layout.style != .icons { Spacer(minLength: 0) }
             if number <= 50 {
                 Image(systemName: "\(number).circle")
                     .font(.system(size: 14))
