@@ -175,9 +175,13 @@ winch find -hidden | winch unhide
 .Bl -tag -width Ds
 .It Cm focus Ar direction Ns | Ns Cm last
 Focus a window to the left, right, up or down.
+Prefer the same row or column.
+Among aligned neighbours crossing a line 16 points beyond the focused
+edge, try the frontmost first.
 When two stacks share a window and each step exposes at least 16 points
 in the requested direction, visit the remaining windows in the current
 stack first.
+If no candidate remains, reveal the frontmost window covered by the focused window.
 .Cm last
 returns to the most recent other window focused by
 .Nm Cm focus

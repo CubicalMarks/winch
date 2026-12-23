@@ -196,14 +196,15 @@ If no visible window has focus, any direction picks the frontmost window on the 
 **Directional order**
 
 - Winch tries windows ahead on this display, then a display in that direction, then an enclosing window extending farther or another window in the current stack.
-- Right sorts by left edge, left by right edge, down by top edge and up by bottom edge. Ties stay stable within a stack.
-- Left and right first consider windows that overlap vertically by at least half the shorter height. Both groups follow edge order.
+- Left and right prefer the same row. Up and down prefer the same column. Windows align when they share at least half the shorter height or width.
+- Among aligned windows that cross a line 16 points beyond the focused edge, Winch picks the frontmost first. This lets you move straight to a neighbouring tile even when other windows extend behind it.
+- Other forward windows follow edge order, aligned before diagonal. Right compares left edges, left compares right edges, down compares top edges and up compares bottom edges.
 
 **Overlapping windows**
 
 - **Stacks** form when windows overlap by at least 90% of the larger window’s area. Winch starts with the frontmost window and cycles in stable order. When two stacks share a window and each step exposes at least 16 points in the requested direction, Winch visits the remaining windows in the current stack first.
-- **Nested windows** have at least 99% of their area inside a larger stack member. Winch skips those centered behind the focused window. A center at least 10% of the focused width or height ahead can take priority over a peer. For smaller advances, the nested window must be in front of the next peer. The next press resumes the cycle.
-- **Fallback** — If focus fails, Winch tries overlapping windows on this display that share at least half the shorter span on the perpendicular axis. Centers at least 10% of the focused width or height ahead come first. Closer centers in either direction qualify if the window extends at least 16 points past the focused edge.
+- **Nested windows** have at least 99% of their area inside a larger stack member. Winch normally skips those centered behind the focused window. If there are no candidates in that direction, Winch reveals the frontmost nested window covered by the focused one. A center at least 10% of the focused width or height ahead can take priority over a peer. For smaller advances, the nested window must be in front of the next peer. The next press resumes the cycle.
+- **Fallback** — If focus fails, Winch tries overlapping windows on this display that share at least half the shorter span on the perpendicular axis. Centers at least 10% of the focused width or height ahead come first. Closer centers in either direction qualify if the window extends at least 16 points past the focused edge. Next, Winch tries the backmost overlapping window with matching edges along the direction of travel. For a window straddling two tiles, the two edge offsets can total less than 16 points.
 
 ### Clear the current Space with Zen
 

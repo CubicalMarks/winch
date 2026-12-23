@@ -154,7 +154,9 @@ enum CommandHelp: String, CaseIterable {
         case .focus:
             details = """
                 Focus a neighbour or a window by ID.
-                Visit shared windows before moving on to the next stack.
+                Prefer the same row or column and the frontmost neighbour
+                just beyond the focused edge. Keep pressing to cycle a stack.
+                At a dead end, reveal a window beneath the focused one.
                 last returns to the most recent available window in Winch history.
                 It switches Spaces but skips minimized windows and hidden apps.
                 Closed windows drop out of history. Repeat to switch back.
