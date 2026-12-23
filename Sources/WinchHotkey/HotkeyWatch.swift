@@ -64,6 +64,11 @@ final class HotkeyWatch: NSWindow {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
+        try inspect(reportKeys: true)
+    }
+
+    static func inspect(reportKeys: Bool = false) throws {
+        let app = NSApplication.shared
         let window = HotkeyWatch(
             contentRect: NSRect(x: 0, y: 0, width: 440, height: 200),
             styleMask: [.borderless], backing: .buffered, defer: false)
@@ -79,7 +84,7 @@ final class HotkeyWatch: NSWindow {
             guard window.isKeyWindow, app.isActive, type != .leftMouseDown else { return false }
             let action = window.keys.inspect(type, key: key, isRepeat: isRepeat)
             window.host.rootView = KeyInspector(keys: window.keys)
-            return handle(action) { window.close() }
+            return handle(action, reportKeys: reportKeys) { window.close() }
         }
         try listener.run {
             app.activate()
@@ -87,12 +92,13 @@ final class HotkeyWatch: NSWindow {
         }
     }
 
-    private static func handle(_ action: WatchedKeys.Action, finish: () -> Void) -> Bool {
+    private static func handle(_ action: WatchedKeys.Action, reportKeys: Bool = true, finish: () -> Void) -> Bool {
         switch action {
         case .pass: return false
         case .consume: break
         case .finish: finish()
         case .show(let line):
+            guard reportKeys else { return true }
             print(line)
             fflush(stdout)
         }
