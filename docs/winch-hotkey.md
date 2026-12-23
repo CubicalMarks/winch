@@ -55,7 +55,7 @@ Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the f
 
 ## Edit shortcuts
 
-Choose **Edit shortcuts** in Winch.app or run `winch-hotkey -edit`. Click a row to edit it, use its switch to enable or disable it, or hover over it to reveal the duplicate and remove buttons. If two commands share a shortcut, enabling one offers to disable the other. Disabling a binding comments it out with `#`. Comments, blank lines and untouched bindings keep their formatting.
+Choose **Edit shortcuts** in Winch.app or run `winch-hotkey -edit`. Opening the same config again brings its window forward and keeps unsaved edits. You can open different configs in separate windows. Click a row to edit it, use its switch to enable or disable it, or hover over it to reveal the duplicate and remove buttons. If two commands share a shortcut, enabling one offers to disable the other. Disabling a binding comments it out with `#`. Comments, blank lines and untouched bindings keep their formatting.
 
 Use **↑** and **↓** to select a shortcut, **Return** to edit it, and **Space** to enable or disable it. Press **⌘N** to add a shortcut, **⌘D** to duplicate the selected shortcut, or **⌘⌫** to remove it. Changes stay in the editor until you save. Press **⌘F** to search. From the search field, press **↓** to select the first result or **Return** to edit it.
 
@@ -63,7 +63,9 @@ Adding or duplicating a shortcut starts recording automatically. To change an ex
 
 Choose an action and adjust its options while watching the generated command. Select **Shell command** to edit the command directly. Commands the controls cannot reproduce exactly open as shell commands.
 
-**Save** checks for duplicate shortcuts and shell syntax errors, requires at least one enabled shortcut and checks for external edits before replacing the file. **Save & Reload** also restarts the registered login listener when it uses this executable and file. Restart a foreground listener manually.
+Use **Tools → Key Inspector** to try a key combination without assigning it.
+
+**Save** (⌘S) checks for duplicate shortcuts and shell syntax errors, requires at least one enabled shortcut and checks for external edits before replacing the file. **Save & Reload** (⇧⌘S) also restarts the registered login listener when it uses this executable and file. Restart a foreground listener manually.
 
 Press **E** in `winch-manage` or run `winch-hotkey -edit-cli` to open the config in `$EDITOR`. If it’s unset or blank, Winch tries `$VISUAL`, then `vi`. After saving, choose **Reload shortcuts** or run `winch-hotkey -reload` to check the file and restart a registered listener.
 

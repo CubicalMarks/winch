@@ -12,7 +12,7 @@ let usage = """
     Listener
       -config PATH        Read bindings from PATH instead of searching.
       -check              Validate bindings and shell syntax without starting.
-      -edit               Open the graphical shortcut editor.
+      -edit               Open or focus the graphical editor for this config.
       -edit-cli           Edit shortcuts with $EDITOR, $VISUAL or vi.
       -watch              Test shortcuts in the key inspector.
       -watch-cli          Test shortcuts in the foreground terminal.

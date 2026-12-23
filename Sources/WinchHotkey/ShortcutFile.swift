@@ -52,6 +52,20 @@ struct ShortcutFile {
         }
     }
 
+    static func resolvedTarget(_ file: URL) -> URL {
+        // Foundation leaves the whole path unresolved if any component is missing.
+        // Resolve the existing prefix so the first save doesn't change the editor's identity.
+        var prefix = file
+        var missing: [String] = []
+        while !FileManager.default.fileExists(atPath: prefix.path) {
+            let parent = prefix.deletingLastPathComponent()
+            guard parent.path != prefix.path else { break }
+            missing.append(prefix.lastPathComponent)
+            prefix = parent
+        }
+        return missing.reversed().reduce(prefix.resolvingSymlinksInPath()) { $0.appending(component: $1) }
+    }
+
     private static func read(_ file: URL) throws -> Data? {
         do {
             return try Data(contentsOf: file)
@@ -66,7 +80,7 @@ struct ShortcutFile {
 
     init(_ file: URL) throws {
         self.file = file
-        target = file.resolvingSymlinksInPath()
+        target = Self.resolvedTarget(file)
         original = try Self.read(target)
         guard let source = String(data: original ?? Data(), encoding: .utf8) else { throw HotkeyError("Expected UTF-8 in \(file.path).") }
         var start = source.startIndex
@@ -106,7 +120,7 @@ struct ShortcutFile {
         let source = source
         let config = try HotkeyConfiguration(file: file, source: source)
         guard !config.bindings.isEmpty else { throw HotkeyError("Keep at least one enabled shortcut for the listener.") }
-        guard file.resolvingSymlinksInPath() == target, try Self.read(target) == original else {
+        guard Self.resolvedTarget(file) == target, try Self.read(target) == original else {
             throw HotkeyError("The file changed on disk. Reopen it before saving to avoid overwriting those edits.")
         }
         let data = Data(source.utf8)

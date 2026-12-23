@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import CryptoKit
 import SwiftUI
 
 struct ShortcutGroup: Identifiable {
@@ -72,6 +73,7 @@ private final class ShortcutWindow: NSWindow {
 final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate {
     var document: ShortcutFile
     var message = ""
+    var reloadAvailable = false
     var query = "" {
         didSet { if query != oldValue { selection.id = nil } }
     }
@@ -144,7 +146,7 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         document.lines.removeAll { $0.id == line.id }
     }
 
-    @objc private func findShortcut() {
+    @objc func findShortcut() {
         guard draft == nil else { return }
         search.beginSearchInteraction()
         search.searchField.selectText(nil)
@@ -195,14 +197,14 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         if let field = notification.object as? NSSearchField { query = field.stringValue }
     }
 
-    @objc private func addShortcut() {
+    @objc func addShortcut() {
         guard draft == nil else { return }
         draft = ShortcutDraft()
     }
 
     nonisolated static func canReload(_ file: URL) -> Bool {
         guard let path = try? HotkeyAgent.configPath() else { return false }
-        return URL(fileURLWithPath: path).resolvingSymlinksInPath() == file.resolvingSymlinksInPath()
+        return ShortcutFile.resolvedTarget(URL(fileURLWithPath: path)) == ShortcutFile.resolvedTarget(file)
             && FileManager.default.fileExists(atPath: HotkeyAgent.file.path)
     }
 
@@ -220,30 +222,49 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         add.action = #selector(addShortcut)
     }
 
+    private func bringForward() {
+        guard let window = NSApp.modalWindow ?? window else { return }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    nonisolated static func portName(for file: URL) -> String {
+        let path = ShortcutFile.resolvedTarget(file).path
+        let digest = SHA256.hash(data: Data(path.utf8))
+        return "io.github.cubicalmarks.winch.editor.\(getuid()).\(Data(digest).base64EncodedString())"
+    }
+
+    // One named port per config. The port disappears with the process, even after a crash.
+    private static func claimEditor(for file: URL) throws -> CFMessagePort? {
+        let name = portName(for: file) as CFString
+        if let port = CFMessagePortCreateLocal(
+            nil, name,
+            { _, _, _, _ in
+                MainActor.assumeIsolated { (NSApp.delegate as? ShortcutEditor)?.bringForward() }
+                return nil
+            }, nil, nil)
+        {
+            return port
+        }
+        guard let existing = CFMessagePortCreateRemote(nil, name),
+            CFMessagePortSendRequest(existing, 0, nil, 1, 0, nil, nil) == kCFMessagePortSuccess
+        else { throw HotkeyError("Could not contact the shortcut editor for \(file.path). Try again.") }
+        return nil
+    }
+
     static func run(_ file: URL) throws {
+        guard let port = try claimEditor(for: file) else { return }
+        defer { CFMessagePortInvalidate(port) }
+        ProcessInfo.processInfo.processName = "Winch Shortcuts"
         let app = NSApplication.shared
         let editor = try ShortcutEditor(file)
         app.delegate = editor
         app.setActivationPolicy(.regular)
-        let menu = NSMenu()
-        let application = NSMenu()
-        menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = application
-        application.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        application.addItem(withTitle: "Quit Winch Shortcuts", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let fileMenu = NSMenu(title: "File")
-        menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = fileMenu
-        fileMenu.addItem(withTitle: "Add Shortcut", action: #selector(addShortcut), keyEquivalent: "n").target = editor
-        let edit = NSMenu(title: "Edit")
-        menu.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = edit
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        edit.addItem(.separator())
-        edit.addItem(withTitle: "Find Shortcut…", action: #selector(findShortcut), keyEquivalent: "f").target = editor
-        app.mainMenu = menu
+        editor.installMenus()
         app.finishLaunching()
-        app.activate()
+        app.applicationIconImage = NSImage(data: Data(PackageResources.mark_png))
         let window = ShortcutWindow(
             contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         editor.window = window
@@ -265,7 +286,9 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         host.sizingOptions = []
         window.contentView = host
         window.center()
-        window.makeKeyAndOrderFront(nil)
+        window.collectionBehavior.insert(.moveToActiveSpace)
+        CFMessagePortSetDispatchQueue(port, .main)
+        DispatchQueue.main.async { editor.bringForward() }
         withExtendedLifetime(window) { app.run() }
     }
 
@@ -291,7 +314,7 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Discard Changes")
         switch alert.runModal() {
-        case .alertFirstButtonReturn: return save(reload: false)
+        case .alertFirstButtonReturn: return save()
         case .alertThirdButtonReturn: return true
         default: return false
         }
@@ -307,16 +330,22 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         document = updated
     }
 
+    @objc func saveAndReload() {
+        guard draft == nil, reloadAvailable, save() else { return }
+        do {
+            guard Self.canReload(document.file) else { throw HotkeyError("The login agent no longer uses this file.") }
+            try HotkeyAgent.reload()
+            message = "Reload requested"
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
     @discardableResult
-    func save(reload: Bool) -> Bool {
+    func save() -> Bool {
         do {
             try updateDocument { try $0.save() }
             message = "Saved"
-            if reload {
-                guard Self.canReload(document.file) else { throw HotkeyError("Saved, but the login agent uses a different file.") }
-                try HotkeyAgent.reload()
-                message = "Reload requested"
-            }
             return true
         } catch {
             NSAlert(error: error).runModal()
@@ -327,7 +356,6 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
 
 private struct ShortcutList: View {
     let editor: ShortcutEditor
-    @State private var reloadAvailable = false
 
     var body: some View {
         let groups = editor.groups
@@ -349,10 +377,10 @@ private struct ShortcutList: View {
                     .lineLimit(1).truncationMode(.middle).help(editor.document.file.path)
                 Text(changed ? "Unsaved changes" : editor.message).foregroundStyle(.secondary)
                 Spacer()
-                Button("Save") { editor.save(reload: false) }
-                    .keyboardShortcut("s").disabled(!changed)
-                if reloadAvailable {
-                    Button("Save & Reload") { editor.save(reload: true) }.buttonStyle(.borderedProminent)
+                Button("Save") { editor.save() }
+                    .disabled(!changed)
+                if editor.reloadAvailable {
+                    Button("Save & Reload") { editor.saveAndReload() }.buttonStyle(.borderedProminent)
                 }
             }.padding(.horizontal, 16).padding(.vertical, 10)
         }
@@ -367,7 +395,7 @@ private struct ShortcutList: View {
         }
         .task {
             let file = editor.document.file
-            reloadAvailable = await Task.detached {
+            editor.reloadAvailable = await Task.detached {
                 ShortcutEditor.canReload(file) && ((try? HotkeyAgent.status()) ?? .unloaded) != .unloaded
             }.value
         }

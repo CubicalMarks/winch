@@ -76,6 +76,30 @@ import Testing
             == "# Keep\r\n\r\n  cmd - a   : echo 'a:b'  \r\nctrl - b : true\r\nshift - c : true\r\n")
 }
 
+@Test func editorIdentitySurvivesFirstSaveThroughLinkedDirectory() throws {
+    let fm = FileManager.default
+    let folder = fm.temporaryDirectory.appending(component: UUID().uuidString)
+    defer { try? fm.removeItem(at: folder) }
+    let real = folder.appending(component: "real")
+    let link = folder.appending(component: "link")
+    try fm.createDirectory(at: real, withIntermediateDirectories: true)
+    try fm.createSymbolicLink(at: link, withDestinationURL: real)
+    let file = real.appending(path: "winch/hotkeys.conf")
+    let alias = link.appending(path: "winch/hotkeys.conf")
+    let name = ShortcutEditor.portName(for: alias)
+    #expect(ShortcutEditor.portName(for: file) == name)
+    #expect(ShortcutEditor.portName(for: real.appending(component: "other.conf")) != name)
+
+    var doc = try ShortcutFile(alias)
+    doc.append("cmd - a : true")
+    try doc.save()
+    #expect(ShortcutEditor.portName(for: alias) == name)
+    #expect(ShortcutEditor.portName(for: file) == name)
+    doc.append("cmd - b : true")
+    try doc.save()
+    #expect(try String(contentsOf: file, encoding: .utf8) == doc.source)
+}
+
 @Test func editingRejectsInvalidOrStaleSaves() throws {
     let file = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: file) }
