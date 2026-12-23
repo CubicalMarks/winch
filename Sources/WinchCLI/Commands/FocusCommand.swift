@@ -42,29 +42,23 @@ enum FocusCommand: Equatable {
         let focusedID = focused?.id
         let pointerFrame = CGRect(origin: desktop.pointerLocation ?? .zero, size: .zero)
         let windows = desktop.visibleWindows(forNavigation: true)
-        let storedTraversal = history.focusStackTraversal
-        let traversal =
-            storedTraversal?.direction == direction && storedTraversal?.focusedID == focusedID
-            ? storedTraversal : nil
-        let candidates = rankedCandidates(
+        let plan = focusPlan(
             in: windows,
             from: pointerFrame,
             toward: direction,
             focusedWindowID: focusedID,
             displays: desktop.activeDisplayBounds(),
-            traversal: traversal
+            traversal: history.focusStackTraversal
         )
 
-        for candidate in candidates {
+        for candidate in plan.candidates {
             guard let window = desktop.findWindow(candidate) else { continue }
             if let focused, window.matches(focused) { continue }
             let destination = desktop.identity(for: candidate)
             guard desktop.focus(window, for: candidate.pid, visibleTarget: destination) else { continue }
 
             history.recordFocus(from: source, to: destination)
-            history.focusStackTraversal = nextStackTraversal(
-                toward: direction, from: focusedID, to: candidate, in: windows, continuing: traversal
-            )
+            history.focusStackTraversal = plan.traversal(to: candidate)
             return
         }
     }
