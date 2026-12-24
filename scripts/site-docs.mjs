@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 
 const read = path => readFileSync(path, 'utf8')
@@ -55,11 +56,19 @@ const content = rendered
   .replace(/<pre><code([^>]*)>([\s\S]*?)\n<\/code><\/pre>/g, (_, attributes, code) =>
     `<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code${attributes}>${code}</code></pre></div>`)
 
+function versionAssets(html) {
+  return html.replace(/(src|href)="([\w.-]+\.(?:css|js))(?:\?v=[\da-f]+)?"/g, (_, attr, file) => {
+    const hash = createHash('sha256').update(readFileSync('website/' + file)).digest('hex').slice(0, 8)
+    return `${attr}="${file}?v=${hash}"`
+  })
+}
+
+const index = read('website/index.html')
 const page = read('scripts/docs-template.html')
   .replace('<!-- topics -->', () => navigation.join('\n'))
   .replace('<!-- guide -->', () => content)
 
-for (const [, id] of (read('website/index.html') + page).matchAll(/href="docs\.html#([^"]+)"/g)) {
+for (const [, id] of (index + page).matchAll(/href="docs\.html#([^"]+)"/g)) {
   if (!ids.has(id)) throw new Error('Missing documentation target: ' + id)
 }
 for (const [, id] of page.matchAll(/href="#([^"]+)"/g)) {
@@ -70,7 +79,8 @@ const examples = readdirSync('docs/examples')
 for (const [, name] of page.matchAll(/href="examples\/([^"]+)"/g)) {
   if (!examples.includes(name)) throw new Error('Missing example: ' + name)
 }
-publish('website/docs.html', page)
+publish('website/index.html', versionAssets(index))
+publish('website/docs.html', versionAssets(page))
 if (!check) mkdirSync('website/examples', { recursive: true })
 for (const name of examples) {
   publish('website/examples/' + name, read('docs/examples/' + name))
