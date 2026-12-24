@@ -24,18 +24,16 @@ package struct WindowHistory: Codable, Equatable {
         package let direction: Direction
         package let entryID: CGWindowID
         package let focusedID: CGWindowID
-        package let nestedFromPeerID: CGWindowID?
-        package let visitedNestedIDs: Set<CGWindowID>?
+        package let cycle: [CGWindowID]?
 
         package init(
             direction: Direction, entryID: CGWindowID, focusedID: CGWindowID,
-            nestedFromPeerID: CGWindowID? = nil, visitedNestedIDs: Set<CGWindowID>? = nil
+            cycle: [CGWindowID]? = nil
         ) {
             self.direction = direction
             self.entryID = entryID
             self.focusedID = focusedID
-            self.nestedFromPeerID = nestedFromPeerID
-            self.visitedNestedIDs = visitedNestedIDs
+            self.cycle = cycle
         }
     }
 
