@@ -62,7 +62,8 @@ import Testing
 
     let started = DispatchSemaphore(value: 0)
     let finished = DispatchSemaphore(value: 0)
-    DispatchQueue.global().async {
+    // The test blocks waiting for this worker, so keep it off the shared pool.
+    Thread.detachNewThread {
         defer { finished.signal() }
         started.signal()
         do {
