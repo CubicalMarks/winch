@@ -59,6 +59,66 @@ private func walk(_ windows: [Window], toward direction: Direction, steps: Int, 
     return result
 }
 
+@Test(arguments: [
+    (Direction.left, Direction.right), (.right, .left), (.up, .down), (.down, .up),
+])
+func reachesAnOverlappingWindowWithNoDirectRoute(_ direction: Direction, _ reverse: Direction) {
+    // Transpose explorer layout 3 so .up restores the original arrangement.
+    func window(_ id: CGWindowID, _ x: Int, _ y: Int, _ width: Int, _ height: Int) -> Window {
+        let frame = CGRect(x: y, y: x, width: height, height: width)
+        return Window(pid: 1, frame: oriented(frame, toward: direction), id: id)
+    }
+    let windows = [
+        window(3, 880, 242, 368, 261), window(5, 1279, 723, 810, 256), window(2, 1045, 795, 471, 253),
+        window(1, 181, 683, 560, 404), window(4, 436, 242, 693, 227), window(6, 1205, 548, 566, 624),
+    ]
+    for source in windows.prefix(3) {
+        let order = [source] + windows.filter { $0.id != source.id }
+        #expect(walk(order, toward: source.id == 3 ? reverse : direction, steps: 1) == [6])
+    }
+
+    // A window on the next display must not change the local choice.
+    let screens = [0, 1200].map { oriented(CGRect(x: $0, y: 0, width: 1200, height: 2200), toward: direction) }
+    let other = window(7, 100, 1450, 500, 500)
+    let plan = focusPlan(in: windows + [other], from: windows[0].frame, toward: reverse, focusedWindowID: 3, displays: screens)
+    #expect(plan.candidates.map(\.id) == [6, 2, 1, 5, 7])
+}
+
+@Test(arguments: [Direction.left, .right, .up, .down])
+func entersTheStackThatActuallyReceivedFocus(_ direction: Direction) {
+    func tile(_ id: CGWindowID, _ x: Int) -> Window {
+        Window(pid: 1, frame: oriented(CGRect(x: -x, y: 0, width: 800, height: 600), toward: direction), id: id)
+    }
+    let source = tile(1, 0)
+    let stack = [tile(4, 1100), tile(3, 1100), tile(2, 1100)]
+    let windows = [source, tile(6, 100)] + stack + [tile(5, 2000)]
+    let plan = focusPlan(in: windows, from: source.frame, toward: direction, focusedWindowID: 1)
+    #expect(plan.candidates.prefix(2).map(\.id) == [6, 4])
+
+    // The first candidate failed. The next press should visit a peer before leaving.
+    let target = stack[0]
+    let next = focusPlan(
+        in: [target] + windows.filter { $0.id != target.id }, from: target.frame, toward: direction,
+        focusedWindowID: target.id, traversal: plan.traversal(to: target))
+    #expect(next.candidates.first?.id == 2)
+}
+
+@Test(arguments: [
+    (Direction.left, Direction.right), (.right, .left), (.up, .down), (.down, .up),
+])
+func finishesAnEnteredStackDespiteOverlappingNeighbours(_ direction: Direction, _ reverse: Direction) {
+    func window(_ id: CGWindowID, _ x: Int, _ y: Int, _ width: Int, _ height: Int) -> Window {
+        let frame = CGRect(x: x, y: y, width: width, height: height)
+        return Window(pid: 1, frame: oriented(frame, toward: direction), id: id)
+    }
+    let stack = [window(1, 11, 41, 900, 700), window(2, 39, 10, 900, 700), window(3, 65, 43, 900, 700)]
+    let right = window(4, 586, 745, 829, 760)
+    let left = window(5, -20, 208, 741, 454)
+    let above = window(6, 800, -266, 643, 415)
+    #expect(walk([right] + stack + [left, above], toward: direction, steps: 2) == [1, 3])
+    #expect(walk([left] + stack + [right, above], toward: reverse, steps: 2) == [1, 2])
+}
+
 @Test(arguments: [Direction.left, .right, .up, .down])
 func entersTheVisibleNeighbourBeforeWindowsBehindIt(_ direction: Direction) {
     // Approximate frames in screen points from the four-terminal screenshot.
@@ -306,7 +366,7 @@ func reachesTheEnclosingWindowAfterTheTwoInnerWindows(
     )
 
     #expect(fromFirst.map(\.id) == [second.id, outer.id])
-    #expect(fromSecond.map(\.id) == [outer.id])
+    #expect(fromSecond.map(\.id) == [outer.id, first.id])
 }
 
 @Test func goesToAnEnclosingWindowBeforeWrappingWithinTheStack() {
@@ -516,6 +576,16 @@ func entersAnExternalStackAtTheFrontmostWindow(_ offsetStack: Bool) {
     #expect(ranked.map(\.id) == [front.id, rear.id, far.id])
 }
 
+@Test(arguments: [Direction.left, .right, .up, .down])
+func traversesAnEnteredStackThenExitsOnTheOtherSide(_ direction: Direction) {
+    func tile(_ id: CGWindowID, _ x: CGFloat) -> Window {
+        Window(pid: 1, frame: oriented(CGRect(x: x, y: 0, width: 800, height: 600), toward: direction), id: id)
+    }
+    let windows = [tile(1, 810), tile(4, 0), tile(3, 0), tile(2, 0), tile(5, -810)]
+    #expect(walk(windows, toward: direction, steps: 4) == [4, 2, 3, 5])
+    #expect(walk(Array(windows.dropFirst()), toward: direction, steps: 1) == [5])
+}
+
 @Test func visitsTheRestOfTheStackAfterEnteringAtTheLastWindowInStableOrder() {
     let stack = CGRect(x: 0, y: 0, width: 1000, height: 600)
     let rear = Window(pid: 1, frame: stack, id: 1)
@@ -596,7 +666,7 @@ func revealsTheCoveredWindowBeforeRepeatingAFilledStack(_ direction: Direction, 
         focusedWindowID: terminal.id)
 
     #expect(entering.first?.id == codex.id)
-    #expect(fromCodex.map(\.id) == [terminal.id])
+    #expect(fromCodex.map(\.id) == [terminal.id, browser.id])
     #expect(fromTerminal.map(\.id) == [browser.id, codex.id])
     #expect(backToBrowser.first?.id == browser.id)
 }
@@ -732,4 +802,12 @@ func followsOverlappingWindowsOfDifferentSizes(_ direction: Direction) {
     #expect(walk([first, third, second, outside, farther], toward: direction, steps: 4) == [2, 3, 5, 6])
     #expect(walk([first, second, outside, third, outer], toward: direction, steps: 3) == [2, 3, 5])
     #expect(walk([first, outside, second, third, outer], toward: direction, steps: 1) == [5])
+}
+
+private func rankedCandidates(
+    in windows: [Window], from frame: CGRect, toward direction: Direction, focusedWindowID: CGWindowID?, displays: [CGRect] = [],
+    traversal: WindowHistory.FocusStackTraversal? = nil
+) -> [Window] {
+    focusPlan(in: windows, from: frame, toward: direction, focusedWindowID: focusedWindowID, displays: displays, traversal: traversal)
+        .candidates
 }

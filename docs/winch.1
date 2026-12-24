@@ -180,6 +180,10 @@ Among aligned neighbours crossing a line 16 points beyond the focused
 edge, the frontmost determines whether to stay nearby or move on.
 Windows sharing at least half the larger area count as nearby.
 Repeated presses follow edge order through nearby windows before moving on.
+Winch can favour an overlapping window outside a stack when no ordinary
+directional move on this display would select it.
+After entering a stack, keep pressing in the same direction to visit its
+remaining peers before leaving for another region.
 At a dead end, include covered windows and repeat the same order,
 visiting each window once per lap.
 .Cm last
