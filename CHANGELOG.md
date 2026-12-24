@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-24
+
+### Added
+
+- Choose **Edit shortcuts** in `winch-manage` or run `winch-hotkey -edit` to record shortcuts, preview snap positions and bind Winch actions or shell commands. Reopening the same config brings its editor forward. Use `winch-hotkey -edit-cli` to edit the same file in `$EDITOR`.
+- Pair windows with `-smart`. Snap one window to the left two thirds and `winch snap right -smart` gives the next window the remaining third. This also works vertically.
+- Use `close`, `minimize`, `restore`, `raise` and `fullscreen` on the focused window or on window IDs from `winch find`. The new `hide`, `unhide` and `quit` commands act on the whole app.
+- In `winch-switch`, press **M** to minimize or restore a window, **H** to hide or show an app, **W** to close a window or **Q** to quit an app. Use `-reverse` to cycle backwards.
+
+### Changed
+
+- Directional focus takes stacking order into account. Keep pressing toward an edge to cycle through overlapping windows in a stable order. `winch focus last` skips minimized windows and hidden apps until they return.
+- Fresh snap cycles start at half size. Moving or resizing a window resets its cycle.
+- Use `grow` and `shrink` to resize windows. When one edge reaches the screen boundary, growth continues on the opposite side. Existing `increase` and `decrease` commands still work.
+- The switcher refreshes previews in the background and prioritizes the window you were using.
+- The starter shortcuts use **Shift–Command–Tab** and **Shift–Option–Tab** for reverse switching and **Control–Command–Return** for `winch focus last`. **Upgrades preserve your existing shortcuts.**
+
 ## 0.2.0 - 2026-12-21
 
 ### Added
