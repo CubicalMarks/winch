@@ -168,7 +168,6 @@
             <button data-binding="ctrl + alt - z : winch zen">Toggle Zen <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Z</kbd></span></button>
             <button data-binding="ctrl + alt - backspace : winch undo">Undo <span><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌫</kbd></span></button>
           </div>
-          <a href="docs.html#configuration">Configure hotkeys →</a>
         </div>
         <div>
           <div class="demo">
@@ -186,11 +185,16 @@
               <small></small>
             </div>
           </div>
-          <figure class="inspector">
-            <figcaption>Run <a href="docs.html#identify-a-shortcut"><code>winch-hotkey -watch</code></a> to try a shortcut and copy its binding.</figcaption>
-            <img src="key-inspector.png" width="440" height="200" alt="Key inspector showing Shift–Command–Tab as 0x30 and shift + cmd - tab.">
-          </figure>
         </div>
+        <div class="editor-intro">
+          <h2>Make your own shortcuts.</h2>
+          <p>Record a shortcut and choose a Winch action or enter a shell command. Here, ⇧⌘M opens Messages.</p>
+          <p>Run <code>winch-hotkey -edit</code> or choose <strong>Edit shortcuts</strong> in Winch.app. Your bindings stay in a plain text file you can edit yourself.</p>
+          <a href="docs.html#edit-shortcuts">Explore the shortcut editor →</a>
+        </div>
+        <a class="editor-preview" href="shortcut-editor.png" aria-label="View the full-size shortcut editor screenshot">
+          <img src="shortcut-editor.png" width="1200" height="968" loading="lazy" alt="Six shortcuts for focusing left, right or the previous window, snapping left or right, and opening Messages with open -a Messages.">
+        </a>
       </div>
     </section>
     <section class="wrap split" id="pipes">
@@ -262,9 +266,22 @@
         <summary>Focus &amp; Zen</summary>
         <div>
           <dl>
-            <dt>winch focus right</dt><dd>Focus a window to the right. You can also use <code>left</code>, <code>up</code> or <code>down</code>.</dd>
+            <dt>winch focus right</dt><dd>Focus a window to the right. You can also use <code>left</code>, <code>up</code> or <code>down</code>. Keep pressing toward an edge to cycle through overlapping windows in a stable order.</dd>
             <dt>winch focus last</dt><dd>Return to the previous window across Spaces, skipping minimized windows and hidden apps. Repeat to switch back.</dd>
             <dt>winch zen</dt><dd>Keep the focused window in view and clear the others from this Space. Run again to restore them. Hiding an app also hides its windows on other Spaces.</dd>
+          </dl>
+        </div>
+      </details>
+      <details>
+        <summary>Manage windows &amp; apps</summary>
+        <div>
+          <dl>
+            <dt>winch close</dt><dd>Ask the app to close the focused window. Use <code>-id</code> or pipe in window IDs to target other windows.</dd>
+            <dt>winch minimize</dt><dd>Send the window to the Dock. Use <code>winch restore -id 192</code> to bring window 192 back.</dd>
+            <dt>winch raise</dt><dd>Bring a window forward without requesting keyboard focus.</dd>
+            <dt>winch fullscreen</dt><dd>Toggle native macOS full screen. Use <code>winch snap fill</code> to fill the current desktop instead.</dd>
+            <dt>winch hide</dt><dd>Hide the entire app across Spaces. Use <code>winch unhide</code> with a window ID to show it again.</dd>
+            <dt>winch quit</dt><dd>Ask the entire app to quit, even if only one window matches. The app can prompt you to save changes.</dd>
           </dl>
         </div>
       </details>
@@ -320,6 +337,8 @@
         <summary>Global shortcuts</summary>
         <div>
           <dl>
+            <dt>winch-hotkey -edit</dt><dd>Open the <a href="docs.html#edit-shortcuts">shortcut editor</a> to record keys, configure Winch actions and bind shell commands.</dd>
+            <dt>winch-hotkey -edit-cli</dt><dd>Open the same config in <code>$EDITOR</code>. Both editors accept <code>-config PATH</code>.</dd>
             <dt>winch-hotkey -watch</dt><dd>Test shortcuts in the inspector. Use <code>-watch-cli</code> in a focused terminal. Both intercept shortcuts until you press Escape or leave the active window.</dd>
             <dt>winch-hotkey -check</dt><dd>Validate bindings and shell syntax in your <a href="docs.html#configuration">hotkey config</a>.</dd>
             <dt>winch-hotkey</dt><dd>Run the shortcut listener in the foreground or use a <a href="docs.html#start-at-login-with-launchd">LaunchAgent</a> to start it automatically at login. Use <code>-config PATH</code> to load a specific file.</dd>
