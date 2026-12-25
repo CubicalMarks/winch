@@ -25,10 +25,6 @@ struct SnapCommand: Equatable {
     let settings: SnapSettings
     private var smart = false
 
-    private var isVertical: Bool {
-        settings.placement == .up || settings.placement == .down
-    }
-
     init?(arguments: ArraySlice<String>) {
         guard let name = arguments.first, let placement = SnapSettings.Placement(rawValue: name) else { return nil }
 
@@ -39,11 +35,11 @@ struct SnapCommand: Equatable {
         while let option = options.popFirst() {
             switch option {
             case "-cycle", "--cycle":
-                guard cycle == nil, [.left, .center, .right, .up, .down].contains(placement) else { return nil }
+                guard cycle == nil, placement == .center || placement.opposite != nil else { return nil }
                 if let value = options.first, !value.hasPrefix("-") {
                     guard let preset = SnapSettings.Cycle(rawValue: value) else { return nil }
                     cycle = preset
-                    options = options.dropFirst()
+                    options.removeFirst()
                 } else {
                     cycle = .all
                 }
@@ -134,8 +130,8 @@ struct SnapCommand: Equatable {
         case .right, .topRight, .bottomRight:
             (minX, maxX) = (bounds.minX + fraction.points(in: bounds.width, complemented: true), bounds.maxX)
         case .up, .down, .fill:
-            if isVertical && !settings.fillsWidth {
-                // Preserve the column, including any gap already applied by a horizontal snap.
+            // Preserve the column, including any gap already applied by a horizontal snap.
+            if settings.placement != .fill && !settings.fillsWidth {
                 return CGRect(x: original.minX, y: y, width: original.width, height: bottom - y)
             }
             (minX, maxX) = (bounds.minX, bounds.maxX)

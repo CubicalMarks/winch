@@ -5,17 +5,8 @@ import WinchVersion
 package enum WinchSwitchEntryPoint {
     @MainActor
     package static func run(arguments: [String]) -> Int32 {
-        let usage = SwitchCommand.usage
-        if arguments == ["-version"] {
-            print(WinchVersion.banner("winch-switch"))
-            return 0
-        }
-        if arguments == ["-help"] || arguments == ["--help"] || arguments == ["-h"] {
-            print(WinchVersion.banner("winch-switch"))
-            print(usage)
-            return 0
-        }
-        guard let command = SwitchCommand(arguments: arguments) else { return fail(usage) }
+        if WinchVersion.printInfo(for: "winch-switch", arguments: arguments, help: SwitchCommand.usage) { return 0 }
+        guard let command = SwitchCommand(arguments: arguments) else { return fail(SwitchCommand.usage) }
         if command.requestPreviewAccess {
             return requestSwitcherPreviewAccess()
         }

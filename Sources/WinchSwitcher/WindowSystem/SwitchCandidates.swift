@@ -117,13 +117,12 @@ func orderedSwitchWindows(
     _ available: [WindowIdentity], focused: WindowIdentity?, recent: [WindowIdentity],
     otherDesktops: Set<WindowIdentity> = [], hiddenOrMinimized: Set<WindowIdentity> = []
 ) -> [WindowIdentity] {
-    let availableSet = Set(available)
-    var seenWindows: Set<WindowIdentity> = []
+    var remaining = Set(available)
     let ordered = [focused].compactMap { $0 } + recent + available
     var active: [WindowIdentity] = []
     var inactive: [WindowIdentity] = []
     var offscreen: [WindowIdentity] = []
-    for window in ordered where availableSet.contains(window) && seenWindows.insert(window).inserted {
+    for window in ordered where remaining.remove(window) != nil {
         if hiddenOrMinimized.contains(window) {
             offscreen.append(window)
         } else if otherDesktops.contains(window) {
@@ -252,8 +251,10 @@ func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
                 incomplete = true
                 continue
             }
-            if request.visible.contains(id) || request.inactive.contains(id) {
-                snapshot.listed[id] = !request.visible.contains(id) && window.isMinimized == true
+            if request.visible.contains(id) {
+                snapshot.listed[id] = false
+            } else if request.inactive.contains(id) {
+                snapshot.listed[id] = window.isMinimized == true
             } else {
                 guard let hidden = request.hidden else { continue }
                 let minimized = window.isMinimized
@@ -380,8 +381,7 @@ extension Desktop {
         }
 
         let candidates = resolver.resolve(snapshots, visible: visible, inactive: inactive, timing: timing)
-        let retry = switchRetryRequests(
-            requests, snapshots: snapshots)
+        let retry = switchRetryRequests(requests, snapshots: snapshots)
         guard !retry.isEmpty else { return (candidates, nil) }
 
         // Only wait inline if there is nothing to present while the app finishes minimizing.

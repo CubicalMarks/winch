@@ -37,36 +37,16 @@ let usage = """
 
 @MainActor
 func run(arguments: [String]) throws {
-    if arguments == ["-version"] {
-        print(WinchVersion.banner("winch-hotkey"))
-        return
-    }
-    if arguments == ["-help"] || arguments == ["--help"] || arguments == ["-h"] {
-        print(WinchVersion.banner("winch-hotkey"))
-        print(usage)
-        return
-    }
-
+    if WinchVersion.printInfo(for: "winch-hotkey", arguments: arguments, help: usage) { return }
     switch arguments {
-    case ["-watch"]:
-        try HotkeyWatch.run()
-        return
-    case ["-watch-cli"]:
-        try HotkeyWatch.runInTerminal()
-        return
-    case ["-reload"]:
-        try HotkeyAgent.reload()
-        return
-    case ["-status"]:
-        print(try HotkeyAgent.status().rawValue)
-        return
-    case ["-config-path"]:
-        print(try HotkeyAgent.configPath())
-        return
+    case ["-watch"]: return try HotkeyWatch.run()
+    case ["-watch-cli"]: return try HotkeyWatch.runInTerminal()
+    case ["-reload"]: return try HotkeyAgent.reload()
+    case ["-status"]: return print(try HotkeyAgent.status().rawValue)
+    case ["-config-path"]: return print(try HotkeyAgent.configPath())
     case let args where args.count == 2 && args[0] == "-check-agent":
         let config = try HotkeyAgent.validate(URL(fileURLWithPath: args[1]))
-        print("\(config.file.path): \(config.bindings.count) bindings")
-        return
+        return print("\(config.file.path): \(config.bindings.count) bindings")
     default: break
     }
 

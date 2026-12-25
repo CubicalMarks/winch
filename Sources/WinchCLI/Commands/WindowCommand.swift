@@ -51,13 +51,15 @@ extension Desktop {
     }
 }
 
+func positiveInteger(_ token: String) -> Int? {
+    guard let number = Int(token), number > 0 else { return nil }
+    return number
+}
+
 let defaultWindowStep = 10
 
 func parseWindowStep(_ arguments: ArraySlice<String>) -> Int? {
     if arguments.isEmpty { return defaultWindowStep }
-    guard arguments.count == 2,
-        let option = arguments.first, option == "-step" || option == "--step",
-        let step = arguments.last.flatMap(Int.init), step > 0
-    else { return nil }
-    return step
+    guard arguments.count == 2, arguments.first == "-step" || arguments.first == "--step" else { return nil }
+    return arguments.last.flatMap(positiveInteger)
 }

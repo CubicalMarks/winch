@@ -122,7 +122,7 @@ extension MoveCommand {
             self = .desktop(command.selection)
         case "edge", "display":
             guard options.count == 1, let token = options.first else { return nil }
-            if value == "display", let number = oneBasedNumber(token) {
+            if value == "display", let number = positiveInteger(token) {
                 self = .display(.number(number))
             } else if let direction = Direction(rawValue: token) {
                 self = value == "edge" ? .edge(direction) : .display(.direction(direction))

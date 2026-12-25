@@ -181,9 +181,7 @@ final class HotkeyListener {
             if HotkeyPermission.missing(requiresInputMonitoring: hadInputAccess) != nil { CFRunLoopStop(CFRunLoopGetCurrent()) }
         }
         CFRunLoopAddTimer(runLoop, permissionCheck, .commonModes)
-        defer {
-            CFRunLoopTimerInvalidate(permissionCheck)
-        }
+        defer { CFRunLoopTimerInvalidate(permissionCheck) }
 
         // Setup matches this PID against launchd before reporting that shortcuts work.
         if watch == nil, let file = ProcessInfo.processInfo.environment["WINCH_READY_FILE"] {
@@ -215,20 +213,15 @@ final class HotkeyListener {
             return consumed ? nil : Unmanaged.passUnretained(event)
         }
 
-        let decision: HotkeyPresses.Decision
-        switch type {
-        case .keyDown:
-            decision = presses.keyDown(key, isRepeat: isRepeat)
-        case .keyUp:
-            decision = presses.keyUp(keyCode)
-        default:
-            return Unmanaged.passUnretained(event)
-        }
+        let decision: HotkeyPresses.Decision =
+            switch type {
+            case .keyDown: presses.keyDown(key, isRepeat: isRepeat)
+            case .keyUp: presses.keyUp(keyCode)
+            default: .pass
+            }
         switch decision {
-        case .pass:
-            return Unmanaged.passUnretained(event)
-        case .consume:
-            return nil
+        case .pass: return Unmanaged.passUnretained(event)
+        case .consume: return nil
         case .run(let command):
             commandQueue.async { Self.launch(command, isRepeat: isRepeat) }
             return nil

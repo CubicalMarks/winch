@@ -115,16 +115,9 @@ struct GeometryCommand {
         } else {
             status = try pipeline.runSelected(perform)
         }
-        if output == .json {
-            if (pipeline.ids?.count ?? 1) != 1 {
-                print(try WindowQuery.json(rows))
-            } else if let row = rows.first {
-                print(try WindowQuery.json(row))
-            }
-        } else {
-            if output == .header { print("id\tx\ty\tw\th\tdisplay") }
-            for row in rows { print(row.tsv) }
-        }
+        try WindowQuery.printRows(
+            rows, asJSON: output == .json, requested: pipeline.ids?.count ?? 1,
+            header: output == .header ? "id\tx\ty\tw\th\tdisplay" : nil, text: \.tsv)
         return status
     }
 }

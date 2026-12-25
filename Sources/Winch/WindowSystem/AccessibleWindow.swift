@@ -23,12 +23,7 @@ package struct AccessibilityReadBudget: Sendable {
 func accessibilityAttribute<T>(_ element: AXUIElement, _ name: String, budget: AccessibilityReadBudget? = nil) -> T? {
     guard budget?.prepare(element) != false else { return nil }
     var value: CFTypeRef?
-    guard
-        AXUIElementCopyAttributeValue(
-            element, name as CFString, &value
-        ) == .success
-    else { return nil }
-
+    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
     return value as? T
 }
 
@@ -172,28 +167,20 @@ package struct AccessibleWindow {
             && settable.boolValue
     }
 
-    package func setSize(_ size: CGSize) -> Bool {
-        var size = size
-        guard let value = AXValueCreate(.cgSize, &size) else { return false }
-        return AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value) == .success
+    private func write<T: BitwiseCopyable>(_ attribute: String, _ type: AXValueType, _ value: T) -> Bool {
+        var value = value
+        guard let encoded = AXValueCreate(type, &value) else { return false }
+        return AXUIElementSetAttributeValue(element, attribute as CFString, encoded) == .success
     }
 
-    package func setPosition(_ origin: CGPoint) -> Bool {
-        var origin = origin
-        guard let value = AXValueCreate(.cgPoint, &origin) else { return false }
-        return AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value) == .success
-    }
+    package func setSize(_ size: CGSize) -> Bool { write(kAXSizeAttribute, .cgSize, size) }
+    package func setPosition(_ origin: CGPoint) -> Bool { write(kAXPositionAttribute, .cgPoint, origin) }
+    func setFrame(_ frame: CGRect) -> Bool { write("AXFrame", .cgRect, frame) }
 
     func canSetFrame(from original: CGRect) -> Bool {
         guard isSettable("AXFrame"), let current: AXValue = accessibilityAttribute(element, "AXFrame") else { return false }
         var reported = CGRect.zero
         return AXValueGetValue(current, .cgRect, &reported) && reported == original
-    }
-
-    func setFrame(_ frame: CGRect) -> Bool {
-        var frame = frame
-        guard let value = AXValueCreate(.cgRect, &frame) else { return false }
-        return AXUIElementSetAttributeValue(element, "AXFrame" as CFString, value) == .success
     }
 
     @discardableResult

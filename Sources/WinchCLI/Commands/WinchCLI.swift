@@ -10,23 +10,13 @@ enum WinchEntryPoint {
     static func run(arguments: [String], accessibility: (Bool) -> Bool = hasAccessibilityAccess, loadSpaces: () -> Spaces? = Spaces.init)
         -> Int32
     {
-        if arguments == ["-version"] {
-            print(WinchVersion.banner("winch"))
+        if WinchVersion.printInfo(for: "winch", arguments: arguments, help: CommandHelp.overview) { return 0 }
+        if arguments == ["-check-accessibility"] { return accessibility(false) ? 0 : 1 }
+        if arguments.count == 2, ["-help", "--help", "-h"].contains(arguments[1]),
+            let topic = CommandHelp(command: arguments[0]), !(topic == .geometry && arguments[1] == "-h")
+        {
+            print(topic.text)
             return 0
-        }
-        if arguments == ["-check-accessibility"] {
-            return accessibility(false) ? 0 : 1
-        }
-        if let flag = arguments.last, ["-help", "--help", "-h"].contains(flag) {
-            if arguments.count == 1 {
-                print(WinchVersion.banner("winch"))
-                print(CommandHelp.overview)
-                return 0
-            }
-            if arguments.count == 2, let topic = CommandHelp(command: arguments[0]), !(topic == .geometry && flag == "-h") {
-                print(topic.text)
-                return 0
-            }
         }
         do throws(WinchError) {
             if arguments.first == "desktop" {

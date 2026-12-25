@@ -16,7 +16,7 @@ struct TopologyCommand {
             case "-header" where !header && !json: header = true
             case "-json" where !header && !json: json = true
             case "-display" where desktops && display == nil:
-                guard let number = args.popFirst().flatMap(oneBasedNumber) else { return nil }
+                guard let number = args.popFirst().flatMap(positiveInteger) else { return nil }
                 display = number
             default: return nil
             }
@@ -58,16 +58,11 @@ struct TopologyCommand {
     func run(spaces: Spaces?, accessibility: (Bool) -> Bool) throws(WinchError) {
         if desktops {
             guard let spaces else { throw WinchError("Space information is unavailable.") }
-            let rows = try spaces.desktops(display: display)
-            if json {
-                print(try WindowQuery.json(rows))
-                return
+            return try WindowQuery.printRows(
+                spaces.desktops(display: display), asJSON: json, header: header ? "display\tdesktop\tid\tactive\ttype" : nil
+            ) { row in
+                "\(row.display.map(String.init) ?? "shared")\t\(row.desktop)\t\(row.id)\t\(row.active ? 1 : 0)\t\(row.type)"
             }
-            if header { print("display\tdesktop\tid\tactive\ttype") }
-            for row in rows {
-                print("\(row.display.map(String.init) ?? "shared")\t\(row.desktop)\t\(row.id)\t\(row.active ? 1 : 0)\t\(row.type)")
-            }
-            return
         }
         let screens = try Desktop.numberedDisplays()
         let locations = spaces?.activeDesktops(for: screens.map(\.id))
@@ -82,11 +77,7 @@ struct TopologyCommand {
                 pointer: pointer.map { screen.bounds.contains($0) }, focused: focus.map { $0 == index }, desktop: active?.desktop,
                 desktopId: active?.id)
         }
-        if json {
-            print(try WindowQuery.json(rows))
-            return
-        }
-        if header { print("display\tx\ty\tw\th\tmain\tpointer\tfocused\tdesktop") }
-        for row in rows { print(row.tsv) }
+        try WindowQuery.printRows(
+            rows, asJSON: json, header: header ? "display\tx\ty\tw\th\tmain\tpointer\tfocused\tdesktop" : nil, text: \.tsv)
     }
 }
