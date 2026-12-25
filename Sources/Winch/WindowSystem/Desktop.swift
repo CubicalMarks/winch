@@ -208,6 +208,10 @@ package struct Desktop {
     }
 
     package func activeDisplayBounds() -> [CGRect] {
+        Self.activeDisplayIDs().map(CGDisplayBounds)
+    }
+
+    static func activeDisplayIDs() -> [CGDirectDisplayID] {
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else {
             return []
@@ -218,27 +222,20 @@ package struct Desktop {
             return []
         }
 
-        return displays.prefix(Int(count)).map(CGDisplayBounds)
+        return Array(displays.prefix(Int(count)))
     }
 
     package func screenDisplays() -> [(bounds: CGRect, screen: NSScreen)] {
-        NSScreen.screens.compactMap { screen in
-            let key = NSDeviceDescriptionKey("NSScreenNumber")
-            guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
-            return (CGDisplayBounds(number.uint32Value), screen)
-        }
+        Self.screensWithIDs().map { ($0.bounds, $0.screen) }
     }
 
     func visibleDisplayBounds(for frame: CGRect) -> CGRect? {
         let screens = screenDisplays()
-        guard let index = displayIndex(for: frame, in: screens.map({ $0.bounds })) else {
-            return nil
-        }
-
-        return usableBounds(for: screens[index])
+        guard let index = displayIndex(for: frame, in: screens.map(\.bounds)) else { return nil }
+        return Self.usableBounds(for: screens[index])
     }
 
-    private func usableBounds(for display: (bounds: CGRect, screen: NSScreen)) -> CGRect {
+    static func usableBounds(for display: (bounds: CGRect, screen: NSScreen)) -> CGRect {
         let (bounds, screen) = display
         let visible = screen.visibleFrame
         // AppKit places the screen origin at the bottom, while Accessibility puts it at the top.
@@ -250,17 +247,20 @@ package struct Desktop {
         )
     }
 
-    package func moveToDisplay(_ direction: Direction) throws(WinchError) {
+    package func moveToDisplay(_ destination: DisplayDestination) throws(WinchError) {
         var failed = false
-        try withTargetWindow(missingWindow: "No focused window to move.") {
-            (window, original, bounds, identity, history) throws(WinchError) in
-            guard let bounds, !bounds.isEmpty else { throw WinchError("Could not locate the window’s display.") }
-            let screens = screenDisplays()
-            let displays = screens.map { $0.bounds }
-            guard let index = adjacentDisplay(to: original, toward: direction, in: displays) else { return }
-            let target = usableBounds(for: screens[index])
-            guard !target.isEmpty else { throw WinchError("Could not locate the destination display.") }
-            let frame = scaledFrame(original, from: bounds, to: target)
+        try withWindowFrame(missingWindow: "No focused window to move.") { (window, original, identity, history) throws(WinchError) in
+            let (screens, index) = try destination.resolve(from: original, screens: Self.availableDisplays(), ids: Self.activeDisplayIDs())
+            let displays = screens.map(\.bounds)
+            guard let source = displayIndex(for: original, in: displays), !screens[source].usable.isEmpty else {
+                throw WinchError("Could not locate the window’s display.")
+            }
+            guard let index, index != source else { return }
+            let target = screens[index].usable
+            guard !target.isEmpty, CGDisplayIsActive(screens[index].id) != 0 else {
+                throw WinchError("Could not locate the destination display.")
+            }
+            let frame = scaledFrame(original, from: screens[source].usable, to: target)
             guard applyFrame(frame, from: original, to: window) else {
                 throw WinchError("Could not move the window to the requested display.")
             }

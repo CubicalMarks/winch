@@ -57,6 +57,7 @@ struct WindowPipeline {
         case command(WindowCommand)
         case focus
         case inspect(json: Bool)
+        case geometry(GeometryCommand)
     }
     let action: Action
     let ids: [UInt32]?
@@ -92,6 +93,8 @@ struct WindowPipeline {
         smoothMilliseconds = smooth ?? 0
         if command == ["inspect"] || command == ["inspect", "-json"] {
             action = .inspect(json: command.count == 2)
+        } else if command.first == "geometry", let geometry = GeometryCommand(command.dropFirst()), !geometry.query || smooth == nil {
+            action = .geometry(geometry)
         } else if command == ["focus"] {
             action = .focus
         } else if let parsed = WindowCommand(arguments: command) {
@@ -107,7 +110,7 @@ struct WindowPipeline {
             return
         case .inspect, .focus, .command(.manage), .command(.move(.desktop)):
             guard smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
-        case .command: break
+        case .command, .geometry: break
         }
         ids = try input.resolve(fd: fd)
         if case .focus = action, ids?.count != 1 {
@@ -117,26 +120,32 @@ struct WindowPipeline {
 
     @MainActor
     func run() throws(WinchError) -> Int32 {
+        let motion: WindowMotion =
+            smoothMilliseconds == 0
+            ? .instant
+            : WindowMotion(
+                milliseconds: smoothMilliseconds,
+                repeating: ProcessInfo.processInfo.environment["WINCH_HOTKEY_REPEAT"] == "1",
+                reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let perform: (Desktop) throws(WinchError) -> Void
         switch action {
+        case .geometry(let geometry): return try geometry.run(self, motion: motion)
         case .inspect(let json):
             return try WindowQuery.inspect(ids: ids, asJSON: json)
         case .focus:
             perform = { target throws(WinchError) in try target.focusTarget() }
         case .command(let command):
-            let motion: WindowMotion =
-                smoothMilliseconds == 0
-                ? .instant
-                : WindowMotion(
-                    milliseconds: smoothMilliseconds,
-                    repeating: ProcessInfo.processInfo.environment["WINCH_HOTKEY_REPEAT"] == "1",
-                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             if ids == nil {
                 try command.run(motion: motion)
                 return 0
             }
             perform = { target throws(WinchError) in try command.run(target: target, motion: motion) }
         }
+        return try runSelected(perform)
+    }
+
+    @MainActor
+    func runSelected(_ perform: (Desktop) throws(WinchError) -> Void) throws(WinchError) -> Int32 {
         guard let ids, !ids.isEmpty else { return 0 }
         let desktop = try Desktop.current()
         let identities = desktop.windowIdentities(for: Set(ids))

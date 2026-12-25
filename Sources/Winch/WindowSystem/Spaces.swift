@@ -116,19 +116,27 @@ package final class Spaces {
         }
     }
 
-    package func switchSpace(_ selection: SpaceSelection) throws(WinchError) {
+    @MainActor
+    package func switchSpace(_ selection: SpaceSelection, display number: Int? = nil) throws(WinchError) {
         try Self.withTransitionLock { () throws(WinchError) in
-            guard let pointer = CGEvent(source: nil)?.location else {
-                throw WinchError("Could not read the pointer location.")
+            let snapshot = displays()
+            let display: [String: Any]?
+            if let number {
+                let screens = Desktop.activeDisplayIDs()
+                guard screens.indices.contains(number - 1) else { throw WinchError("No matching display.") }
+                display = Self.spaceList(for: screens[number - 1], in: snapshot, shared: !NSScreen.screensHaveSeparateSpaces)
+            } else {
+                guard let pointer = CGEvent(source: nil)?.location else { throw WinchError("Could not read the pointer location.") }
+                display =
+                    snapshot.first { entry in
+                        guard let name = entry["Display Identifier"] as? String, let screen = Self.displayID(named: name) else {
+                            return false
+                        }
+                        return CGDisplayBounds(screen).contains(pointer)
+                    } ?? (snapshot.count == 1 ? snapshot.first : nil)
             }
-            let displays = displays()
-            let display =
-                displays.first { entry in
-                    guard let name = entry["Display Identifier"] as? String, let screen = Self.displayID(named: name) else { return false }
-                    return CGDisplayBounds(screen).contains(pointer)
-                } ?? (displays.count == 1 ? displays.first : nil)
             guard let display, let source = Self.currentDesktop(in: display) else {
-                throw WinchError("Could not find Spaces for the display under the pointer.")
+                throw WinchError("Could not find Spaces for the selected display.")
             }
             let history = selection == .last ? DesktopHistory.open()?.load() ?? [:] : [:]
             guard let destination = Self.destination(for: selection, on: display, history: history) else {
@@ -217,7 +225,7 @@ package final class Spaces {
         try run()
     }
 
-    private func displays() -> [[String: Any]] {
+    func displays() -> [[String: Any]] {
         copyLists(connection)?.takeRetainedValue() as? [[String: Any]] ?? []
     }
 
@@ -264,7 +272,7 @@ package final class Spaces {
         return Destination(id: order[target], display: name, steps: target - start)
     }
 
-    private static func currentDesktop(in display: [String: Any]) -> UInt64? {
+    static func currentDesktop(in display: [String: Any]) -> UInt64? {
         (display["Current Space"] as? [String: Any])?["id64"] as? UInt64
     }
 
@@ -272,7 +280,7 @@ package final class Spaces {
         (display["Spaces"] as? [[String: Any]] ?? []).compactMap { $0["id64"] as? UInt64 }
     }
 
-    private static func displayID(named name: String) -> CGDirectDisplayID? {
+    static func displayID(named name: String) -> CGDirectDisplayID? {
         if name == "Main" { return CGMainDisplayID() }
         guard let uuid = CFUUIDCreateFromString(nil, name as CFString) else { return nil }
         let display = CGDisplayGetDisplayIDFromUUID(uuid)

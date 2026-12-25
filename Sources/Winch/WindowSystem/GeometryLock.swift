@@ -84,6 +84,15 @@ extension Desktop {
         missingWindow: String,
         _ update: (AccessibleWindow, CGRect, CGRect?, WindowIdentity?, inout WindowHistory) throws(WinchError) -> Void
     ) throws(WinchError) {
+        try withWindowFrame(missingWindow: missingWindow) { (window, original, identity, history) throws(WinchError) in
+            try update(window, original, visibleDisplayBounds(for: original), identity, &history)
+        }
+    }
+
+    func withWindowFrame(
+        missingWindow: String,
+        _ update: (AccessibleWindow, CGRect, WindowIdentity?, inout WindowHistory) throws(WinchError) -> Void
+    ) throws(WinchError) {
         guard let window = targetWindow else {
             throw selection == nil ? WinchError(missingWindow) : WinchError.inaccessibleTarget
         }
@@ -94,7 +103,49 @@ extension Desktop {
             guard let original = window.frame else {
                 throw WinchError("Could not read the window's bounds.")
             }
-            try update(window, original, visibleDisplayBounds(for: original), targetIdentity, &history)
+            try update(window, original, targetIdentity, &history)
         }
+    }
+}
+
+extension Desktop {
+    // Queries and setters must break equal-overlap ties in the same order as list.
+    private func geometryDisplay(for frame: CGRect) throws(WinchError) -> (number: Int, bounds: CGRect) {
+        let ids = Self.activeDisplayIDs()
+        guard let index = displayIndex(for: frame, in: ids.map(CGDisplayBounds)),
+            let screen = Self.screensWithIDs().first(where: { $0.id == ids[index] })
+        else { throw WinchError("Could not locate the window’s display.") }
+        return (index + 1, Self.usableBounds(for: (screen.bounds, screen.screen)))
+    }
+
+    package func geometry(_ applied: CGRect?) throws(WinchError) -> (CGWindowID, CGRect, Int) {
+        guard let id = targetIdentity?.id,
+            let frame = applied ?? targetWindow?.frame ?? selection.flatMap({ serverWindow($0.identity)?.frame })
+        else { throw WinchError("Could not read the window’s bounds.") }
+        let display = try geometryDisplay(for: frame)
+        return (id, frame.offsetBy(dx: -display.bounds.minX, dy: -display.bounds.minY), display.number)
+    }
+
+    package func setGeometry(_ resolve: (CGRect, CGRect) -> CGRect) throws(WinchError) -> CGRect {
+        var failed = false
+        var result: CGRect?
+        try withWindowFrame(missingWindow: "No focused window to arrange.") {
+            (window, original, identity, history) throws(WinchError) in
+            guard let identity else { throw WinchError("Could not identify the window.") }
+            let frame = resolve(original, try geometryDisplay(for: original).bounds)
+            guard frame != original else {
+                result = original
+                return
+            }
+            failed = !applyFrame(frame, from: original, to: window)
+            guard let applied = window.frameAfterUpdate(from: original, timeout: WindowFrameConfirmation.animatedTimeout) else {
+                failed = true
+                return
+            }
+            result = applied
+            if applied != original { history.recordFrame(original, for: identity) }
+        }
+        guard !failed, let result else { throw WinchError("Could not apply the requested geometry.") }
+        return result
     }
 }

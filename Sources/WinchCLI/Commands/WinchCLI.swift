@@ -41,6 +41,11 @@ enum WinchEntryPoint {
             }
         }
         do throws(WinchError) {
+            if arguments.first == "displays" || arguments.first == "desktops" {
+                guard let query = TopologyCommand(arguments) else { throw WinchError(CommandHelp.usageError(arguments.first)) }
+                try query.run(spaces: loadSpaces(), accessibility: accessibility)
+                return 0
+            }
             if arguments.first == "list" || arguments.first == "find" {
                 guard let query = WindowQuery(arguments: arguments) else { throw WinchError(CommandHelp.usageError(arguments.first)) }
                 guard accessibility(true) else { throw WinchError(permissionMessage) }

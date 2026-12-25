@@ -68,6 +68,67 @@ and
 .Cm height
 in screen points, measured from the top left of the main display.
 Unavailable fields are omitted.
+.Sh GEOMETRY AND DISPLAYS
+These queries print tab-separated rows without a header.
+Add
+.Fl header
+for column names or
+.Fl json
+for JSON.
+Flags are 1 or 0. Unknown values are a dash.
+JSON uses booleans and null.
+.Bl -tag -width Ds
+.It Cm geometry Oo Fl x Ar x | Fl right Ar inset Oc Oo Fl y Ar y | Fl bottom Ar inset Oc Oo Fl w Ar width Oc Op Fl h Ar height
+Read id, x, y, w, h and display in input order.
+JSON uses those keys and the same object or array rule as inspect.
+The origin is the top left of each window's usable display area,
+excluding the Dock and menu bar.
+X increases rightward and Y downward.
+The display with the greatest overlap owns the window.
+.Pp
+Supply one or more coordinates or sizes to change a frame in one undo step.
+Use logical points or percentages of usable width or height.
+Decimal percentages are allowed and calculated edges round to points.
+Sizes must be positive.
+Right and bottom insets use the new size.
+Omitted attributes are preserved where possible.
+.Fl force
+permits overhang, including negative offsets.
+Applications can constrain placement.
+Changes are silent unless
+.Fl print , Fl header
+or
+.Fl json
+requests the actual result.
+.It Cm displays
+Print display, x, y, w, h, main, pointer, focused and active desktop.
+Bounds are usable global points from the main display's top left.
+JSON returns an array with display, id, frame, usable, main, pointer,
+focused, desktop and desktopId.
+Both rectangles use x, y, width and height.
+Focus can be unknown without Accessibility access.
+.It Cm desktops Op Fl display Ar number
+Print display, desktop, native Space id, active and type
+(regular, fullscreen, other or unknown).
+JSON returns an array with the same keys plus shared.
+Shared Spaces appear once with display shared (null in JSON)
+and match any connected display.
+If Space data is unavailable, desktops fails and displays reports unknown
+desktop fields.
+.El
+.Pp
+Both lists include empty destinations in display order, then Mission Control
+order, starting at 1.
+Reordering and reconnecting can change numbers.
+Use native IDs only for the current display connection or the life of a Space
+within this login session.
+Select destinations by number.
+.Bd -literal -offset indent
+winch displays -header
+winch desktops -display 1 -json
+winch geometry -x 50% -y 0 -w 50% -h 100%
+winch geometry -right 20 -bottom 20 -w 800 -h 600 -print
+.Ed
 .Sh WINDOW FILTERS
 .Cm list
 and
@@ -112,7 +173,7 @@ Match windows of hidden applications.
 Match minimized windows.
 .El
 .Sh TARGETS
-.Cm inspect , move , summon , snap , grow , shrink , undo
+.Cm inspect , geometry , move , summon , snap , grow , shrink , undo
 and all commands under
 .Sx WINDOWS AND APPLICATIONS
 accept these mutually exclusive overrides:
@@ -202,7 +263,9 @@ Repeat to switch back.
 Focus one window by ID or read exactly one distinct ID from a pipe.
 This can switch Spaces, unhide an application or restore a minimized window.
 .It Cm desktop Cm prev Ns | Ns Cm next Ns | Ns Cm last Ns | Ns Ar number
-Switch Spaces on the pointer's display.
+Switch Spaces on the pointer's display or append
+.Fl display Ar number
+to select another display.
 .Cm prev
 and
 .Cm next
@@ -226,7 +289,8 @@ Distances are whole screen points.
 .Pp
 Append
 .Fl smooth Op Ar ms
-to move, summon, snap, grow, shrink or undo to animate the frame.
+to geometry changes, move, summon, snap, grow, shrink or undo
+to animate the frame.
 The default duration with this flag is 80 ms.
 Specify 0 to 500 ms.
 Without the flag, with zero, or with Reduce Motion enabled, changes are instant.
@@ -244,12 +308,19 @@ allows movement past the usable display edge where macOS permits it.
 Center in the usable area.
 .It Cm move edge Ar direction
 Align one edge without changing the other axis.
-.It Cm move display Ar direction
-Move to an adjacent display and scale the frame proportionally.
+.It Cm move display Ar direction | number
+Move to an adjacent or numbered display and scale the frame proportionally.
 .It Cm move desktop Cm prev Ns | Ns Cm next Ns | Ns Ar number
 Move to a regular desktop on the same display.
 Adjacent moves skip full-screen Spaces.
 Follow the focused window, or stay on the current Space when given IDs.
+To send a window to another display and then a desktop, use the same ID.
+Each change has its own undo step.
+.Bd -literal -offset indent
+id=$(winch focused) &&
+  winch move display 2 -id "$id" &&
+  winch move desktop 3 -id "$id"
+.Ed
 .It Cm summon
 Center under the pointer without resizing.
 .It Cm snap Ar position Op Fl smart Op Fl fill Oo Fl cycle Oo Ar preset Oc Oc Op Fl gap Ar points
