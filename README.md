@@ -162,7 +162,9 @@ winch find -app Safari | winch geometry -w 80% -json
 
 With no frame options, `geometry` prints **id, x, y, w, h, display** in that order. Each window uses the top left of its own usable display area as zero, excluding the menu bar and Dock. X increases rightward and Y downward. The display with the largest window overlap owns the frame. `list` and `inspect` still use global coordinates.
 
-Supply one or more options to change the frame in a single undo step. Use logical screen points or decimal percentages of usable width for `-x`, `-right` and `-w`, or usable height for `-y`, `-bottom` and `-h`. Percentage edges round to whole points. Width and height must be positive. Use `-right` instead of `-x` or `-bottom` instead of `-y` to inset the final window edge after resizing.
+Supply one or more options to change the frame in a single undo step. Use logical screen points or decimal percentages of usable width for `-x`, `-right` and `-w`, or usable height for `-y`, `-bottom` and `-h`. Winch rounds each final percentage edge to a whole point, so a window at `-x 33.3% -w 16.7%` ends where `-x 50%` starts. Width and height must be positive. Use `-right` instead of `-x` or `-bottom` instead of `-y` to inset the final window edge after resizing.
+
+`-h` requires a height. Use `winch geometry -help` or `winch geometry --help` for help.
 
 Omitted values stay unchanged where space permits. Winch fits changes inside the usable area by default. Use `-force` for overhang, such as `-x -20 -force`. Apps and macOS can still constrain the result. Changes are silent unless you request the actual frame with `-print`, `-header` or `-json`.
 
@@ -192,7 +194,7 @@ These queries include empty destinations. Like `geometry`, they print tab-separa
 
 Display rows follow `-display` numbering. TSV gives usable bounds. Both JSON rectangles use `x`, `y`, `width` and `height` in global points from the main display’s top left. The flags identify the main display, the one under the pointer and the one containing the focused window. Focus can be unavailable without Accessibility access.
 
-Desktops are ordered by display and then Mission Control position, including inactive Spaces. Types are `regular`, `fullscreen`, `other` or `unknown`. With separate Spaces disabled, each Space appears once with display `shared` (JSON `null` and `shared: true`). Filtering by any connected display includes that shared list. If Space information is unavailable, `desktops` fails and `displays` leaves active desktop fields unknown.
+Desktops are ordered by display and then Mission Control position, including inactive Spaces. Types are `regular`, `fullscreen`, `other` or `unknown`. With separate Spaces disabled, each Space appears once with display `shared` (JSON `null` and `shared: true`). Filtering by any connected display includes that shared list. If Space information is unavailable, `desktops` fails and `displays` leaves active desktop fields unknown only for the affected displays.
 
 Numbers start at 1 and can change after reordering or reconnecting displays. Treat native Core Graphics IDs as valid for the current display connection and Space IDs for the lifetime of that Space in this login session. Use current numbers for destinations.
 

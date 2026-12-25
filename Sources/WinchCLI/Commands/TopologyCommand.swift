@@ -70,12 +70,12 @@ struct TopologyCommand {
             return
         }
         let screens = try Desktop.numberedDisplays()
-        let locations = try? spaces?.desktops(displayIDs: screens.map(\.id))
+        let locations = spaces?.activeDesktops(for: screens.map(\.id))
         let pointer = CGEvent(source: nil)?.location
         let focus =
             accessibility(false) ? Desktop()?.focusedWindow?.frame.flatMap { displayIndex(for: $0, in: screens.map(\.bounds)) } : nil
         let rows = screens.enumerated().map { index, screen in
-            let active = locations?.first { $0.active && ($0.shared || $0.display == index + 1) }
+            let active = locations?[index]
             return Row(
                 display: index + 1, id: screen.id, frame: .init(screen.bounds), usable: .init(screen.usable),
                 main: screen.id == CGMainDisplayID(),

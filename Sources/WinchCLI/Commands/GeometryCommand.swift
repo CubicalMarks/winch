@@ -2,20 +2,21 @@ import Foundation
 import Winch
 
 struct GeometryCommand {
-    struct Measure {
-        let value: CGFloat
+    private struct Measure {
+        let value: Decimal
         let percent: Bool
 
         init?(_ token: String) {
             percent = token.hasSuffix("%")
             let number = token.dropLast(percent ? 1 : 0)
             guard number.allSatisfy({ "0123456789.-+".contains($0) }),
-                let parsed = Double(number), abs(parsed) <= Double(Int32.max)
+                Double(number) != nil, let parsed = Decimal(string: String(number), locale: Locale(identifier: "en_US_POSIX")),
+                abs(parsed) <= Decimal(Int32.max)
             else { return nil }
             value = parsed
         }
 
-        func points(_ length: CGFloat) -> CGFloat { percent ? length * value / 100 : value }
+        func points(_ length: Decimal) -> Decimal { percent ? length * value / 100 : value }
     }
 
     private struct Axis {
@@ -24,13 +25,20 @@ struct GeometryCommand {
 
         func resolve(offset: CGFloat, length: CGFloat, limit: CGFloat, force: Bool) -> (CGFloat, CGFloat) {
             guard !empty else { return (offset, length) }
-            let anchor = far.map { limit - $0.points(limit) } ?? near?.points(limit) ?? 0
-            let edge = (near ?? far)?.percent == true ? anchor.rounded() : anchor
-            var extent = size?.points(limit) ?? length
-            // Round both edges in the same coordinate system, including right-anchored tiles.
-            if size?.percent == true {
-                let sign: CGFloat = far == nil ? 1 : -1
-                extent = max(1, sign * ((anchor + sign * extent).rounded() - edge))
+            // Keep decimal inputs exact until both edges are known, so e.g. 33.3% + 16.7% meets 50%.
+            let span = Decimal(Double(limit))
+            let anchor = far.map { span - $0.points(span) } ?? near?.points(span) ?? 0
+            let start = NSDecimalNumber(decimal: anchor).doubleValue
+            let edge = (near ?? far)?.percent == true ? start.rounded() : start
+            var extent = length
+            if let size {
+                let width = size.points(span)
+                if size.percent {
+                    let end = far == nil ? anchor + width : anchor - width
+                    extent = max(1, abs(NSDecimalNumber(decimal: end).doubleValue.rounded() - edge))
+                } else {
+                    extent = NSDecimalNumber(decimal: width).doubleValue
+                }
             }
             if !force && size != nil { extent = min(extent, limit) }
             let position = far != nil ? edge - extent : near != nil ? edge : offset

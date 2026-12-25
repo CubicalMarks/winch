@@ -88,7 +88,7 @@ The display with the greatest overlap owns the window.
 .Pp
 Supply one or more coordinates or sizes to change a frame in one undo step.
 Use logical points or percentages of usable width or height.
-Decimal percentages are allowed and calculated edges round to points.
+Winch combines decimal percentages before rounding each edge to a whole point.
 Sizes must be positive.
 Right and bottom insets use the new size.
 Omitted attributes are preserved where possible.
@@ -114,7 +114,7 @@ JSON returns an array with the same keys plus shared.
 Shared Spaces appear once with display shared (null in JSON)
 and match any connected display.
 If Space data is unavailable, desktops fails and displays reports unknown
-desktop fields.
+desktop fields only for the affected displays.
 .El
 .Pp
 Both lists include empty destinations in display order, then Mission Control
@@ -392,6 +392,15 @@ A failed restore clears that window's remaining history.
 .Bl -tag -width "-check-accessibility"
 .It Fl help , Fl h , Fl Fl help
 Show an overview or help for the preceding command.
+For
+.Cm geometry ,
+.Fl h
+requires a height.
+Use
+.Fl help
+or
+.Fl Fl help
+for help.
 .It Fl version
 Print the version.
 .It Fl check-accessibility

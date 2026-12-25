@@ -100,9 +100,24 @@ extension Spaces {
         return result
     }
 
+    // Display output can tolerate a missing Space list. Keep the indexes aligned with the screens.
+    static func activeDesktops(in lists: [[String: Any]?], shared: Bool) -> [DesktopInfo?] {
+        lists.enumerated().map { index, list in
+            guard let list else { return nil }
+            return try? rows(in: list, display: shared ? nil : index + 1).first(where: \.active)
+        }
+    }
+
     @MainActor
-    package func desktops(display: Int? = nil, displayIDs: [CGDirectDisplayID]? = nil) throws(WinchError) -> [DesktopInfo] {
-        let ids = displayIDs ?? Desktop.activeDisplayIDs()
+    package func activeDesktops(for ids: [CGDirectDisplayID]) -> [DesktopInfo?] {
+        let snapshot = displays()
+        let shared = !NSScreen.screensHaveSeparateSpaces
+        return Self.activeDesktops(in: ids.map { Self.spaceList(for: $0, in: snapshot, shared: shared) }, shared: shared)
+    }
+
+    @MainActor
+    package func desktops(display: Int? = nil) throws(WinchError) -> [DesktopInfo] {
+        let ids = Desktop.activeDisplayIDs()
         guard !ids.isEmpty, (display ?? 1) <= ids.count else { throw WinchError("No matching display.") }
         let snapshot = displays()
         let shared = !NSScreen.screensHaveSeparateSpaces

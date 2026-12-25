@@ -21,6 +21,10 @@ private let original = CGRect(x: -1500, y: -200, width: 800, height: 600)
     let first = try #require(GeometryCommand(["-x", "0", "-y", "0", "-w", "50%", "-h", "50%"]))
     let last = try #require(GeometryCommand(["-right", "0", "-bottom", "0", "-w", "50%", "-h", "50%"]))
     let middle = try #require(GeometryCommand(["-x", "33.333%", "-w", "33.333%"]))
+    let odd = CGRect(x: 0, y: 0, width: 1003, height: 1003)
+    let fractional = try #require(GeometryCommand(["-x", "33.3%", "-w", "16.7%", "-bottom", "33.3%", "-h", "16.7%"]))
+    let tile = fractional.frame(from: original, in: odd)
+    #expect(tile.maxX == 502 && tile.minY == 502)
     for bounds in [usable, CGRect(x: 1500, y: 40, width: 1200, height: 800)] {
         let a = first.frame(from: original, in: bounds)
         let b = last.frame(from: original, in: bounds)
@@ -39,7 +43,7 @@ private let original = CGRect(x: -1500, y: -200, width: 800, height: 600)
 
 @Test func geometryValidatesBeforeResolvingTargets() throws {
     for flags in [
-        ["-w", "0"], ["-h", "-1%"], ["-w", "NaN"], ["-x", "1e4"], ["-x", "10%%"], ["-w", "3", "-w", "4"],
+        ["-w", "0"], ["-h", "-1%"], ["-w", "NaN"], ["-x", "1e4"], ["-x", "10%%"], ["-w", "1.2.3"], ["-w", "3", "-w", "4"],
         ["-x", "1", "-right", "2"], ["-bottom", "2", "-y", "3"], ["-header", "-json"], ["-smooth"], ["-force"],
     ] {
         #expect(throws: WinchError.self) { try WindowPipeline(arguments: ["geometry", "-focused"] + flags) }
@@ -64,6 +68,8 @@ private let original = CGRect(x: -1500, y: -200, width: 800, height: 600)
     let shared = try Spaces.rows(in: list, display: nil)
     #expect(try WindowQuery.json(shared[0]).contains("\"display\":null"))
     #expect(throws: WinchError.self) { try Spaces.rows(in: [:], display: 1) }
+    let active = Spaces.activeDesktops(in: [nil, list, [:]], shared: false)
+    #expect(active.map { $0?.id } == [nil, 40, nil])
 
     #expect(TopologyCommand(["desktops", "-display", "2", "-header"])?.display == 2)
     #expect(TopologyCommand(["displays", "-display", "2"]) == nil)

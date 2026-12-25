@@ -134,6 +134,7 @@ enum CommandHelp: String, CaseIterable {
             details = """
                 Tab-separated id x y w h display, relative to the usable top left.
                 Supply points or percentages of usable width or height to set a frame.
+                -h requires a height. Use -help or --help for geometry help.
                 Measure -right and -bottom inward. Use -force to allow overhang.
                 Writes are silent. Use -print, -header or -json for the actual frame.
                 JSON follows inspect (one object for one target, otherwise an array).
