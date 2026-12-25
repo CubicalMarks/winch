@@ -95,11 +95,15 @@ Omitted attributes are preserved where possible.
 .Fl force
 permits overhang, including negative offsets.
 Applications can constrain placement.
-Changes are silent unless
-.Fl print , Fl header
-or
+Changes are silent by default.
+Choose at most one output option per command.
+Use
+.Fl print
+for tab-separated values,
+.Fl header
+to include column names or
 .Fl json
-requests the actual result.
+for JSON.
 .It Cm displays
 Print display, x, y, w, h, main, pointer, focused and active desktop.
 Bounds are usable global points from the main display's top left.
@@ -266,6 +270,7 @@ This can switch Spaces, unhide an application or restore a minimized window.
 Switch Spaces on the pointer's display or append
 .Fl display Ar number
 to select another display.
+If macOS omits a Space ID on that display, Winch refuses to switch.
 .Cm prev
 and
 .Cm next

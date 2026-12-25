@@ -44,7 +44,8 @@ private let original = CGRect(x: -1500, y: -200, width: 800, height: 600)
 @Test func geometryValidatesBeforeResolvingTargets() throws {
     for flags in [
         ["-w", "0"], ["-h", "-1%"], ["-w", "NaN"], ["-x", "1e4"], ["-x", "10%%"], ["-w", "1.2.3"], ["-w", "3", "-w", "4"],
-        ["-x", "1", "-right", "2"], ["-bottom", "2", "-y", "3"], ["-header", "-json"], ["-smooth"], ["-force"],
+        ["-x", "1", "-right", "2"], ["-bottom", "2", "-y", "3"], ["-smooth"], ["-force"],
+        ["-print", "-header"], ["-json", "-print"], ["-header", "-json"],
     ] {
         #expect(throws: WinchError.self) { try WindowPipeline(arguments: ["geometry", "-focused"] + flags) }
     }

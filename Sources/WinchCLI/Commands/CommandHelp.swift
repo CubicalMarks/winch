@@ -60,7 +60,7 @@ enum CommandHelp: String, CaseIterable {
         case .geometry:
             """
             winch geometry [-x X | -right R] [-y Y | -bottom B] [-w W] [-h H]
-                   [-force] [-smooth [MS]] [-print] [-header | -json]
+                   [-force] [-smooth [MS]] [-print | -header | -json]
                    [-id ID | -focused]
             """
         case .displays: "winch displays [-header | -json]"
@@ -136,7 +136,7 @@ enum CommandHelp: String, CaseIterable {
                 Supply points or percentages of usable width or height to set a frame.
                 -h requires a height. Use -help or --help for geometry help.
                 Measure -right and -bottom inward. Use -force to allow overhang.
-                Writes are silent. Use -print, -header or -json for the actual frame.
+                For the actual frame, choose one of -print, -header or -json.
                 JSON follows inspect (one object for one target, otherwise an array).
 
                 \(Self.arrangement)

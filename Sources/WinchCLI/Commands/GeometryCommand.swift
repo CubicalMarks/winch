@@ -49,9 +49,8 @@ struct GeometryCommand {
     private var horizontal = Axis()
     private var vertical = Axis()
     private var force = false
-    private var printResult = false
-    private var json = false
-    private var header = false
+    private enum Output { case tsv, header, json }
+    private var output: Output?
     var query: Bool { horizontal.empty && vertical.empty }
 
     init?(_ options: ArraySlice<String>) {
@@ -61,9 +60,9 @@ struct GeometryCommand {
             guard seen.insert(flag).inserted else { return nil }
             switch flag {
             case "-force": force = true
-            case "-print": printResult = true
-            case "-json": json = true
-            case "-header": header = true
+            case "-print" where output == nil: output = .tsv
+            case "-json" where output == nil: output = .json
+            case "-header" where output == nil: output = .header
             default:
                 guard let token = args.popFirst(), let measure = Measure(token) else { return nil }
                 switch flag {
@@ -77,7 +76,7 @@ struct GeometryCommand {
                 }
             }
         }
-        guard !(json && (header || printResult)), !(query && force) else { return nil }
+        guard !(query && force) else { return nil }
     }
 
     func frame(from original: CGRect, in bounds: CGRect) -> CGRect {
@@ -104,7 +103,7 @@ struct GeometryCommand {
             var desktop = target
             desktop.motion = motion
             let applied = query ? nil : try desktop.setGeometry(frame)
-            guard query || printResult || header || json else { return }
+            guard query || output != nil else { return }
             let (id, rect, display) = try desktop.geometry(applied)
             rows.append(Row(id: id, x: rect.minX, y: rect.minY, w: rect.width, h: rect.height, display: display))
         }
@@ -116,14 +115,14 @@ struct GeometryCommand {
         } else {
             status = try pipeline.runSelected(perform)
         }
-        if json {
+        if output == .json {
             if (pipeline.ids?.count ?? 1) != 1 {
                 print(try WindowQuery.json(rows))
             } else if let row = rows.first {
                 print(try WindowQuery.json(row))
             }
         } else {
-            if header { print("id\tx\ty\tw\th\tdisplay") }
+            if output == .header { print("id\tx\ty\tw\th\tdisplay") }
             for row in rows { print(row.tsv) }
         }
         return status

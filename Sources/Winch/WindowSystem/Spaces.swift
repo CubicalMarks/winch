@@ -65,7 +65,8 @@ package final class Spaces {
     static func desktopNumbers(from displays: [[String: Any]]) -> [UInt64: Int] {
         var numbers: [UInt64: Int] = [:]
         for display in displays {
-            for (index, id) in desktopOrder(in: display).enumerated() {
+            for (index, id) in spaceIDs(in: display).enumerated() {
+                guard let id else { continue }
                 numbers[id] = index + 1
             }
         }
@@ -238,7 +239,7 @@ package final class Spaces {
 
     static func inactiveDesktops(from displays: [[String: Any]]) -> Set<UInt64> {
         let active = Set(displays.compactMap(currentDesktop(in:)))
-        return Set(displays.flatMap(desktopOrder(in:))).subtracting(active)
+        return Set(displays.flatMap { spaceIDs(in: $0).compactMap { $0 } }).subtracting(active)
     }
 
     static func destination(for spaces: Set<UInt64>, in displays: [[String: Any]]) -> Destination? {
@@ -276,8 +277,14 @@ package final class Spaces {
         (display["Current Space"] as? [String: Any])?["id64"] as? UInt64
     }
 
+    private static func spaceIDs(in display: [String: Any]) -> [UInt64?] {
+        (display["Spaces"] as? [[String: Any]] ?? []).map { $0["id64"] as? UInt64 }
+    }
+
     private static func desktopOrder(in display: [String: Any]) -> [UInt64] {
-        (display["Spaces"] as? [[String: Any]] ?? []).compactMap { $0["id64"] as? UInt64 }
+        // Skipping a missing ID would change both desktop numbers and swipe distances.
+        let ids = spaceIDs(in: display)
+        return ids.contains(nil) ? [] : ids.compactMap { $0 }
     }
 
     static func displayID(named name: String) -> CGDirectDisplayID? {
@@ -329,7 +336,7 @@ extension Spaces {
         throws(WinchError) -> Destination
     {
         guard
-            let display = displays.first(where: { requireActive ? currentDesktop(in: $0) == source : desktopOrder(in: $0).contains(source) }
+            let display = displays.first(where: { requireActive ? currentDesktop(in: $0) == source : spaceIDs(in: $0).contains(source) }
             ),
             let name = display["Display Identifier"] as? String,
             let list = display["Spaces"] as? [[String: Any]],

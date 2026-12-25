@@ -113,7 +113,7 @@ import Testing
     #expect(Spaces.destination(for: .number(2), on: display) == nil)
 }
 
-@Test func unknownCurrentSpaceIsAnErrorInBothDirections() {
+@Test func desktopNavigationRequiresCurrentSpaceAndCompleteOrder() {
     var display: [String: Any] = ["Display Identifier": "Main", "Spaces": [["id64": UInt64(7)]]]
     for direction in [SpaceSelection.previous, .next] {
         #expect(Spaces.destination(for: direction, on: display) == nil)
@@ -122,6 +122,10 @@ import Testing
     for direction in [SpaceSelection.previous, .next] {
         #expect(Spaces.destination(for: direction, on: display) == nil)
     }
+    display["Spaces"] = [["id64": UInt64(7)], [:], ["id64": UInt64(8)]]
+    #expect(Spaces.destination(for: .number(2), on: display) == nil)
+    #expect(Spaces.destination(for: .previous, on: display) == nil)
+    #expect(Spaces.desktopNumbers(from: [display]) == [7: 1, 8: 3])
 }
 
 @Test func desktopMovesUseWindowSpaceAndSkipFullscreenWithoutRenumbering() throws {

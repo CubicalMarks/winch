@@ -166,7 +166,7 @@ Supply one or more options to change the frame in a single undo step. Use logica
 
 `-h` requires a height. Use `winch geometry -help` or `winch geometry --help` for help.
 
-Omitted values stay unchanged where space permits. Winch fits changes inside the usable area by default. Use `-force` for overhang, such as `-x -20 -force`. Apps and macOS can still constrain the result. Changes are silent unless you request the actual frame with `-print`, `-header` or `-json`.
+Omitted values stay unchanged where space permits. Winch fits changes inside the usable area by default. Use `-force` for overhang, such as `-x -20 -force`. Apps and macOS can still constrain the result. Changes are silent by default. To see the actual frame, choose one output option per command. Use `-print` for TSV, `-header` for TSV with column names or `-json` for JSON.
 
 Save and restore a frame on the same display in bash or zsh:
 
@@ -347,7 +347,7 @@ winch desktop 1
 winch desktop 3 -display 2
 ```
 
-`prev` moves to the previous Space and `next` moves to the next one. At the first Space, `prev` exits silently with success. At the last Space, `next` does the same. An out-of-range Space number still returns an error.
+`prev` moves to the previous Space and `next` moves to the next one. At the first Space, `prev` exits silently with success. At the last Space, `next` does the same. An out-of-range Space number returns an error. If macOS omits a Space ID on the selected display, Winch refuses to switch because the destination could be wrong.
 
 `last` returns to the Space Winch last left on the pointer’s display. Repeat to toggle between two Spaces, even if they’re far apart or Mission Control reorders them. If there’s no previous Space or it was deleted, nothing happens.
 
