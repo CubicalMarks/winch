@@ -294,7 +294,7 @@ With `-hold`, keep holding Command or Option and press one of these keys. Window
 | **W** | Close the selected window. In `-app` mode, the app’s next window takes its place if available. |
 | **Q** | Quit the selected app. Winch leaves save prompts to the app. |
 
-Cards stay in place when you minimize or hide. Selection moves to the next window that isn’t minimized or hidden. If none remain, release the modifier to dismiss the picker. Restoring or unhiding keeps the selection.
+**M** and **H** keep the same card selected. Press the same key again to reverse the action. If the window is still minimized or its app is hidden, releasing the modifier dismisses the switcher without bringing it back. Use Tab or the arrow keys to select another window and switch as usual.
 
 **Choose windows**
 

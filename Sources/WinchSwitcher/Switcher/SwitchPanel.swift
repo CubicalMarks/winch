@@ -275,7 +275,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                 guard outcome == .confirmed else { return }
                 if self.model.remove(action) { self.refreshLayout() } else { self.finish(nil) }
             case .minimize, .hide:
-                // Apply queued navigation before deciding whether to advance automatically.
+                // Apply queued navigation before checking which selection the action affects.
                 self.drainCycles()
                 self.model.updateVisibility(action, confirmed: outcome == .confirmed)
             }
@@ -509,7 +509,8 @@ final class PickerModel: ObservableObject {
     var skipRelease: Bool {
         guard let change = visibilityChange else { return false }
         let candidate = candidates[selected]
-        return change.confirmed ? candidate.hiddenOrMinimized : change.action.includes(candidate.identity)
+        guard change.action.includes(candidate.identity) else { return false }
+        return !change.confirmed || candidate.hiddenOrMinimized
     }
     @Published var selected: Int {
         didSet {
@@ -544,31 +545,19 @@ final class PickerModel: ObservableObject {
     }
 
     func updateVisibility(_ action: SwitchAction, confirmed: Bool = true) {
-        let affectsSelection = action.includes(candidates[selected].identity)
-        if affectsSelection { visibilityChange = (action, confirmed) }
+        if action.includes(candidates[selected].identity) { visibilityChange = (action, confirmed) }
         // A timed-out request may still take effect. Don't undo it on release.
         guard confirmed else { return }
         objectWillChange.send()
-        let movedOffscreen: Bool
         switch action {
         case .minimize(let id, let minimized):
             guard let index = candidates.firstIndex(where: { $0.identity == id }) else { return }
             candidates[index].minimized = minimized
             if !minimized { restored.insert(id) }
-            movedOffscreen = minimized
         case .hide(let pid, let hidden):
             for i in candidates.indices where candidates[i].identity.pid == pid { candidates[i].hidden = hidden }
             for i in siblings.indices where siblings[i].identity.pid == pid { siblings[i].hidden = hidden }
-            movedOffscreen = hidden
         default: return
-        }
-        guard affectsSelection, movedOffscreen else { return }
-        for offset in displayedIndices.indices.dropFirst() {
-            let next = index(after: offset)
-            if !candidates[next].hiddenOrMinimized {
-                selected = next
-                return
-            }
         }
     }
 

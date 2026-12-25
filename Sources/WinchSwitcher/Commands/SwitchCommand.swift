@@ -53,6 +53,8 @@ struct SwitchCommand: Equatable {
           Tab or arrows to select, Return to switch, Escape to cancel.
           With -hold, M minimizes or restores the window, H hides or unhides
           its app, W closes the window and Q quits the app.
+          M and H keep the same card selected. Press again to reverse.
+          Releasing the modifier leaves it hidden or minimized.
           W can close windows on other Spaces without switching to them.
           Type to search by app or title. With -hold, press S first, then
           release the modifier and type. Selecting a minimized window restores it.

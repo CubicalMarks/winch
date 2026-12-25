@@ -82,36 +82,38 @@ func switcherOnlyActsOnDeliberateHeldPresses(_ key: String, action: SwitchHeldKe
 }
 
 @MainActor
-@Test func togglesKeepCardsInOrderAndSkipUnavailableWindows() throws {
+@Test func visibilityTogglesKeepSelectionAndCardOrder() throws {
     let windows = pickerWindows(3)
     let other = SwitchCandidate(identity: identity(4, pid: 200), title: "Mail", applicationName: "Mail", icon: nil, size: .zero)
     let model = listPicker(windows + [other])
     model.updateVisibility(try #require(model.request(for: .minimize)))
     #expect(model.candidates.map(\.minimized) == [true, false, false, false])
-    #expect(model.selected == 1)
+    #expect(model.selected == 0 && model.skipRelease)
+    model.updateVisibility(try #require(model.request(for: .minimize)))
+    #expect(!model.candidates[0].minimized && model.selected == 0 && !model.skipRelease)
+
     model.updateVisibility(try #require(model.request(for: .hide)))
     #expect(model.candidates.map(\.hidden) == [true, true, true, false])
-    #expect(model.selected == 3)
-    model.updateVisibility(try #require(model.request(for: .minimize)))
-    #expect(model.skipRelease)
-    model.advance(1)
-    #expect(!model.skipRelease && model.selected == 0)
+    #expect(model.selected == 0 && model.skipRelease)
     model.updateVisibility(try #require(model.request(for: .hide)))
     #expect(model.candidates.allSatisfy { !$0.hidden })
-    #expect(model.candidates[0].minimized && model.selected == 0)
-    model.updateVisibility(try #require(model.request(for: .minimize)))
-    #expect(!model.candidates[0].minimized && model.selected == 0)
+    #expect(model.selected == 0 && !model.skipRelease)
     #expect(model.candidates.map(\.identity) == (windows + [other]).map(\.identity))
 }
 
 @MainActor
-@Test func navigationBeforeMinimizeConfirmationDoesNotAdvanceTwice() throws {
+@Test func navigationBeforeAndAfterMinimizeConfirmation() throws {
     let model = listPicker(pickerWindows(3))
     let action = try #require(model.request(for: .minimize))
     model.advance(1)
     model.updateVisibility(action)
     #expect(model.candidates[0].minimized)
     #expect(!model.skipRelease && model.selected == 1)
+
+    model.updateVisibility(try #require(model.request(for: .minimize)))
+    #expect(model.skipRelease)
+    model.advance(1)
+    #expect(!model.skipRelease && model.selected == 2)
 }
 
 @MainActor
@@ -128,10 +130,10 @@ func switcherOnlyActsOnDeliberateHeldPresses(_ key: String, action: SwitchHeldKe
 @MainActor
 @Test(arguments: [SwitchHeldKey.minimize, .hide])
 func releaseAfterClosingToggledWindow(_ key: SwitchHeldKey) throws {
-    let windows = pickerWindows(2)
+    var windows = pickerWindows(2)
+    windows[1].minimized = true
     let model = listPicker(windows, byApplication: true)
     model.updateVisibility(try #require(model.request(for: key)))
-    model.advance(-1)
     #expect(model.skipRelease)
     #expect(model.remove(.close(windows[0].identity)))
     #expect(model.candidates[0].hidden == (key == .hide))
