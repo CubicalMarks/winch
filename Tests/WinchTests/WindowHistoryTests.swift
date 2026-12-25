@@ -6,21 +6,19 @@ import Testing
 @testable import Winch
 @testable import WinchCLI
 
-@Test func focusLastTogglesAfterSwitchingAndIgnoresReselection() {
-    let launch = Date(timeIntervalSince1970: 12345)
-    let previous = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
-    let source = WindowIdentity(pid: 100, id: 2, launchedAt: launch)
-    let destination = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
-    var history = WindowHistory()
-    history.recordFocus(from: previous, to: source)
-    history.focusStackTraversal = .init(direction: .right, entryID: previous.id, focusedID: source.id)
-    history.recordFocus(from: source, to: destination)
-    history.recordFocus(from: destination, to: destination)
+@Test func focusRecencyStaysBoundedAndIgnoresReselection() throws {
+    var history = try JSONDecoder().decode(WindowHistory.self, from: Data(#"{"frameChanges":[]}"#.utf8))
+    #expect(history.recentWindows.isEmpty)
+    let windows = (0...40).map { WindowIdentity(pid: 100, id: UInt32($0), launchedAt: .distantPast) }
+    for (source, destination) in zip(windows, windows.dropFirst()) {
+        history.recordFocus(from: source, to: destination)
+    }
+    history.focusStackTraversal = .init(direction: .right, entryID: 39, focusedID: 40)
+    history.recordFocus(from: windows[40], to: windows[20])
     #expect(history.focusStackTraversal == nil)
-    #expect(history.recentWindows == [destination, source, previous])
-
-    history.recordFocus(from: destination, to: source)
-    #expect(history.recentWindows == [source, destination, previous])
+    history.recordFocus(from: windows[20], to: windows[20])
+    let expected = [windows[20]] + windows[9...40].reversed().filter { $0 != windows[20] }
+    #expect(history.recentWindows == expected)
 }
 
 @Test func focusLastSkipsUnavailableWindowsAndTogglesTheRemainingPair() {

@@ -97,19 +97,6 @@ func zenUnhidesApplicationsByTheirBackmostWindow(_ interleaved: Bool) throws {
     #expect(restored == (interleaved ? [first, second] : [second, first]))
 }
 
-@Test func zenOrderRaisesOnlyTheWindowsNeededToRestoreTheRecordedStack() {
-    let launch = Date(timeIntervalSince1970: 12345)
-    let front = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
-    let middle = WindowIdentity(pid: 200, id: 2, launchedAt: launch)
-    let back = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
-    let order = ZenWindowOrder(frontToBack: [front, middle, back])
-    let restored = [middle, back, front]
-
-    #expect(order.windowsToRaise(current: restored, keepingFocusOn: front) == [front])
-    #expect(order.windowsToRaise(current: [back, front, middle], keepingFocusOn: front) == [middle, front])
-    #expect(order.windowsToRaise(current: order.frontToBack, keepingFocusOn: front).isEmpty)
-}
-
 @Test func zenOrderSkipsMissingAndRelaunchedWindowsAndKeepsCurrentFocusFirst() {
     let launch = Date(timeIntervalSince1970: 12345)
     let front = WindowIdentity(pid: 100, id: 1, launchedAt: launch)
@@ -129,6 +116,9 @@ func zenUnhidesApplicationsByTheirBackmostWindow(_ interleaved: Bool) throws {
     let middle = WindowIdentity(pid: 200, id: 2, launchedAt: launch)
     let back = WindowIdentity(pid: 100, id: 3, launchedAt: launch)
     let desired = [front, middle, back]
+    let order = ZenWindowOrder(frontToBack: desired)
+    #expect(order.windowsToRaise(current: [back, front, middle], keepingFocusOn: front) == [middle, front])
+    #expect(order.windowsToRaise(current: desired, keepingFocusOn: front).isEmpty)
     var beforeZen = desired
 
     for _ in 0..<3 {

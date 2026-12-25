@@ -1,4 +1,3 @@
-@preconcurrency import ApplicationServices
 import Winch
 import WinchOutput
 import WinchVersion
@@ -24,8 +23,7 @@ package enum WinchSwitchEntryPoint {
         defer { SwitchCaptureDrain.shared.waitForCompletion() }
         do {
             try withSwitcherLaunch(hold: command.hold, reverse: command.reverse) { (cycles) throws(WinchError) in
-                let accessibilityOptions = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-                guard AXIsProcessTrustedWithOptions(accessibilityOptions as CFDictionary) else {
+                guard hasAccessibilityAccess(prompt: true) else {
                     throw WinchError("Allow Accessibility access in System Settings → Privacy & Security, then run winch-switch again.")
                 }
                 try command.run(cycles: cycles)

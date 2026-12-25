@@ -48,20 +48,23 @@ func motionEasesOutInBothDirectionsAndPreservesTheExactTarget(direction: Double)
     #expect(frames.last == target)
 }
 
-@Test func instantMotionAndRepeatedKeysNeverWait() {
-    let target = CGRect(x: 100, y: 20, width: 300, height: 200)
-    for motion in [
-        WindowMotion.instant, WindowMotion(milliseconds: 500, repeating: true), WindowMotion(milliseconds: 500, reduceMotion: true),
-    ] {
+@Test func instantReducedRepeatedAndSinglePointMovesNeverWait() {
+    let start = CGRect(x: 0, y: 0, width: 400, height: 300)
+    let animated = WindowMotion(milliseconds: 500)
+    let repeated = WindowMotion(milliseconds: 500, repeating: true)
+    let reduced = WindowMotion(milliseconds: 500, reduceMotion: true)
+    #expect(WindowMotion.instant.lockWait == .zero && animated.lockWait == .zero)
+    #expect(repeated.lockWait == .milliseconds(16))
+    for (motion, offset) in [(WindowMotion.instant, 100.0), (repeated, 100), (reduced, 100), (animated, -1), (animated, 1)] {
+        let target = start.offsetBy(dx: offset, dy: 0)
         var frames: [CGRect] = []
         let result = motion.apply(
-            from: target.offsetBy(dx: 100, dy: 0), to: target, sleep: { _ in Issue.record("Unexpected delay") },
+            from: start, to: target, sleep: { _ in Issue.record("Unexpected delay") },
             write: {
                 frames.append($0)
                 return true
             })
-        #expect(result)
-        #expect(frames == [target])
+        #expect(result && frames == [target])
     }
 }
 
@@ -82,61 +85,21 @@ func motionEasesOutInBothDirectionsAndPreservesTheExactTarget(direction: Double)
     #expect(frames.suffix(2) == [target, start])
 }
 
-@Test func onlyRepeatedStepsWaitBrieflyForTheGeometryLock() {
-    #expect(WindowMotion.instant.lockWait == .zero)
-    #expect(WindowMotion(milliseconds: 80).lockWait == .zero)
-    #expect(WindowMotion(milliseconds: 80, repeating: true).lockWait == .milliseconds(16))
-}
-
-@Test(arguments: [-1.0, 1.0])
-func singlePointChangesSkipTheTimer(direction: Double) {
-    let start = CGRect(x: 0, y: 0, width: 400, height: 300)
-    let target = start.offsetBy(dx: direction, dy: 0)
-    var frames: [CGRect] = []
-    let motion = WindowMotion(milliseconds: 500)
-    let success = motion.apply(
-        from: start, to: target, sleep: { _ in Issue.record("Unexpected delay") },
-        write: {
-            frames.append($0)
-            return true
-        })
-    #expect(success)
-    #expect(frames == [target])
-}
-
-@Test(arguments: [-1.0, 1.0])
-func smallMovesFinishOnTheFirstFrameThatRoundsToTheTarget(direction: Double) {
-    let start = CGRect(x: 0, y: 0, width: 400, height: 300)
-    let target = start.offsetBy(dx: 10 * direction, dy: 0)
-    var time = 0.0
-    var frames: [CGRect] = []
-    let motion = WindowMotion(milliseconds: 500)
-    _ = motion.apply(
-        from: start, to: target, now: { time }, sleep: { time += $0 },
-        write: {
-            frames.append($0)
-            return true
-        })
-    #expect(time > 0.3 && time < 0.35)
-    #expect(frames.last == target)
-    #expect(frames.count == 10)
-}
-
-@Test(arguments: [-10.5, 10.5])
-func fractionalMovesFinishWithoutWaitingForTheTimer(offset: Double) {
+@Test(arguments: [-10.5, -10.0, 10.0, 10.5])
+func smallMovesFinishOnTheFirstFrameThatRoundsToTheTarget(offset: Double) {
     let start = CGRect(x: 0, y: 0, width: 400, height: 300)
     let target = start.offsetBy(dx: offset, dy: 0)
     var time = 0.0
-    var last = start
+    var frames: [CGRect] = []
     let success = WindowMotion(milliseconds: 500).apply(
         from: start, to: target, now: { time }, sleep: { time += $0 },
         write: {
-            last = $0
+            frames.append($0)
             return true
         })
-    #expect(success)
-    #expect(last == target)
+    #expect(success && frames.last == target)
     #expect(time > 0.3 && time < 0.35)
+    if abs(offset) == 10 { #expect(frames.count == 10) }
 }
 
 @Test func rejectedFinalFrameUsesFallbackWithoutReplayingMotion() {

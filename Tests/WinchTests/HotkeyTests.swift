@@ -81,17 +81,21 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     let bound = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: .maskAlternate)
     let extraModifier = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: [.maskAlternate, .maskShift])
     let capsLock = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: [.maskAlternate, .maskAlphaShift])
-    var presses = HotkeyPresses(bindings: [bound: "switch"])
+    let other = Hotkey(keyCode: bound.keyCode, modifiers: .maskControl)
+    var presses = HotkeyPresses(bindings: [bound: "switch", other: "other"])
 
     #expect(presses.keyDown(extraModifier, isRepeat: false) == .pass)
     #expect(presses.keyDown(bound, isRepeat: true) == .pass)
-    #expect(presses.keyUp(CGKeyCode(kVK_Tab)) == .pass)
+    #expect(presses.keyUp(bound.keyCode) == .pass)
     #expect(presses.keyDown(capsLock, isRepeat: false) == .run("switch"))
+    #expect(presses.keyDown(bound, isRepeat: true) == .run("switch"))
+    #expect(presses.keyDown(other, isRepeat: true) == .consume)
     #expect(presses.keyDown(extraModifier, isRepeat: true) == .consume)
-    #expect(presses.keyUp(CGKeyCode(kVK_Tab)) == .consume)
+    #expect(presses.keyUp(bound.keyCode) == .consume)
+    #expect(presses.keyDown(bound, isRepeat: true) == .pass)
     #expect(presses.keyDown(bound, isRepeat: false) == .run("switch"))
     #expect(presses.keyDown(extraModifier, isRepeat: false) == .pass)
-    #expect(presses.keyUp(CGKeyCode(kVK_Tab)) == .pass)
+    #expect(presses.keyUp(bound.keyCode) == .pass)
 }
 
 @Test func hotkeyConfigRejectsInvalidShellSyntaxWithBindingLocation() {
@@ -157,23 +161,6 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     #expect(!HotkeyWatch.isAncestor(getpid(), startingAt: 1))
 }
 
-@Test func keyInspectorShowsModifiersAndKeepsTheLastChordUntilTheNextPress() {
-    var keys = WatchedKeys()
-    keys.modifiersChanged(.maskShift)
-    #expect(keys.held == .maskShift)
-    let tab = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: [.maskCommand, .maskShift])
-    keys.keyDown(tab)
-    #expect(keys.pressed)
-    keys.modifiersChanged(.maskCommand)
-    keys.keyUp(tab.keyCode)
-    keys.modifiersChanged([])
-    #expect(!keys.pressed)
-    #expect(keys.key == tab)
-    keys.modifiersChanged(.maskAlternate)
-    #expect(keys.key == nil)
-    #expect(keys.held == .maskAlternate)
-}
-
 @Test func terminalWatchRequiresTheSameFocusedWindow() throws {
     var focused: AXUIElement?
     #expect(TerminalWindow(focusedWindow: { focused }) == nil)
@@ -187,25 +174,22 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     #expect(!window.isFocused)
 }
 
-@Test func bothWatchModesSwallowTheWholeShortcutAndReportItOnce() {
-    let key = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: .maskCommand)
-    var keys = WatchedKeys()
-    #expect(keys.inspect(.keyDown, key: key) == .show("0x30\tcmd - tab"))
-    #expect(keys.pressed)
-    #expect(keys.inspect(.keyDown, key: key, isRepeat: true) == .consume)
-    #expect(keys.inspect(.keyUp, key: key) == .consume)
-    #expect(!keys.pressed)
-    #expect(keys.inspect(.leftMouseDown, key: key) == .pass)
-}
-
-@Test func watchKeepsModifierEventsAndInterceptsTheExitKey() {
+@Test func watchKeepsTheLastChordUntilTheNextModifierAndExitsOnPlainEscape() {
     let key = Hotkey(keyCode: CGKeyCode(kVK_Escape), modifiers: .maskAlternate)
+    let plain = Hotkey(keyCode: key.keyCode, modifiers: [])
     var keys = WatchedKeys()
     #expect(keys.inspect(.flagsChanged, key: key) == .pass)
     #expect(keys.held == .maskAlternate)
     #expect(keys.inspect(.keyDown, key: key) == .show("0x35\talt - escape"))
-    let escape = Hotkey(keyCode: key.keyCode, modifiers: [])
-    #expect(keys.inspect(.keyDown, key: escape) == .finish)
+    #expect(keys.pressed)
+    #expect(keys.inspect(.keyDown, key: key, isRepeat: true) == .consume)
+    #expect(keys.inspect(.keyUp, key: key) == .consume)
+    #expect(keys.inspect(.flagsChanged, key: plain) == .pass)
+    #expect(!keys.pressed && keys.key == key)
+    #expect(keys.inspect(.flagsChanged, key: key) == .pass)
+    #expect(keys.key == nil)
+    #expect(keys.inspect(.leftMouseDown, key: key) == .pass)
+    #expect(keys.inspect(.keyDown, key: plain) == .finish)
 }
 
 @Test func controlCIsInspectableInTheWindowAndQuitsOnlyInTheTerminal() {
@@ -217,24 +201,6 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     #expect(terminal.inspect(.keyDown, key: key) == .finish)
     let copy = Hotkey(keyCode: key.keyCode, modifiers: .maskCommand)
     #expect(terminal.inspect(.keyDown, key: copy) == .show("0x08\tcmd - c"))
-}
-
-@Test func hotkeyRepeatsOnlyTheOriginalChordWhileHeld() throws {
-    let config = try HotkeyConfiguration(
-        file: configFile,
-        source: "shift + alt - left : winch move left\nalt - left : other-command"
-    )
-    let code = CGKeyCode(kVK_LeftArrow)
-    let move = Hotkey(keyCode: code, modifiers: [.maskAlternate, .maskShift])
-    let other = Hotkey(keyCode: code, modifiers: .maskAlternate)
-
-    var presses = HotkeyPresses(bindings: config.bindings)
-    #expect(presses.keyDown(move, isRepeat: true) == .pass)
-    #expect(presses.keyDown(move, isRepeat: false) == .run("winch move left"))
-    #expect(presses.keyDown(move, isRepeat: true) == .run("winch move left"))
-    #expect(presses.keyDown(other, isRepeat: true) == .consume)
-    #expect(presses.keyUp(code) == .consume)
-    #expect(presses.keyDown(move, isRepeat: true) == .pass)
 }
 
 @Test func fnResizeRequiresTheFunctionKeyAndPreservesOrdinaryArrows() throws {

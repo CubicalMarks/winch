@@ -83,6 +83,12 @@ enum HotkeyPermission: String, LocalizedError {
         }
     }
 
+    static func missing(requiresInputMonitoring: Bool) -> Self? {
+        if !Self.accessibility.granted { return .accessibility }
+        if requiresInputMonitoring && !Self.inputMonitoring.granted { return .inputMonitoring }
+        return nil
+    }
+
     func request() {
         switch self {
         case .accessibility:
@@ -133,7 +139,7 @@ final class HotkeyListener {
     deinit { stop() }
 
     private func installTap() throws {
-        guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
+        guard HotkeyPermission.accessibility.granted else { throw HotkeyPermission.accessibility }
 
         var events: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
         if presses.usesFn || watch != nil { events |= 1 << CGEventType.flagsChanged.rawValue }
@@ -152,8 +158,7 @@ final class HotkeyListener {
             )
         }
         guard let tap = makeTap() else {
-            guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
-            guard CGPreflightListenEventAccess() else { throw HotkeyPermission.inputMonitoring }
+            if let missing = HotkeyPermission.missing(requiresInputMonitoring: true) { throw missing }
             throw HotkeyError("Could not start the keyboard event tap. Run winch-hotkey in a logged-in macOS desktop session.")
         }
 
@@ -171,9 +176,9 @@ final class HotkeyListener {
         defer { stop() }
         let runLoop = CFRunLoopGetCurrent()
         // Detach the active filter even if macOS stops sending events after revocation.
-        let hadInputAccess = CGPreflightListenEventAccess()
+        let hadInputAccess = HotkeyPermission.inputMonitoring.granted
         let permissionCheck = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 1, 1, 0, 0) { _ in
-            if !AXIsProcessTrusted() || (hadInputAccess && !CGPreflightListenEventAccess()) { CFRunLoopStop(CFRunLoopGetCurrent()) }
+            if HotkeyPermission.missing(requiresInputMonitoring: hadInputAccess) != nil { CFRunLoopStop(CFRunLoopGetCurrent()) }
         }
         CFRunLoopAddTimer(runLoop, permissionCheck, .commonModes)
         defer {
@@ -185,15 +190,14 @@ final class HotkeyListener {
             try? String(getpid()).write(toFile: file, atomically: true, encoding: .utf8)
         }
         loop()
-        guard AXIsProcessTrusted() else { throw HotkeyPermission.accessibility }
-        if hadInputAccess && !CGPreflightListenEventAccess() { throw HotkeyPermission.inputMonitoring }
+        if let missing = HotkeyPermission.missing(requiresInputMonitoring: hadInputAccess) { throw missing }
     }
 
     private func handle(_ type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let interrupted {
                 MainActor.assumeIsolated { interrupted() }
-            } else if let tap, AXIsProcessTrusted() {
+            } else if let tap, HotkeyPermission.accessibility.granted {
                 presses.flagsChanged(keyCode: CGKeyCode(kVK_Function), flags: [])
                 CGEvent.tapEnable(tap: tap, enable: true)
             } else {

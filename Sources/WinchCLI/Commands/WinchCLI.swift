@@ -28,19 +28,15 @@ enum WinchEntryPoint {
                 return 0
             }
         }
-        if arguments.first == "desktop" {
-            guard let command = DesktopCommand(arguments: arguments.dropFirst()) else {
-                return fail(CommandHelp.usageError(arguments.first))
-            }
-            guard accessibility(true) else { return fail(permissionMessage) }
-            do {
+        do throws(WinchError) {
+            if arguments.first == "desktop" {
+                guard let command = DesktopCommand(arguments: arguments.dropFirst()) else {
+                    throw WinchError(CommandHelp.usageError(arguments.first))
+                }
+                guard accessibility(true) else { throw WinchError(permissionMessage) }
                 try command.run()
                 return 0
-            } catch {
-                return fail(error.message)
             }
-        }
-        do throws(WinchError) {
             if arguments.first == "displays" || arguments.first == "desktops" {
                 guard let query = TopologyCommand(arguments) else { throw WinchError(CommandHelp.usageError(arguments.first)) }
                 try query.run(spaces: loadSpaces(), accessibility: accessibility)

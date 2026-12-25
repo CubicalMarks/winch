@@ -36,10 +36,10 @@ struct WindowQuery {
                 case "-desktop":
                     includeInactive = true
                     if value == "all" { continue }
-                    guard let number = Int(value), number > 0 else { return nil }
+                    guard let number = oneBasedNumber(value) else { return nil }
                     desktop = number
                 case "-display":
-                    guard let number = Int(value), number > 0 else { return nil }
+                    guard let number = oneBasedNumber(value) else { return nil }
                     display = number
                 default: return nil
                 }

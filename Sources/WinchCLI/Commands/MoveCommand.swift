@@ -111,45 +111,34 @@ enum MoveCommand: Equatable {
 
 extension MoveCommand {
     init?(arguments: ArraySlice<String>) {
-        guard let value = arguments.first else { return nil }
-        if value == "center" {
-            guard arguments.count == 1 else { return nil }
+        var options = arguments
+        guard let value = options.popFirst() else { return nil }
+        switch value {
+        case "center":
+            guard options.isEmpty else { return nil }
             self = .center
-            return
-        }
-        if value == "desktop" {
-            guard let command = DesktopCommand(arguments: arguments.dropFirst()), command.display == nil, command.selection != .last
-            else { return nil }
+        case "desktop":
+            guard let command = DesktopCommand(arguments: options), command.display == nil, command.selection != .last else { return nil }
             self = .desktop(command.selection)
-            return
-        }
-        if value == "display", arguments.count == 2, let token = arguments.last, let number = Int(token), number > 0 {
-            self = .display(.number(number))
-            return
-        }
-        if value == "edge" || value == "display" {
-            guard arguments.count == 2, let direction = arguments.last.flatMap(Direction.init(rawValue:)) else {
+        case "edge", "display":
+            guard options.count == 1, let token = options.first else { return nil }
+            if value == "display", let number = oneBasedNumber(token) {
+                self = .display(.number(number))
+            } else if let direction = Direction(rawValue: token) {
+                self = value == "edge" ? .edge(direction) : .display(.direction(direction))
+            } else {
                 return nil
             }
-            self = value == "edge" ? .edge(direction) : .display(.direction(direction))
-            return
-        }
-        guard let direction = Direction(rawValue: value) else { return nil }
-
-        var options = arguments.dropFirst()
-        let force: Bool
-        switch (options.first, options.last) {
-        case ("-force", _), ("--force", _):
-            options = options.dropFirst()
-            force = true
-        case (_, "-force"), (_, "--force"):
-            options = options.dropLast()
-            force = true
         default:
-            force = false
+            guard let direction = Direction(rawValue: value) else { return nil }
+            let (force, stepOptions) =
+                switch (options.first, options.last) {
+                case ("-force", _), ("--force", _): (true, options.dropFirst())
+                case (_, "-force"), (_, "--force"): (true, options.dropLast())
+                default: (false, options)
+                }
+            guard let step = parseWindowStep(stepOptions) else { return nil }
+            self.init(direction: direction, step: step, force: force)
         }
-
-        guard let step = parseWindowStep(options) else { return nil }
-        self.init(direction: direction, step: step, force: force)
     }
 }

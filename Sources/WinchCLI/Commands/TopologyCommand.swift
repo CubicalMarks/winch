@@ -16,7 +16,7 @@ struct TopologyCommand {
             case "-header" where !header && !json: header = true
             case "-json" where !header && !json: json = true
             case "-display" where desktops && display == nil:
-                guard let token = args.popFirst(), let number = Int(token), number > 0 else { return nil }
+                guard let number = args.popFirst().flatMap(oneBasedNumber) else { return nil }
                 display = number
             default: return nil
             }

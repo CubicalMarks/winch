@@ -38,24 +38,24 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
     #expect(WindowCommand(arguments: arguments) == nil)
 }
 
-@Test func growsHorizontallyAroundTheCenter() throws {
-    let resize = try #require(ResizeCommand(arguments: ["grow", "horizontal", "-step", "10"]))
-    let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
+@Test(arguments: [
+    (
+        ["grow", "horizontal", "-step", "10"], CGRect(x: 100, y: 200, width: 400, height: 300),
+        CGRect(x: 95, y: 200, width: 410, height: 300)
+    ),
+    (
+        ["shrink", "vertical", "-step", "20"], CGRect(x: -200, y: -300, width: 400, height: 300),
+        CGRect(x: -200, y: -290, width: 400, height: 280)
+    ),
+    (
+        ["shrink", "horizontal", "-step", "20"], CGRect(x: 100, y: 200, width: 400, height: 300),
+        CGRect(x: 110, y: 200, width: 380, height: 300)
+    ),
+])
+func resizesAroundTheCenter(_ arguments: [String], _ frame: CGRect, _ expected: CGRect) throws {
+    let resize = try #require(ResizeCommand(arguments: arguments[...]))
     let size = try #require(resize.targetSize(from: frame))
-
-    #expect(
-        resize.positionedFrame(from: frame, applying: size)
-            == CGRect(x: 95, y: 200, width: 410, height: 300))
-}
-
-@Test func shrinksVerticallyAroundTheCenter() throws {
-    let resize = try #require(ResizeCommand(arguments: ["shrink", "vertical", "-step", "20"]))
-    let frame = CGRect(x: -200, y: -300, width: 400, height: 300)
-    let size = try #require(resize.targetSize(from: frame))
-
-    #expect(
-        resize.positionedFrame(from: frame, applying: size)
-            == CGRect(x: -200, y: -290, width: 400, height: 280))
+    #expect(resize.positionedFrame(from: frame, applying: size) == expected)
 }
 
 @Test func centersTheActualSizeWhenTheAppRoundsIt() throws {
@@ -75,32 +75,26 @@ func rejectsInvalidResizeArguments(_ arguments: [String]) {
     #expect(resize.targetSize(from: CGRect(x: 0, y: 0, width: 400, height: 20)) == nil)
 }
 
-@Test(arguments: [
-    (305.0, 300.0), (595.0, 550.0),
-])
-func shiftsVerticalGrowthToTheFreeEdge(_ originalY: CGFloat, _ expectedY: CGFloat) throws {
-    let resize = try #require(ResizeCommand(arguments: ["grow", "vertical", "-step", "50"]))
-    let bounds = CGRect(x: 0, y: 300, width: 900, height: 600)
-    let frame = CGRect(x: 100, y: originalY, width: 400, height: 300)
-    let size = try #require(resize.targetSize(from: frame, within: bounds))
-
-    #expect(
-        resize.positionedFrame(from: frame, applying: size, within: bounds)
-            == CGRect(x: 100, y: expectedY, width: 400, height: 350))
+@Test(arguments: [(305, 300), (595, 550)])
+func shiftsVerticalGrowthToTheFreeEdge(_ start: Int, _ expected: Int) throws {
+    try checkGrowth(
+        "vertical", within: CGRect(x: 0, y: 300, width: 900, height: 600),
+        from: CGRect(x: 100, y: start, width: 400, height: 300),
+        to: CGRect(x: 100, y: expected, width: 400, height: 350))
 }
 
-@Test(arguments: [
-    (-395.0, -400.0), (195.0, 150.0),
-])
-func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFloat) throws {
-    let resize = try #require(ResizeCommand(arguments: ["grow", "horizontal", "-step", "50"]))
-    let bounds = CGRect(x: -400, y: 0, width: 1000, height: 700)
-    let frame = CGRect(x: originalX, y: 100, width: 400, height: 300)
-    let size = try #require(resize.targetSize(from: frame, within: bounds))
+@Test(arguments: [(-395, -400), (195, 150)])
+func shiftsHorizontalGrowthToTheFreeEdge(_ start: Int, _ expected: Int) throws {
+    try checkGrowth(
+        "horizontal", within: CGRect(x: -400, y: 0, width: 1000, height: 700),
+        from: CGRect(x: start, y: 100, width: 400, height: 300),
+        to: CGRect(x: expected, y: 100, width: 450, height: 300))
+}
 
-    #expect(
-        resize.positionedFrame(from: frame, applying: size, within: bounds)
-            == CGRect(x: expectedX, y: 100, width: 450, height: 300))
+private func checkGrowth(_ axis: String, within bounds: CGRect, from frame: CGRect, to expected: CGRect) throws {
+    let resize = try #require(ResizeCommand(arguments: ["grow", axis, "-step", "50"]))
+    let size = try #require(resize.targetSize(from: frame, within: bounds))
+    #expect(resize.positionedFrame(from: frame, applying: size, within: bounds) == expected)
 }
 
 @Test func growsAsFarAsPossibleWhenNeitherEdgeCanFitTheFullStep() throws {
@@ -112,18 +106,6 @@ func shiftsHorizontalGrowthToTheFreeEdge(_ originalX: CGFloat, _ expectedX: CGFl
     let grown = try #require(resize.positionedFrame(from: frame, applying: size, within: bounds))
     #expect(grown == CGRect(x: 100, y: 24, width: 400, height: 620))
     #expect(resize.positionedFrame(from: grown, applying: grown.size, within: bounds) == nil)
-}
-
-@Test func horizontalDecreaseMovesEachEdgeByHalfTheStep() throws {
-    let resize = try #require(ResizeCommand(arguments: ["shrink", "horizontal", "-step", "20"]))
-    let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
-    let target = try #require(resize.targetSize(from: frame))
-    let result = try #require(resize.positionedFrame(from: frame, applying: target))
-
-    #expect(result.minX == frame.minX + 10)
-    #expect(result.maxX == frame.maxX - 10)
-    #expect(result.minY == frame.minY)
-    #expect(result.maxY == frame.maxY)
 }
 
 @Test(arguments: [

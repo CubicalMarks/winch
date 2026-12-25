@@ -639,23 +639,6 @@ func switchGridFitsTheUsableDisplayAndScrollsToTheSelection(_ size: CGSize) {
     #expect(orderedSwitchWindows(windows, focused: nil, recent: [stale]) == windows)
 }
 
-@Test func focusRecencyDecodesOldHistoryAndKeepsBoundedUniqueWindows() throws {
-    let data = Data(#"{"frameChanges":[]}"#.utf8)
-    var history = try JSONDecoder().decode(WindowHistory.self, from: data)
-    #expect(history.recentWindows.isEmpty)
-
-    for index in 1...40 {
-        history.recordFocus(from: identity(UInt32(index - 1)), to: identity(UInt32(index)))
-    }
-    history.recordFocus(from: identity(40), to: identity(20))
-    #expect(history.recentWindows.count == 32)
-    #expect(history.recentWindows.prefix(3) == [identity(20), identity(40), identity(39)])
-    #expect(Set(history.recentWindows).count == 32)
-
-    let encoded = try JSONEncoder().encode(history)
-    #expect(try JSONDecoder().decode(WindowHistory.self, from: encoded) == history)
-}
-
 private func identity(_ id: UInt32, pid: pid_t = 100) -> WindowIdentity {
     WindowIdentity(pid: pid, id: id, launchedAt: Date(timeIntervalSince1970: 12345))
 }

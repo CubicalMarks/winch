@@ -11,7 +11,23 @@ package enum SpaceSelection: Equatable {
     case number(Int)
 }
 
-private typealias WindowServerConnection = @convention(c) () -> Int32
+final class SkyLight {
+    typealias Connection = @convention(c) () -> Int32
+    private let handle: UnsafeMutableRawPointer
+
+    init?() {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_LAZY | RTLD_LOCAL)
+        else { return nil }
+        self.handle = handle
+    }
+
+    deinit { dlclose(handle) }
+
+    func symbol<T>(_ name: String, _ type: T.Type) -> T? {
+        dlsym(handle, name).map { unsafeBitCast($0, to: type) }
+    }
+}
+
 private typealias CopyDesktopLists = @convention(c) (Int32) -> Unmanaged<CFArray>?
 private typealias CopyWindowDesktops = @convention(c) (Int32, UInt32, CFArray) -> Unmanaged<CFArray>?
 private typealias ReadWindowOrdering = @convention(c) (Int32, CGWindowID, UnsafeMutablePointer<UInt8>) -> CGError
@@ -25,7 +41,7 @@ package final class Spaces {
         let steps: Int
     }
 
-    private let skyLight: UnsafeMutableRawPointer
+    private let skyLight: SkyLight
     private let connection: Int32
     private let copyLists: CopyDesktopLists
     private let windowDesktops: CopyWindowDesktops
@@ -34,32 +50,20 @@ package final class Spaces {
     private let numbers: [UInt64: Int]
 
     package init?() {
-        guard let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_LAZY | RTLD_LOCAL)
+        guard let skyLight = SkyLight(),
+            let connect = skyLight.symbol("SLSMainConnectionID", SkyLight.Connection.self),
+            let copyLists = skyLight.symbol("SLSCopyManagedDisplaySpaces", CopyDesktopLists.self),
+            let windowDesktops = skyLight.symbol("SLSCopySpacesForWindows", CopyWindowDesktops.self)
         else { return nil }
-        guard let connectSymbol = dlsym(skyLight, "SLSMainConnectionID"),
-            let listSymbol = dlsym(skyLight, "SLSCopyManagedDisplaySpaces"),
-            let membershipSymbol = dlsym(skyLight, "SLSCopySpacesForWindows")
-        else {
-            dlclose(skyLight)
-            return nil
-        }
-        let connection = unsafeBitCast(connectSymbol, to: WindowServerConnection.self)()
-        let copyLists = unsafeBitCast(listSymbol, to: CopyDesktopLists.self)
-        guard let displays = copyLists(connection)?.takeRetainedValue() as? [[String: Any]], !displays.isEmpty else {
-            dlclose(skyLight)
-            return nil
-        }
+        let connection = connect()
+        guard let displays = copyLists(connection)?.takeRetainedValue() as? [[String: Any]], !displays.isEmpty else { return nil }
         self.skyLight = skyLight
         self.connection = connection
         self.copyLists = copyLists
-        windowDesktops = unsafeBitCast(membershipSymbol, to: CopyWindowDesktops.self)
-        readWindowOrdering = dlsym(skyLight, "SLSWindowIsOrderedIn").map { unsafeBitCast($0, to: ReadWindowOrdering.self) }
+        self.windowDesktops = windowDesktops
+        readWindowOrdering = skyLight.symbol("SLSWindowIsOrderedIn", ReadWindowOrdering.self)
         inactive = Self.inactiveDesktops(from: displays)
         numbers = Self.desktopNumbers(from: displays)
-    }
-
-    deinit {
-        dlclose(skyLight)
     }
 
     static func desktopNumbers(from displays: [[String: Any]]) -> [UInt64: Int] {

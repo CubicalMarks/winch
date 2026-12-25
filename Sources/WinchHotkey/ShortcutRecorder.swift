@@ -85,7 +85,7 @@ final class ShortcutRecorder: ObservableObject {
         let hadInputAccess = HotkeyPermission.inputMonitoring.granted
         while capture != nil {
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            if !isFocused || !HotkeyPermission.accessibility.granted || (hadInputAccess && !HotkeyPermission.inputMonitoring.granted) {
+            if !isFocused || HotkeyPermission.missing(requiresInputMonitoring: hadInputAccess) != nil {
                 stop()
                 return
             }

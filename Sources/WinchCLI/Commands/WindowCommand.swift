@@ -10,34 +10,23 @@ enum WindowCommand: Equatable {
     case zen
 
     init?(arguments: [String]) {
-        switch arguments.first {
-        case "focus":
-            guard let command = FocusCommand(arguments: arguments.dropFirst()) else { return nil }
-            self = .focus(command)
-        case "move":
-            guard let command = MoveCommand(arguments: arguments.dropFirst()) else { return nil }
-            self = .move(command)
-        case "summon":
-            guard arguments.count == 1 else { return nil }
-            self = .move(.summon)
-        case "snap":
-            guard let command = SnapCommand(arguments: arguments.dropFirst()) else { return nil }
-            self = .snap(command)
-        case "undo":
-            guard let command = UndoCommand(arguments: arguments.dropFirst()) else { return nil }
-            self = .undo(command)
-        case "zen":
-            guard arguments.count == 1 else { return nil }
-            self = .zen
-        default:
-            if arguments.count == 1, let action = WindowAction(rawValue: arguments[0]) {
-                self = .manage(action)
-            } else if let resize = ResizeCommand(arguments: arguments[...]) {
-                self = .resize(resize)
-            } else {
-                return nil
+        guard let name = arguments.first else { return nil }
+        let options = arguments.dropFirst()
+        let command: Self? =
+            switch name {
+            case "focus": FocusCommand(arguments: options).map(Self.focus)
+            case "move": MoveCommand(arguments: options).map(Self.move)
+            case "snap": SnapCommand(arguments: options).map(Self.snap)
+            case "undo": UndoCommand(arguments: options).map(Self.undo)
+            case "summon": options.isEmpty ? .move(.summon) : nil
+            case "zen": options.isEmpty ? .zen : nil
+            default:
+                options.isEmpty
+                    ? WindowAction(rawValue: name).map(Self.manage)
+                    : ResizeCommand(arguments: arguments[...]).map(Self.resize)
             }
-        }
+        guard let command else { return nil }
+        self = command
     }
 
     @MainActor
