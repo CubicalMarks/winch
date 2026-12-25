@@ -10,22 +10,17 @@ func snapshotCornerRadius(_ radii: [Double]?) -> CGFloat {
 }
 
 private func windowCornerRadii(_ id: CGWindowID) -> [Double]? {
-    guard let library = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_LAZY | RTLD_LOCAL)
-    else { return nil }
-    defer { dlclose(library) }
-
-    func symbol<T>(_ name: String, _ type: T.Type) -> T? {
-        dlsym(library, name).map { unsafeBitCast($0, to: type) }
-    }
+    guard let skyLight = SkyLight() else { return nil }
+    defer { withExtendedLifetime(skyLight) {} }
 
     typealias Query = @convention(c) (Int32, CFArray, Int32) -> Unmanaged<CFTypeRef>?
     typealias CopyWindows = @convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?
     typealias ReadRadii = @convention(c) (CFTypeRef) -> Unmanaged<CFArray>?
-    guard let connection = symbol("SLSMainConnectionID", (@convention(c) () -> Int32).self),
-        let query = symbol("SLSWindowQueryWindows", Query.self),
-        let windows = symbol("SLSWindowQueryResultCopyWindows", CopyWindows.self),
-        let advance = symbol("SLSWindowIteratorAdvance", (@convention(c) (CFTypeRef) -> Bool).self),
-        let radii = symbol("SLSWindowIteratorGetResolvedCornerRadii", ReadRadii.self),
+    guard let connection = skyLight.symbol("SLSMainConnectionID", SkyLight.Connection.self),
+        let query = skyLight.symbol("SLSWindowQueryWindows", Query.self),
+        let windows = skyLight.symbol("SLSWindowQueryResultCopyWindows", CopyWindows.self),
+        let advance = skyLight.symbol("SLSWindowIteratorAdvance", (@convention(c) (CFTypeRef) -> Bool).self),
+        let radii = skyLight.symbol("SLSWindowIteratorGetResolvedCornerRadii", ReadRadii.self),
         let result = query(connection(), [id] as CFArray, 1)?.takeRetainedValue(),
         let iterator = windows(result)?.takeRetainedValue(), advance(iterator)
     else { return nil }

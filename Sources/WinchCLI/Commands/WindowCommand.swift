@@ -10,34 +10,23 @@ enum WindowCommand: Equatable {
     case zen
 
     init?(arguments: [String]) {
-        switch arguments.first {
-        case "focus":
-            guard let command = FocusCommand(arguments: arguments.dropFirst()) else { return nil }
-            self = .focus(command)
-        case "move":
-            guard let command = MoveCommand(arguments: arguments.dropFirst()) else { return nil }
-            self = .move(command)
-        case "summon":
-            guard arguments.count == 1 else { return nil }
-            self = .move(.summon)
-        case "snap":
-            guard let command = SnapCommand(arguments: arguments.dropFirst()) else { return nil }
-            self = .snap(command)
-        case "undo":
-            guard let command = UndoCommand(arguments: arguments.dropFirst()) else { return nil }
-            self = .undo(command)
-        case "zen":
-            guard arguments.count == 1 else { return nil }
-            self = .zen
-        default:
-            if arguments.count == 1, let action = WindowAction(rawValue: arguments[0]) {
-                self = .manage(action)
-            } else if let resize = ResizeCommand(arguments: arguments[...]) {
-                self = .resize(resize)
-            } else {
-                return nil
+        guard let name = arguments.first else { return nil }
+        let options = arguments.dropFirst()
+        let command: Self? =
+            switch name {
+            case "focus": FocusCommand(arguments: options).map(Self.focus)
+            case "move": MoveCommand(arguments: options).map(Self.move)
+            case "snap": SnapCommand(arguments: options).map(Self.snap)
+            case "undo": UndoCommand(arguments: options).map(Self.undo)
+            case "summon": options.isEmpty ? .move(.summon) : nil
+            case "zen": options.isEmpty ? .zen : nil
+            default:
+                options.isEmpty
+                    ? WindowAction(rawValue: name).map(Self.manage)
+                    : ResizeCommand(arguments: arguments[...]).map(Self.resize)
             }
-        }
+        guard let command else { return nil }
+        self = command
     }
 
     @MainActor
@@ -62,13 +51,15 @@ extension Desktop {
     }
 }
 
+func positiveInteger(_ token: String) -> Int? {
+    guard let number = Int(token), number > 0 else { return nil }
+    return number
+}
+
 let defaultWindowStep = 10
 
 func parseWindowStep(_ arguments: ArraySlice<String>) -> Int? {
     if arguments.isEmpty { return defaultWindowStep }
-    guard arguments.count == 2,
-        let option = arguments.first, option == "-step" || option == "--step",
-        let step = arguments.last.flatMap(Int.init), step > 0
-    else { return nil }
-    return step
+    guard arguments.count == 2, arguments.first == "-step" || arguments.first == "--step" else { return nil }
+    return arguments.last.flatMap(positiveInteger)
 }

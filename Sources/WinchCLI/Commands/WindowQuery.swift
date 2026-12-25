@@ -36,10 +36,10 @@ struct WindowQuery {
                 case "-desktop":
                     includeInactive = true
                     if value == "all" { continue }
-                    guard let number = Int(value), number > 0 else { return nil }
+                    guard let number = positiveInteger(value) else { return nil }
                     desktop = number
                 case "-display":
-                    guard let number = Int(value), number > 0 else { return nil }
+                    guard let number = positiveInteger(value) else { return nil }
                     display = number
                 default: return nil
                 }
@@ -72,12 +72,7 @@ struct WindowQuery {
             return 0
         }
         let desktop = try Desktop.current()
-        let requested: [UInt32]
-        if let ids {
-            requested = ids
-        } else if let id = desktop.focusedWindow?.id {
-            requested = [id]
-        } else {
+        guard let requested = ids ?? desktop.focusedWindow?.id.map({ [$0] }) else {
             throw WinchError("No focused window to inspect.")
         }
 
@@ -87,24 +82,32 @@ struct WindowQuery {
             guard let row = windows[id] else { throw WinchError("Window unavailable.") }
             rows.append(row)
         }
-        if asJSON {
-            if requested.count != 1 { print(try json(rows)) } else if let row = rows.first { print(try json(row)) }
-        } else {
-            for row in rows { print(describe(row)) }
-        }
+        try printRows(rows, asJSON: asJSON, requested: requested.count, text: describe)
         return status
     }
 
     func run(_ windows: [WindowInfo]) throws(WinchError) -> Int32 {
         let rows = windows.filter(matches)
-        switch output {
-        case .json: print(try Self.json(rows))
-        case .tsv: for row in rows { print(Self.tsv(row)) }
-        case .ids:
+        if output == .ids {
             for row in rows { print(row.id) }
-            if rows.isEmpty { return 1 }
+            return rows.isEmpty ? 1 : 0
         }
+        try Self.printRows(rows, asJSON: output == .json, text: Self.tsv)
         return 0
+    }
+
+    static func printRows<Row: Encodable>(
+        _ rows: [Row], asJSON: Bool, requested: Int? = nil, header: String? = nil, text: (Row) -> String
+    ) throws(WinchError) {
+        if !asJSON {
+            if let header { print(header) }
+            for row in rows { print(text(row)) }
+        } else if requested == 1 {
+            // A failed single target prints nothing.
+            if let row = rows.first { print(try json(row)) }
+        } else {
+            print(try json(rows))
+        }
     }
 
     static func json(_ value: some Encodable) throws(WinchError) -> String {

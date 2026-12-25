@@ -49,20 +49,17 @@ struct ResizeCommand: Equatable {
         var options = arguments.dropFirst(2)
         var step: Int?
         var anchor: Anchor?
-        while let option = options.first {
-            let pair = options.prefix(2)
-            guard pair.count == 2, let value = pair.last else { return nil }
+        while let option = options.popFirst() {
+            guard let value = options.popFirst() else { return nil }
             switch option {
             case "-step", "--step":
-                guard step == nil, let points = parseWindowStep(pair) else { return nil }
+                guard step == nil, let points = positiveInteger(value) else { return nil }
                 step = points
             case "-anchor", "--anchor":
                 guard anchor == nil, let selected = Anchor(rawValue: value) else { return nil }
                 anchor = selected
-            default:
-                return nil
+            default: return nil
             }
-            options = options.dropFirst(2)
         }
 
         self.operation = operation

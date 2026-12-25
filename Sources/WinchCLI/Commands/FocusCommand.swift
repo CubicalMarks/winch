@@ -11,11 +11,10 @@ enum FocusCommand: Equatable {
         guard arguments.count == 1, let value = arguments.first else { return nil }
         if value == "last" {
             self = .last
-        } else if let direction = Direction(rawValue: value) {
-            self = .direction(direction)
-        } else {
-            return nil
+            return
         }
+        guard let direction = Direction(rawValue: value) else { return nil }
+        self = .direction(direction)
     }
 
     @MainActor

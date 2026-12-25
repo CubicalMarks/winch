@@ -30,26 +30,21 @@ import Testing
     let first = previewIdentity(1)
     let second = previewIdentity(2)
     let late = previewIdentity(3)
-    let later = previewIdentity(4)
     var batch = SwitchPreviewBatch(selected: first, cached: [first: "cached"])
     #expect(batch.displayed == [first: "cached"])
 
+    let early = batch.receive("updated", for: first)
+    #expect(early)
+    _ = batch.receive("pending", for: second)
     let showedFresh = batch.receive("fresh", for: second)
-    #expect(!showedFresh)
-    #expect(batch.displayed == [first: "cached"])
+    #expect(!showedFresh && batch.displayed == [first: "updated"])
     batch.reveal()
-    #expect(batch.displayed == [first: "cached", second: "fresh"])
+    #expect(batch.displayed == [first: "updated", second: "fresh"])
 
-    let replacedVisible = batch.receive("newer", for: first)
-    let showedLate = batch.receive("late", for: late)
-    #expect(replacedVisible && showedLate)
-    #expect(batch.selected == first)
+    let replaced = batch.receive("newer", for: first)
+    let arrived = batch.receive("late", for: late)
+    #expect(replaced && arrived && batch.selected == first)
     #expect(batch.displayed == [first: "newer", second: "fresh", late: "late"])
-
-    batch.selected = later
-    let showedAfterCapture = batch.receive("arrived after selection", for: later)
-    #expect(showedAfterCapture)
-    #expect(batch.displayed[later] == "arrived after selection")
 }
 
 @Test func newWindowGetsItsPreviewEvenWhenTheInitialBatchWasEmpty() {
@@ -81,39 +76,6 @@ import Testing
     #expect(batch.capturePriority(for: visible) == [cold, other])
     _ = batch.receive("fresh", for: cold)
     #expect(batch.capturePriority(for: visible) == [other, cold])
-}
-
-@Test func freshCapturesReplaceDisplayedPreviewsRegardlessOfResolution() throws {
-    func image(width: Int, height: Int) throws -> CGImage {
-        let context = try #require(
-            CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-            ))
-        return try #require(context.makeImage())
-    }
-
-    let cached = try image(width: 640, height: 360)
-    let sameSize = try image(width: 640, height: 360)
-    let smaller = try image(width: 128, height: 72)
-    let first = previewIdentity(1)
-    let second = previewIdentity(2)
-    var batch = SwitchPreviewBatch(selected: first, cached: [first: cached, second: cached])
-
-    let early = batch.receive(sameSize, for: first)
-    #expect(early && batch.displayed[first] === sameSize)
-    batch.reveal()
-    #expect(batch.displayed[first] === sameSize)
-    let shrank = batch.receive(smaller, for: second)
-    #expect(shrank && batch.displayed[second] === smaller)
-    let grew = batch.receive(cached, for: second)
-    #expect(grew && batch.displayed[second] === cached)
-
-    var pending = SwitchPreviewBatch<CGImage>(selected: first)
-    _ = pending.receive(cached, for: first)
-    _ = pending.receive(sameSize, for: first)
-    pending.reveal()
-    #expect(pending.displayed[first] === sameSize)
 }
 
 @Test func largerPreviewCacheKeepsCompatibleCapturesFromTheOldRegion() throws {

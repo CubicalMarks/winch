@@ -87,20 +87,13 @@ struct SwitchCommand: Equatable {
                 let rawSize = argument == "-thumbnail-size" ? options.popFirst() : String(argument.dropFirst("-thumbnail-size=".count))
                 guard let value = rawSize.flatMap(Int.init), Self.thumbnailWidths.contains(value) else { return nil }
                 thumbnailWidth = value
+            case "-fade" where options.isEmpty || options.first?.hasPrefix("-") == true:
+                fadeMilliseconds = Self.defaultFadeMilliseconds
             case "-fade",
                 _ where argument.hasPrefix("-fade="):
-                let rawDuration: String?
-                if argument == "-fade" {
-                    rawDuration = options.first?.hasPrefix("-") == false ? options.popFirst() : nil
-                } else {
-                    rawDuration = String(argument.dropFirst("-fade=".count))
-                }
-                if let rawDuration {
-                    guard let value = Int(rawDuration), Self.fadeMillisecondsRange.contains(value) else { return nil }
-                    fadeMilliseconds = value
-                } else {
-                    fadeMilliseconds = Self.defaultFadeMilliseconds
-                }
+                let duration = argument == "-fade" ? options.popFirst() : String(argument.dropFirst("-fade=".count))
+                guard let value = duration.flatMap(Int.init), Self.fadeMillisecondsRange.contains(value) else { return nil }
+                fadeMilliseconds = value
             case "-no-previews": showPreviews = false
             default: return nil
             }

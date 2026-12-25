@@ -61,10 +61,8 @@ struct SwitchPanelLayout {
         let inset = cardInset
         let headerHeight = titleHeight
         if style == .icons {
-            cards = windows.map { _ in Card(width: min(106, rowLimit), height: 96, preview: nil) }
-        } else if style == .list {
-            cards = windows.map { _ in Card(width: rowLimit, height: Self.titleOnlyCardHeight, preview: nil) }
-        } else if let thumbnailWidth {
+            cards = Array(repeating: Card(width: min(106, rowLimit), height: 96, preview: nil), count: windows.count)
+        } else if style == .thumbnails, let thumbnailWidth {
             let maxWidth = max(1, min(thumbnailWidth, rowLimit - 2 * inset))
             let maxHeight = max(1, min(maxWidth * 9 / 16, area.height - 4 * padding - footerHeight - headerHeight - 3 * inset))
             cards = windows.map { window in
@@ -78,7 +76,8 @@ struct SwitchPanelLayout {
                 )
             }
         } else {
-            cards = windows.map { _ in Card(width: min(Self.titleOnlyCardWidth, rowLimit), height: Self.titleOnlyCardHeight, preview: nil) }
+            let width = style == .list ? rowLimit : min(Self.titleOnlyCardWidth, rowLimit)
+            cards = Array(repeating: Card(width: width, height: Self.titleOnlyCardHeight, preview: nil), count: windows.count)
         }
 
         let maxHeight = max(1, area.height - 2 * padding)
@@ -157,8 +156,12 @@ struct SwitchPanelLayout {
         return (rows, plans[0].height)
     }
 
+    private func rowIndex(containing card: Int) -> Int? {
+        rows.firstIndex { $0.contains(card) }
+    }
+
     func adjacentCard(from selected: Int, rowOffset: Int) -> Int? {
-        guard let row = rows.firstIndex(where: { $0.contains(selected) }), rows.indices.contains(row + rowOffset) else { return nil }
+        guard let row = rowIndex(containing: selected), rows.indices.contains(row + rowOffset) else { return nil }
         let targetRow = rows[row + rowOffset]
         let x = center(of: selected, in: rows[row])
         return targetRow.min { abs(center(of: $0, in: targetRow) - x) < abs(center(of: $1, in: targetRow) - x) }
@@ -166,14 +169,14 @@ struct SwitchPanelLayout {
 
     func initialVisibleRows(around selected: Int) -> Range<Int> {
         guard requiresScrolling else { return rows.indices }
-        guard let row = rows.firstIndex(where: { $0.contains(selected) }) else { return 0..<0 }
+        guard let row = rowIndex(containing: selected) else { return 0..<0 }
         let height = max(1, frame.height - footerHeight)
         let top = max(0, rowBounds[row].upperBound - height)
         return visibleRows(in: top..<(top + height))
     }
 
     func isVisible(_ index: Int, in viewport: Range<CGFloat>) -> Bool {
-        guard let row = rows.firstIndex(where: { $0.contains(index) }) else { return false }
+        guard let row = rowIndex(containing: index) else { return false }
         let top = rowBounds[row].lowerBound
         return (top..<(top + cards[index].height)).overlaps(viewport)
     }

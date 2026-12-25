@@ -186,15 +186,8 @@ extension Desktop {
                 )
             else { throw WinchError("No focused window on the current Space for Zen.") }
 
-            let windows: ZenWindowSnapshot<AccessibleWindow>
-            if targets.siblingWindows.isEmpty {
-                windows = ZenWindowSnapshot([], id: \.id)
-            } else {
-                guard let readable = readZenWindows(for: focused.pid) else {
-                    throw WinchError("Zen could not read the focused app’s windows.")
-                }
-                windows = readable
-            }
+            let windows = targets.siblingWindows.isEmpty ? ZenWindowSnapshot([], id: \.id) : readZenWindows(for: focused.pid)
+            guard let windows else { throw WinchError("Zen could not read the focused app’s windows.") }
             var launchDates = [focused.pid: focused.launchedAt]
             let applications = targets.applications.compactMap { pid -> ZenChange? in
                 guard let app = NSRunningApplication(processIdentifier: pid), !app.isHidden,

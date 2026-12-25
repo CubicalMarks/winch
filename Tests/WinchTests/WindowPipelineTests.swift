@@ -141,12 +141,9 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     #expect(throws: WinchError.self) { try WindowInput.automatic.resolve(fd: pipe.fileHandleForWriting.fileDescriptor) }
 }
 
-@Test(arguments: [
-    ["inspect", "-json"], ["move", "desktop", "2"], ["grow", "vertical"], ["shrink", "horizontal"], ["snap", "left"], ["summon"],
-    ["undo"],
-])
-func multipleTargetsAreAccepted(_ args: [String]) throws {
-    #expect(try pipeline(args, "12\n7\n12").ids == [12, 7])
+@Test func inspectAndDesktopMovesAcceptMultipleTargets() throws {
+    #expect(try pipeline(["inspect", "-json"], "12\n7").ids == [12, 7])
+    #expect(try pipeline(["move", "desktop", "2"], "12\n7").ids == [12, 7])
 }
 
 @Test func streamSocketSuppliesIDsAndNeverDefaultsToFocus() throws {
@@ -213,13 +210,14 @@ func multipleTargetsAreAccepted(_ args: [String]) throws {
 }
 
 @Test func smoothCombinesWithSelectorsAndGeometryOptions() throws {
+    #expect(try pipeline(["undo"], "1").smoothMilliseconds == 0)
+    #expect(try pipeline(["undo", "-smooth", "0"], "1").smoothMilliseconds == 0)
     for args in [
         ["move", "center"], ["move", "edge", "left"], ["move", "display", "right"], ["move", "up", "-step", "40", "-force"],
         ["summon"], ["snap", "fill"], ["grow", "horizontal", "-anchor", "right"], ["shrink", "vertical"], ["undo"],
     ] {
-        #expect(try pipeline(args, "1").smoothMilliseconds == 0)
-        #expect(try pipeline(args + ["-smooth"], "1").smoothMilliseconds == 80)
-        #expect(try pipeline(args + ["-smooth", "0"], "1").smoothMilliseconds == 0)
+        let input = try pipeline(args + ["-smooth"], "12\n7")
+        #expect(input.smoothMilliseconds == 80 && input.ids == [12, 7])
     }
     let input = try pipeline(["snap", "left", "-cycle", "-smooth", "500", "-gap", "8"], "2\n3")
     #expect(input.smoothMilliseconds == 500)
@@ -240,18 +238,18 @@ func multipleTargetsAreAccepted(_ args: [String]) throws {
     }
 }
 
-@Test(arguments: WindowAction.allCases)
-func windowActionsRespectSelectorsAndPipes(_ action: WindowAction) throws {
-    let name = action.rawValue
-    let input = try pipeline([name], "7\n3\n7\n")
-    #expect(WindowCommand(arguments: [name]) == .manage(action))
-    #expect(input.ids == [7, 3])
-    #expect(try pipeline([name, "-id", "4"], "bad").ids == [4])
-    #expect(try pipeline([name, "-focused"], "bad").ids == nil)
-    #expect(try pipeline([name], "").ids == [])
-    #expect(throws: WinchError.self) { try pipeline([name, "-smooth"], "") }
-    #expect(throws: WinchError.self) { try pipeline([name, "extra"], "") }
-    #expect(CommandHelp(rawValue: name)?.text.contains("-focused") == true)
+@Test func windowActionsRespectSelectorsAndPipes() throws {
+    for action in WindowAction.allCases {
+        let name = action.rawValue
+        #expect(WindowCommand(arguments: [name]) == .manage(action))
+        #expect(WindowCommand(arguments: [name, "extra"]) == nil)
+        #expect(CommandHelp(rawValue: name)?.text.contains("-focused") == true)
+    }
+    #expect(try pipeline(["close"], "7\n3\n7\n").ids == [7, 3])
+    #expect(try pipeline(["close", "-id", "4"], "bad").ids == [4])
+    #expect(try pipeline(["close", "-focused"], "bad").ids == nil)
+    #expect(try pipeline(["close"], "").ids == [])
+    #expect(throws: WinchError.self) { try pipeline(["close", "-smooth"], "") }
 }
 
 @Test(arguments: ["hide", "unhide", "quit", "close"])

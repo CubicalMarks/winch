@@ -23,12 +23,7 @@ package struct AccessibilityReadBudget: Sendable {
 func accessibilityAttribute<T>(_ element: AXUIElement, _ name: String, budget: AccessibilityReadBudget? = nil) -> T? {
     guard budget?.prepare(element) != false else { return nil }
     var value: CFTypeRef?
-    guard
-        AXUIElementCopyAttributeValue(
-            element, name as CFString, &value
-        ) == .success
-    else { return nil }
-
+    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
     return value as? T
 }
 

@@ -107,7 +107,8 @@ struct ShortcutAction {
         if executable == "winch-switch" {
             kind = .switcher
             holdFirst = words.first?.hasPrefix("-hold=") == true
-        } else if executable == "winch", let verb = words.popFirst() {
+        } else {
+            guard let verb = words.popFirst() else { return }
             switch verb {
             case "increase", "decrease":
                 kind = verb == "increase" ? .grow : .shrink
@@ -116,8 +117,6 @@ struct ShortcutAction {
                 guard let action = Kind(rawValue: verb), action != .switcher, action != .shell else { return }
                 kind = action
             }
-        } else {
-            return
         }
         if !kind.choices.isEmpty {
             let count = kind == .move && ["edge", "desktop", "display"].contains(words.first ?? "") ? 2 : 1

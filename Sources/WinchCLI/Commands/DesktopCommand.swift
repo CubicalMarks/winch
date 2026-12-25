@@ -12,7 +12,7 @@ struct DesktopCommand {
         if args.isEmpty {
             display = nil
         } else {
-            guard args.count == 2, args.popFirst() == "-display", let token = args.first, let number = Int(token), number > 0 else {
+            guard args.count == 2, args.popFirst() == "-display", let number = args.first.flatMap(positiveInteger) else {
                 return nil
             }
             display = number
@@ -22,7 +22,7 @@ struct DesktopCommand {
         case "next": selection = .next
         case "last": selection = .last
         default:
-            guard let number = Int(argument), number > 0 else { return nil }
+            guard let number = positiveInteger(argument) else { return nil }
             selection = .number(number)
         }
     }

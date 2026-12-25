@@ -43,7 +43,7 @@ struct SnapCommand: Equatable {
                 if let value = options.first, !value.hasPrefix("-") {
                     guard let preset = SnapSettings.Cycle(rawValue: value) else { return nil }
                     cycle = preset
-                    options = options.dropFirst()
+                    options.removeFirst()
                 } else {
                     cycle = .all
                 }
