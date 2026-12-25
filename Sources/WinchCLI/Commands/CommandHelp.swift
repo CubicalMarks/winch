@@ -1,7 +1,7 @@
 import Winch
 
 enum CommandHelp: String, CaseIterable {
-    case list, find, focused, inspect, focus, desktop, move, summon, snap, grow, shrink, undo, zen
+    case geometry, displays, desktops, list, find, focused, inspect, focus, desktop, move, summon, snap, grow, shrink, undo, zen
 
     case close, minimize, restore, raise, fullscreen, hide, unhide, quit
 
@@ -14,7 +14,9 @@ enum CommandHelp: String, CaseIterable {
           focused     Print the focused window ID
           inspect     Show window details
           focus       Select a window by direction, history or ID
-          desktop     Switch Spaces on the pointer’s display
+          displays    List display geometry and active Spaces
+          desktops    List all Spaces in Mission Control order
+          desktop     Switch Spaces on a display
 
         Windows
           close       Request a normal window close
@@ -29,6 +31,7 @@ enum CommandHelp: String, CaseIterable {
           quit        Request a normal app quit
 
         Arrange
+          geometry    Read or set a window frame
           move        Move by points, to an edge, display or desktop
           summon      Center under the pointer
           snap        Fit a window to part or all of a display
@@ -54,6 +57,14 @@ enum CommandHelp: String, CaseIterable {
 
     var synopsis: String {
         switch self {
+        case .geometry:
+            """
+            winch geometry [-x X | -right R] [-y Y | -bottom B] [-w W] [-h H]
+                   [-force] [-smooth [MS]] [-print | -header | -json]
+                   [-id ID | -focused]
+            """
+        case .displays: "winch displays [-header | -json]"
+        case .desktops: "winch desktops [-display N] [-header | -json]"
         case .list: "winch list [-json] [FILTERS]"
         case .find: "winch find [FILTERS]"
         case .focused: "winch focused"
@@ -119,6 +130,38 @@ enum CommandHelp: String, CaseIterable {
         case .hide: details = action("Hide each selected window’s app once, across all Spaces.")
         case .unhide: details = action("Show each hidden app once. Minimized windows stay minimized.", filter: "-hidden")
         case .quit: details = action("Ask each app to quit once. The app may prompt to save changes.")
+        case .geometry:
+            details = """
+                Tab-separated id x y w h display, relative to the usable top left.
+                Supply points or percentages of usable width or height to set a frame.
+                -h requires a height. Use -help or --help for geometry help.
+                Measure -right and -bottom inward. Use -force to allow overhang.
+                For the actual frame, choose one of -print, -header or -json.
+                JSON follows inspect (one object for one target, otherwise an array).
+
+                \(Self.arrangement)
+
+                Example
+                  winch geometry -x 50% -y 0 -w 50% -h 100% -header
+                """
+        case .displays:
+            details = """
+                Tab-separated display x y w h main pointer focused desktop.
+                Usable bounds in global points. Flags are 1 or 0, unknowns are -.
+                JSON adds full bounds and native IDs in an array.
+
+                Example
+                  winch displays -header
+                """
+        case .desktops:
+            details = """
+                Tab-separated display desktop id active type, or a JSON array.
+                Shared Spaces appear once with display shared (null in JSON).
+                Active is 1 or 0. Numbers start at 1 and can change.
+
+                Example
+                  winch desktops -display 1 -json
+                """
         case .find:
             details = """
                 Print one ID per line. Exit 0 for matches, 1 for none, 2 on error.
@@ -169,11 +212,11 @@ enum CommandHelp: String, CaseIterable {
                 """
         case .desktop:
             details = """
-                Switch Spaces on the pointer’s display. Numbers start at 1.
+                Switch on display N or the pointer’s display. Numbers start at 1.
                 At either end, prev and next stop silently. Repeat last to toggle.
 
                 Example
-                  winch desktop last
+                  winch desktop last -display 1
                 """
         case .move:
             details = """
@@ -183,7 +226,7 @@ enum CommandHelp: String, CaseIterable {
                 \(Self.arrangement)
 
                 Examples
-                  winch move right -step 40 -smooth
+                  winch move display 2 -smooth
                   winch find -app Terminal | winch move desktop 3
                 """
         case .summon:

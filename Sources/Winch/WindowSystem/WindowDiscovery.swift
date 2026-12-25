@@ -84,7 +84,7 @@ extension Desktop {
                     WindowInfo(
                         id: id, pid: owner, app: name, bundle: bundle,
                         title: window?.title ?? fallback?.title,
-                        frame: frame.map { .init(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) },
+                        frame: frame.map(WindowInfo.Frame.init),
                         display: frame.flatMap { displayIndex(for: $0, in: displays) }.map { $0 + 1 },
                         desktop: location?.number, focused: id == focused,
                         visible: onScreen && !app.isHidden && minimized != true,
@@ -168,5 +168,11 @@ extension Desktop {
             throw WinchError("Could not focus the window.")
         }
         return identity
+    }
+}
+
+extension WindowInfo.Frame {
+    package init(_ rect: CGRect) {
+        self.init(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
     }
 }

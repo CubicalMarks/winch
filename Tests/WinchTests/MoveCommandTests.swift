@@ -131,15 +131,19 @@ func summonsTheWindowToThePointer(_ pointer: CGPoint) {
 }
 
 @Test func parsesMoveDestinations() {
+    #expect(MoveCommand(arguments: ["display", "2"]) == .display(.number(2)))
+    #expect(DesktopCommand(arguments: ["last", "-display", "2"])?.display == 2)
+    #expect(DesktopCommand(arguments: ["next", "-display", "0"]) == nil)
     #expect(WindowCommand(arguments: ["move", "desktop", "prev"]) == .move(.desktop(.previous)))
     #expect(WindowCommand(arguments: ["move", "desktop", "next"]) == .move(.desktop(.next)))
     #expect(WindowCommand(arguments: ["move", "desktop", "4"]) == .move(.desktop(.number(4))))
     for direction in [Direction.left, .right, .up, .down] {
-        #expect(WindowCommand(arguments: ["move", "display", direction.rawValue]) == .move(.display(direction)))
+        #expect(WindowCommand(arguments: ["move", "display", direction.rawValue]) == .move(.display(.direction(direction))))
     }
     for args in [
         ["desktop"], ["desktop", "0"], ["desktop", "left"], ["desktop", "2", "-force"],
-        ["display"], ["display", "prev"], ["display", "left", "-step", "20"],
+        ["desktop", "3", "-display", "2"],
+        ["display", "-1"], ["display"], ["display", "prev"], ["display", "left", "-step", "20"],
     ] {
         #expect(WindowCommand(arguments: ["move"] + args) == nil)
     }
@@ -173,4 +177,16 @@ func displayMovePrefersNearestAlignedDisplay(_ direction: Direction) {
     #expect(moved == CGRect(x: 0, y: -50, width: 451, height: 300))
     #expect(moved.maxX == scaledFrame(right, from: source, to: target).minX)
     #expect(scaledFrame(target, from: target, to: source) == source)
+}
+
+@Test func displayMoveKeepsNumberingWhenAnUnrelatedScreenIsMissing() throws {
+    let left = CGRect(x: -1200, y: 0, width: 1200, height: 800)
+    let right = CGRect(x: 0, y: 0, width: 1800, height: 1000)
+    let screens = [Display(id: 30, bounds: right, usable: right), Display(id: 10, bounds: left, usable: left)]
+    let ids: [UInt32] = [10, 20, 30]
+    let split = CGRect(x: -100, y: 100, width: 200, height: 200)
+    let (ordered, index) = try DisplayDestination.number(3).resolve(from: split, screens: screens, ids: ids)
+    #expect(index == 1 && ordered.map(\.id) == [10, 30])
+    #expect(displayIndex(for: split, in: ordered.map(\.bounds)) == 0)
+    #expect(throws: WinchError.self) { try DisplayDestination.number(2).resolve(from: left, screens: screens, ids: ids) }
 }

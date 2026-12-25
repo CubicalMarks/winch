@@ -42,12 +42,15 @@ func rejectsInvalidFocusArguments(_ arguments: [String]) {
 }
 
 @Test @MainActor func commandHelpDoesNotRequestAccessOrReadTargets() {
+    func run(_ arguments: [String]) -> Int32 {
+        WinchEntryPoint.run(arguments: arguments) { _ in
+            Issue.record("Unexpected permission request")
+            return false
+        }
+    }
     for flag in ["-help", "--help", "-h"] {
-        #expect(
-            WinchEntryPoint.run(arguments: ["find", flag]) { _ in
-                Issue.record("Unexpected permission request")
-                return false
-            } == 0)
+        #expect(run(["find", flag]) == 0)
+        #expect(run(["geometry", flag]) == (flag == "-h" ? 1 : 0))
     }
     #expect(CommandHelp.find.text.contains("-title TEXT"))
     #expect(!CommandHelp.find.text.contains("winch desktop"))

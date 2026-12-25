@@ -131,7 +131,7 @@ By default Winch looks on active Spaces across displays, including hidden and mi
 
 **Pipelines**
 
-Pipe IDs into `inspect`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
+Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
 
 Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.
 
@@ -150,6 +150,53 @@ winch inspect -json
 `list` writes tab-separated rows without a header. It escapes backslashes, tabs, carriage returns and newlines as `\\`, `\t`, `\r` and `\n`. Missing titles are empty. `inspect` shows details for the focused or selected windows.
 
 `list -json` returns an array. `inspect -json` returns an object for one requested ID and an array for zero or multiple distinct IDs, in input order. Each record includes `id`, `pid`, `app`, `bundle`, `title`, `frame` (`x`, `y`, `width`, `height` in screen points), `display`, `desktop`, `focused`, `visible`, `hidden`, `minimized` and `fullscreen`. Unavailable fields are omitted, including `desktop` for windows on multiple Spaces.
+
+### Read and set window geometry
+
+```sh
+winch geometry -header
+winch geometry -x 50% -y 0 -w 50% -h 100%
+winch geometry -right 20 -bottom 20 -w 800 -h 600 -smooth -print
+winch find -app Safari | winch geometry -w 80% -json
+```
+
+With no frame options, `geometry` prints **id, x, y, w, h, display** in that order. Each window uses the top left of its own usable display area as zero, excluding the menu bar and Dock. X increases rightward and Y downward. The display with the largest window overlap owns the frame. `list` and `inspect` still use global coordinates.
+
+Supply one or more options to change the frame in a single undo step. Use logical screen points or decimal percentages of usable width for `-x`, `-right` and `-w`, or usable height for `-y`, `-bottom` and `-h`. Winch rounds each final percentage edge to a whole point, so a window at `-x 33.3% -w 16.7%` ends where `-x 50%` starts. Width and height must be positive. Use `-right` instead of `-x` or `-bottom` instead of `-y` to inset the final window edge after resizing.
+
+`-h` requires a height. Use `winch geometry -help` or `winch geometry --help` for help.
+
+Omitted values stay unchanged where space permits. Winch fits changes inside the usable area by default. Use `-force` for overhang, such as `-x -20 -force`. Apps and macOS can still constrain the result. Changes are silent by default. To see the actual frame, choose one output option per command. Use `-print` for TSV, `-header` for TSV with column names or `-json` for JSON.
+
+Save and restore a frame on the same display in bash or zsh:
+
+```sh
+read -r id x y w h display <<< "$(winch geometry)"
+winch geometry -id "$id" -w 80%
+winch geometry -id "$id" -x "$x" -y "$y" -w "$w" -h "$h"
+```
+
+### Query displays and desktops
+
+```sh
+winch displays -header
+winch desktops -display 1 -json
+winch desktops | awk '$4 == 1 {print $1, $2}'
+```
+
+These queries include empty destinations. Like `geometry`, they print tab-separated rows without a header. Add `-header` for column names or `-json` for structured output. Flags are 1 or 0 and unavailable values are `-`. JSON uses booleans and `null`.
+
+| Command | Columns in order | JSON |
+|---|---|---|
+| `geometry` | `id x y w h display` | Same fields, one object for one requested ID or an array for zero or multiple IDs |
+| `displays` | `display x y w h main pointer focused desktop` | Array with `display`, native `id`, full `frame`, `usable`, `main`, `pointer`, `focused`, active `desktop` and `desktopId` |
+| `desktops` | `display desktop id active type` | Array with the same fields plus `shared` |
+
+Display rows follow `-display` numbering. TSV gives usable bounds. Both JSON rectangles use `x`, `y`, `width` and `height` in global points from the main display’s top left. The flags identify the main display, the one under the pointer and the one containing the focused window. Focus can be unavailable without Accessibility access.
+
+Desktops are ordered by display and then Mission Control position, including inactive Spaces. Types are `regular`, `fullscreen`, `other` or `unknown`. With separate Spaces disabled, each Space appears once with display `shared` (JSON `null` and `shared: true`). Filtering by any connected display includes that shared list. If Space information is unavailable, `desktops` fails and `displays` leaves active desktop fields unknown only for the affected displays.
+
+Numbers start at 1 and can change after reordering or reconnecting displays. Treat native Core Graphics IDs as valid for the current display connection and Space IDs for the lifetime of that Space in this login session. Use current numbers for destinations.
 
 ### Manage windows and apps
 
@@ -290,16 +337,17 @@ To restore the macOS app switcher in both directions, comment out the Command–
 
 ### Switch desktops instantly
 
-Jump to an adjacent, numbered or last-used Space on the pointer’s display, even if it’s empty.
+Jump to an adjacent, numbered or last-used Space on the pointer’s display, even if it’s empty. Append `-display N` to select a display explicitly.
 
 ```sh
 winch desktop prev
 winch desktop next
 winch desktop last
 winch desktop 1
+winch desktop 3 -display 2
 ```
 
-`prev` moves to the previous Space and `next` moves to the next one. At the first Space, `prev` exits silently with success. At the last Space, `next` does the same. An out-of-range Space number still returns an error.
+`prev` moves to the previous Space and `next` moves to the next one. At the first Space, `prev` exits silently with success. At the last Space, `next` does the same. An out-of-range Space number returns an error. If macOS omits a Space ID on the selected display, Winch refuses to switch because the destination could be wrong.
 
 `last` returns to the Space Winch last left on the pointer’s display. Repeat to toggle between two Spaces, even if they’re far apart or Mission Control reorders them. If there’s no previous Space or it was deleted, nothing happens.
 
@@ -311,7 +359,7 @@ Winch sends a completed swipe to the Dock for a near-instant switch, then verifi
 
 ### Smooth window changes
 
-Window changes are instant by default. Add `-smooth` to animate a move, snap, resize, summon or undo over 80 ms. Give a duration from 0 to 500 ms to adjust the timing. Zero disables animation. Space changes use their own transition, so `move desktop` does not accept `-smooth`.
+Window changes are instant by default. Add `-smooth` to animate a geometry change, move, snap, resize, summon or undo over 80 ms. Give a duration from 0 to 500 ms to adjust the timing. Zero disables animation. Space changes use their own transition, so `move desktop` does not accept `-smooth`.
 
 ```sh
 winch snap left -smooth
@@ -332,20 +380,29 @@ winch move right -step 40 -force
 winch move center
 winch move edge right
 winch move display left
+winch move display 2
 winch move desktop next
 winch move desktop 3
 winch summon
 ```
 
-Use `winch undo` to return the window to its previous desktop, position and size. Only display moves resize the window.
+Use `winch undo` to return the window to its previous desktop, position and size. Moves across displays scale the window.
 
 - **Direction** — Move by `-step` up to the usable display edge. `-force` lets you go farther where macOS and the app allow.
 - `move center` centers the window in the usable area.
 - `move edge left|right|up|down` aligns one edge and preserves the other axis.
-- `move display left|right|up|down` scales the window’s position and size proportionally between usable display areas. Winch prefers a display straight ahead and does nothing if there’s no display in that direction.
+- `move display left|right|up|down|<number>` scales the window’s position and size proportionally between usable display areas. Winch prefers a display straight ahead and does nothing if there’s no display in that direction.
 - `move desktop prev|next|<number>` moves the window on its own display, follows it and keeps it focused. Undo follows it back. Moving between desktops uses private macOS Spaces APIs and requires a window on a single regular desktop. With Screen Recording access, Winch briefly overlays a snapshot of the window during the move to reduce flicker.
 - `prev` and `next` skip full-screen Spaces and stop silently at the ends. Numbers use the same Mission Control order as `winch desktop`, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.
 - `summon` centers the window under the pointer. macOS or the app may adjust placement near edges.
+
+To send a window to another display and then a desktop on that display, use the same window ID for both commands. Each change has its own undo step. The first change still applies if the second command fails.
+
+```sh
+id=$(winch focused) &&
+  winch move display 2 -id "$id" &&
+  winch move desktop 3 -id "$id"
+```
 
 ### Resize the focused window
 
@@ -419,7 +476,7 @@ The same applies to up and down. Only the window taking the remaining space need
 winch undo
 ```
 
-Restore the focused window’s position and size before its last move, summon, resize or snap. For a desktop move, Winch also returns to the original Space by ID, even if its number changed. Repeat to step back through that window’s history.
+Restore the focused window’s position and size before its last geometry change, move, summon, resize or snap. For a desktop move, Winch also returns to the original Space by ID, even if its number changed. Repeat to step back through that window’s history.
 
 If Winch cannot restore a change, it reports the failure and clears the undo history for that window. Other windows keep their history. If Winch cannot identify the focused window, acquire the lock or access history, it leaves history untouched.
 

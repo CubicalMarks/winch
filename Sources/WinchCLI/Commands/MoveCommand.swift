@@ -6,13 +6,13 @@ enum MoveCommand: Equatable {
         winch move left|right|up|down [-step POINTS] [-force] [-smooth [MS]]
                winch move center [-smooth [MS]]
                winch move edge left|right|up|down [-smooth [MS]]
-               winch move display left|right|up|down [-smooth [MS]]
+               winch move display left|right|up|down|<number> [-smooth [MS]]
                winch move desktop prev|next|<number>
         """
 
     case directional(Direction, step: Int, force: Bool)
     case edge(Direction)
-    case display(Direction)
+    case display(DisplayDestination)
     case desktop(SpaceSelection)
     case center
     case summon
@@ -28,8 +28,8 @@ enum MoveCommand: Equatable {
             return
         }
         let desktop = try Desktop.current(target, motion: motion)
-        if case .display(let direction) = self {
-            try desktop.moveToDisplay(direction)
+        if case .display(let destination) = self {
+            try desktop.moveToDisplay(destination)
             return
         }
         try desktop.updateTargetWindow(
@@ -118,15 +118,20 @@ extension MoveCommand {
             return
         }
         if value == "desktop" {
-            guard let command = DesktopCommand(arguments: arguments.dropFirst()), command.selection != .last else { return nil }
+            guard let command = DesktopCommand(arguments: arguments.dropFirst()), command.display == nil, command.selection != .last
+            else { return nil }
             self = .desktop(command.selection)
+            return
+        }
+        if value == "display", arguments.count == 2, let token = arguments.last, let number = Int(token), number > 0 {
+            self = .display(.number(number))
             return
         }
         if value == "edge" || value == "display" {
             guard arguments.count == 2, let direction = arguments.last.flatMap(Direction.init(rawValue:)) else {
                 return nil
             }
-            self = value == "edge" ? .edge(direction) : .display(direction)
+            self = value == "edge" ? .edge(direction) : .display(.direction(direction))
             return
         }
         guard let direction = Direction(rawValue: value) else { return nil }

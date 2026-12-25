@@ -65,7 +65,8 @@ package final class Spaces {
     static func desktopNumbers(from displays: [[String: Any]]) -> [UInt64: Int] {
         var numbers: [UInt64: Int] = [:]
         for display in displays {
-            for (index, id) in desktopOrder(in: display).enumerated() {
+            for (index, id) in spaceIDs(in: display).enumerated() {
+                guard let id else { continue }
                 numbers[id] = index + 1
             }
         }
@@ -116,19 +117,27 @@ package final class Spaces {
         }
     }
 
-    package func switchSpace(_ selection: SpaceSelection) throws(WinchError) {
+    @MainActor
+    package func switchSpace(_ selection: SpaceSelection, display number: Int? = nil) throws(WinchError) {
         try Self.withTransitionLock { () throws(WinchError) in
-            guard let pointer = CGEvent(source: nil)?.location else {
-                throw WinchError("Could not read the pointer location.")
+            let snapshot = displays()
+            let display: [String: Any]?
+            if let number {
+                let screens = Desktop.activeDisplayIDs()
+                guard screens.indices.contains(number - 1) else { throw WinchError("No matching display.") }
+                display = Self.spaceList(for: screens[number - 1], in: snapshot, shared: !NSScreen.screensHaveSeparateSpaces)
+            } else {
+                guard let pointer = CGEvent(source: nil)?.location else { throw WinchError("Could not read the pointer location.") }
+                display =
+                    snapshot.first { entry in
+                        guard let name = entry["Display Identifier"] as? String, let screen = Self.displayID(named: name) else {
+                            return false
+                        }
+                        return CGDisplayBounds(screen).contains(pointer)
+                    } ?? (snapshot.count == 1 ? snapshot.first : nil)
             }
-            let displays = displays()
-            let display =
-                displays.first { entry in
-                    guard let name = entry["Display Identifier"] as? String, let screen = Self.displayID(named: name) else { return false }
-                    return CGDisplayBounds(screen).contains(pointer)
-                } ?? (displays.count == 1 ? displays.first : nil)
             guard let display, let source = Self.currentDesktop(in: display) else {
-                throw WinchError("Could not find Spaces for the display under the pointer.")
+                throw WinchError("Could not find Spaces for the selected display.")
             }
             let history = selection == .last ? DesktopHistory.open()?.load() ?? [:] : [:]
             guard let destination = Self.destination(for: selection, on: display, history: history) else {
@@ -217,7 +226,7 @@ package final class Spaces {
         try run()
     }
 
-    private func displays() -> [[String: Any]] {
+    func displays() -> [[String: Any]] {
         copyLists(connection)?.takeRetainedValue() as? [[String: Any]] ?? []
     }
 
@@ -230,7 +239,7 @@ package final class Spaces {
 
     static func inactiveDesktops(from displays: [[String: Any]]) -> Set<UInt64> {
         let active = Set(displays.compactMap(currentDesktop(in:)))
-        return Set(displays.flatMap(desktopOrder(in:))).subtracting(active)
+        return Set(displays.flatMap { spaceIDs(in: $0).compactMap { $0 } }).subtracting(active)
     }
 
     static func destination(for spaces: Set<UInt64>, in displays: [[String: Any]]) -> Destination? {
@@ -264,15 +273,21 @@ package final class Spaces {
         return Destination(id: order[target], display: name, steps: target - start)
     }
 
-    private static func currentDesktop(in display: [String: Any]) -> UInt64? {
+    static func currentDesktop(in display: [String: Any]) -> UInt64? {
         (display["Current Space"] as? [String: Any])?["id64"] as? UInt64
     }
 
-    private static func desktopOrder(in display: [String: Any]) -> [UInt64] {
-        (display["Spaces"] as? [[String: Any]] ?? []).compactMap { $0["id64"] as? UInt64 }
+    private static func spaceIDs(in display: [String: Any]) -> [UInt64?] {
+        (display["Spaces"] as? [[String: Any]] ?? []).map { $0["id64"] as? UInt64 }
     }
 
-    private static func displayID(named name: String) -> CGDirectDisplayID? {
+    private static func desktopOrder(in display: [String: Any]) -> [UInt64] {
+        // Skipping a missing ID would change both desktop numbers and swipe distances.
+        let ids = spaceIDs(in: display)
+        return ids.contains(nil) ? [] : ids.compactMap { $0 }
+    }
+
+    static func displayID(named name: String) -> CGDirectDisplayID? {
         if name == "Main" { return CGMainDisplayID() }
         guard let uuid = CFUUIDCreateFromString(nil, name as CFString) else { return nil }
         let display = CGDisplayGetDisplayIDFromUUID(uuid)
@@ -321,7 +336,7 @@ extension Spaces {
         throws(WinchError) -> Destination
     {
         guard
-            let display = displays.first(where: { requireActive ? currentDesktop(in: $0) == source : desktopOrder(in: $0).contains(source) }
+            let display = displays.first(where: { requireActive ? currentDesktop(in: $0) == source : spaceIDs(in: $0).contains(source) }
             ),
             let name = display["Display Identifier"] as? String,
             let list = display["Spaces"] as? [[String: Any]],
