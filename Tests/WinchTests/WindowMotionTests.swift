@@ -48,13 +48,17 @@ func motionEasesOutInBothDirectionsAndPreservesTheExactTarget(direction: Double)
     #expect(frames.last == target)
 }
 
+@Test func onlyRepeatedStepsWaitBrieflyForTheGeometryLock() {
+    #expect(WindowMotion.instant.lockWait == .zero)
+    #expect(WindowMotion(milliseconds: 80).lockWait == .zero)
+    #expect(WindowMotion(milliseconds: 80, repeating: true).lockWait == .milliseconds(16))
+}
+
 @Test func instantReducedRepeatedAndSinglePointMovesNeverWait() {
     let start = CGRect(x: 0, y: 0, width: 400, height: 300)
     let animated = WindowMotion(milliseconds: 500)
     let repeated = WindowMotion(milliseconds: 500, repeating: true)
     let reduced = WindowMotion(milliseconds: 500, reduceMotion: true)
-    #expect(WindowMotion.instant.lockWait == .zero && animated.lockWait == .zero)
-    #expect(repeated.lockWait == .milliseconds(16))
     for (motion, offset) in [(WindowMotion.instant, 100.0), (repeated, 100), (reduced, 100), (animated, -1), (animated, 1)] {
         let target = start.offsetBy(dx: offset, dy: 0)
         var frames: [CGRect] = []
