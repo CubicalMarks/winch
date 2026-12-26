@@ -47,6 +47,24 @@ package func processLaunchDate(for pid: pid_t) -> Date? {
     return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000)
 }
 
+extension WindowIdentity {
+    @MainActor
+    package func owner() throws(WinchError) -> NSRunningApplication {
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { throw .windowGone }
+        guard let launch = app.windowIdentityLaunchDate else { throw WinchError("Window unavailable.") }
+        guard launch == launchedAt else { throw .windowGone }
+        return app
+    }
+
+    // A missing AX window can be temporary. A different owner proves the ID was reused.
+    func isGone(serverWindows: [[String: Any]]?, complete: Bool) -> Bool {
+        guard let serverWindows else { return false }
+        guard let info = serverWindows.first else { return complete }
+        guard let owner = info[kCGWindowOwnerPID as String] as? pid_t else { return false }
+        return owner != pid
+    }
+}
+
 @MainActor
 package struct Desktop {
     private let activeApplication: NSRunningApplication
@@ -57,12 +75,10 @@ package struct Desktop {
     private(set) var selection: (app: NSRunningApplication, window: AccessibleWindow?, identity: WindowIdentity)?
     var targetApplication: NSRunningApplication { selection?.app ?? activeApplication }
     var targetWindow: AccessibleWindow? { if let selection { selection.window } else { focusedWindow } }
-    var targetIdentity: WindowIdentity? { selection?.identity ?? focusedWindowIdentity }
+    package var targetIdentity: WindowIdentity? { selection?.identity ?? focusedWindowIdentity }
 
     package func targeting(_ identity: WindowIdentity) throws(WinchError) -> Desktop {
-        guard let app = NSRunningApplication(processIdentifier: identity.pid), !app.isTerminated else { throw .windowGone }
-        guard let launch = app.windowIdentityLaunchDate else { throw WinchError("Window unavailable.") }
-        guard launch == identity.launchedAt else { throw .windowGone }
+        let app = try identity.owner()
         let windows = readAccessibleWindows(for: identity.pid)
         var complete = windows != nil
         let window = windows?.first {
@@ -73,13 +89,8 @@ package struct Desktop {
             return id == identity.id
         }
         if window == nil {
-            // A failed AX read or a Space transition can temporarily hide a live window.
-            if complete,
-                let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, identity.id) as? [[String: Any]],
-                list.isEmpty
-            {
-                throw .windowGone
-            }
+            let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, identity.id) as? [[String: Any]]
+            if identity.isGone(serverWindows: list, complete: complete) { throw .windowGone }
             guard let spaces = Spaces(), spaces.isWindowOnInactiveDesktop(identity.id),
                 app.activationPolicy == .regular, serverWindow(identity) != nil
             else {

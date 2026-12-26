@@ -66,20 +66,30 @@ struct WindowQuery {
     }
 
     @MainActor
-    static func inspect(ids: [UInt32]?, asJSON: Bool) throws(WinchError) -> Int32 {
+    static func inspect(ids: [UInt32]?, alias: String?, asJSON: Bool) throws(WinchError) -> Int32 {
         if ids == [] {
             if asJSON { print("[]") }
             return 0
         }
         let desktop = try Desktop.current()
-        guard let requested = ids ?? desktop.focusedWindow?.id.map({ [$0] }) else {
+        let requested: [UInt32]
+        var owner: pid_t?
+        if let alias {
+            let identity = try WindowAlias.target(alias, in: desktop).identity
+            requested = [identity.id]
+            owner = identity.pid
+        } else if let ids {
+            requested = ids
+        } else if let id = desktop.focusedWindow?.id {
+            requested = [id]
+        } else {
             throw WinchError("No focused window to inspect.")
         }
 
         let windows = Dictionary(uniqueKeysWithValues: desktop.windowInfo(ids: Set(requested)).map { ($0.id, $0) })
         var rows: [WindowInfo] = []
         let status = WindowPipeline.batch(requested) { id throws(WinchError) in
-            guard let row = windows[id] else { throw WinchError("Window unavailable.") }
+            guard let row = windows[id], owner == nil || row.pid == owner else { throw WinchError("Window unavailable.") }
             rows.append(row)
         }
         try printRows(rows, asJSON: asJSON, requested: requested.count, text: describe)

@@ -43,10 +43,28 @@ enum WinchEntryPoint {
                     spaces: spaces, includeInactive: query.includeInactive, pid: query.pid, matchesApplication: query.matchesApplication)
                 return try query.run(windows)
             }
-            if arguments == ["focused"] {
+            if arguments == ["alias"] {
+                guard accessibility(true) else { throw WinchError(permissionMessage) }
+                try WindowAlias.list()
+                return 0
+            }
+            if arguments == ["id"] || arguments == ["focused"] {
                 guard accessibility(true) else { return fail(permissionMessage) }
                 guard let id = try Desktop.current().focusedWindow?.id else { return fail("No focused window.") }
                 print(id)
+                return 0
+            }
+            if arguments.first == "unalias" || arguments.first == "id" {
+                guard arguments.count == 2, WindowAlias.valid(arguments[1]) else {
+                    throw WinchError(CommandHelp.usageError(arguments.first))
+                }
+                let name = arguments[1]
+                if arguments[0] == "unalias" {
+                    try WindowAlias.remove(name)
+                } else {
+                    guard accessibility(true) else { throw WinchError(permissionMessage) }
+                    print(try WindowAlias.target(name, in: Desktop.current()).identity.id)
+                }
                 return 0
             }
             let pipeline = try WindowPipeline(arguments: arguments)
