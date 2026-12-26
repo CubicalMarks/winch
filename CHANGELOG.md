@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-26
+
+### Added
+
+- Give a window a name with `winch alias editor` and return to it with `winch focus -alias editor`, even after its title or Space changes. Use `-alias NAME` wherever you use `-id ID`. Run `winch alias` to list aliases or `winch unalias editor` to remove one. Aliases last for the current login session.
+- Print the focused window’s ID with `winch id` or a named window’s ID with `winch id editor`. The existing `winch focused` command still works.
+- Read or set a window’s position and size with `winch geometry`. Use points or percentages of the usable display area. For example, `winch geometry -right 20 -bottom 20 -w 800 -h 600` places an 800 × 600 window 20 points from the bottom and right edges. Undo the whole change in one step.
+- List displays and Spaces, including empty ones, with `winch displays` and `winch desktops`. Both commands and `winch geometry` support tab-separated output, `-header` and `-json`.
+- Move a window to a numbered display with `winch move display 2` or switch Spaces on a specific display with `winch desktop 3 -display 2`.
+
+### Changed
+
+- In `winch-switch`, **M** and **H** keep the same card selected. Press the key again to reverse the action. Releasing the modifier leaves minimized windows and hidden apps alone.
+
 ## 0.3.0 - 2026-12-24
 
 ### Added
