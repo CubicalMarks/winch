@@ -22,3 +22,42 @@ extension Desktop {
         }
     }
 }
+
+package struct AliasEdit {
+    let target: WindowIdentity
+    private var confirmation: (name: String, owner: WindowIdentity)?
+
+    init(target: WindowIdentity) { self.target = target }
+
+    package static func valid(_ name: String) -> Bool {
+        !name.isEmpty && !name.hasPrefix("-") && name.allSatisfy { $0.isLetter || $0.isNumber || "._-".contains($0) }
+    }
+
+    mutating func assign(_ name: String, in aliases: inout [String: WindowIdentity]) throws(WinchError) -> Bool {
+        guard Self.valid(name) else { throw WinchError("Use letters, numbers, dots, underscores or hyphens. No leading hyphen.") }
+        if let owner = aliases[name], owner != target, confirmation?.name != name || confirmation?.owner != owner {
+            confirmation = (name, owner)
+            return false
+        }
+        aliases[name] = target
+        return true
+    }
+
+    func remove(_ name: String, in aliases: inout [String: WindowIdentity]) throws(WinchError) {
+        guard aliases[name] == target else { throw WinchError("Alias changed. Reopen the editor.") }
+        aliases[name] = nil
+    }
+}
+
+extension Desktop {
+    package static func aliases() throws(WinchError) -> [String: WindowIdentity] {
+        var result: [String: WindowIdentity] = [:]
+        try withAliases { result = $0 }
+        return result
+    }
+
+    static func validateAliasTarget(_ identity: WindowIdentity) throws(WinchError) {
+        guard let desktop = Desktop() else { throw .windowGone }
+        _ = try desktop.targeting(identity)
+    }
+}

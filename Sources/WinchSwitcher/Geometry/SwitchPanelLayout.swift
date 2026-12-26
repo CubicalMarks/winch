@@ -160,6 +160,22 @@ struct SwitchPanelLayout {
         rows.firstIndex { $0.contains(card) }
     }
 
+    // Rows are measured down from the scroll content's top. AppKit screen coordinates run upwards.
+    func aliasEditorFrame(size: CGSize, selected: Int, scrollOffset: CGFloat) -> CGRect {
+        guard let row = rowIndex(containing: selected) else { return frame }
+        let top = frame.maxY - rowBounds[row].lowerBound + scrollOffset
+        let bottom = top - cards[selected].height
+        let below = bottom - spacing - size.height
+        let above = top + spacing
+        // Use the footer when editing the last row, leaving compact pickers unobscured.
+        let preferBelow = (row == rows.indices.last && below >= area.minY) || bottom - area.minY >= area.maxY - top
+        let x = frame.midX + center(of: selected, in: rows[row]) - size.width / 2
+        let y = preferBelow ? below : above
+        return CGRect(
+            x: max(area.minX, min(x, area.maxX - size.width)),
+            y: max(area.minY, min(y, area.maxY - size.height)), width: size.width, height: size.height)
+    }
+
     func adjacentCard(from selected: Int, rowOffset: Int) -> Int? {
         guard let row = rowIndex(containing: selected), rows.indices.contains(row + rowOffset) else { return nil }
         let targetRow = rows[row + rowOffset]

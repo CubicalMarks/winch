@@ -313,3 +313,37 @@ func closeSkipsOnlyExplicitlyDisabledButtons(_ enabled: Bool?) {
     #expect(pressed == (enabled != false))
     #expect(accepted == pressed)
 }
+
+@Test func aliasEditorConfirmsTheCurrentOwnerAndRemovesOnlyItsOwnName() throws {
+    let target = WindowIdentity(pid: 1, id: 2, launchedAt: .distantPast)
+    let other = WindowIdentity(pid: 1, id: 3, launchedAt: .distantPast)
+    let replacement = WindowIdentity(pid: 1, id: 3, launchedAt: .distantFuture)
+    var edit = AliasEdit(target: target)
+    var aliases = ["docs": other]
+    #expect(throws: WinchError.self) { try edit.assign("-invalid", in: &aliases) }
+    #expect(try !edit.assign("docs", in: &aliases))
+    #expect(aliases == ["docs": other])
+    aliases["docs"] = replacement
+    #expect(try !edit.assign("docs", in: &aliases))
+    #expect(throws: WinchError.self) { try edit.remove("docs", in: &aliases) }
+    #expect(aliases == ["docs": replacement])
+    #expect(try edit.assign("docs", in: &aliases))
+    #expect(try edit.assign("guide", in: &aliases))
+    try edit.remove("guide", in: &aliases)
+    #expect(aliases == ["docs": target])
+}
+
+@Test func aliasChipsRequireTwoDeliberatePressesAndNavigateInDisplayOrder() {
+    var chips = AliasChips(names: ["docs", "mail", "work"])
+    #expect(chips.backspace(repeating: true) == nil && chips.selected == nil)
+    #expect(chips.backspace(repeating: false) == nil && chips.selected == "work")
+    #expect(chips.backspace(repeating: true) == nil)
+    chips.move(1)
+    #expect(chips.selected == "work")
+    chips.move(-1)
+    chips.move(-1)
+    chips.move(-1)
+    #expect(chips.selected == "docs")
+    chips.move(1)
+    #expect(chips.backspace(repeating: false) == "mail")
+}

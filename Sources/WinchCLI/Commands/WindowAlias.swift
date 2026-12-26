@@ -1,10 +1,6 @@
 import Winch
 
 enum WindowAlias {
-    static func valid(_ name: String) -> Bool {
-        !name.isEmpty && !name.hasPrefix("-") && name.allSatisfy { $0.isLetter || $0.isNumber || "._-".contains($0) }
-    }
-
     @MainActor
     static func remove(_ name: String) throws(WinchError) {
         try Desktop.withAliases { (aliases) throws(WinchError) in
@@ -14,9 +10,7 @@ enum WindowAlias {
 
     @MainActor
     static func target(_ name: String, in desktop: Desktop) throws(WinchError) -> (identity: WindowIdentity, desktop: Desktop) {
-        var window: WindowIdentity?
-        try Desktop.withAliases { window = $0[name] }
-        guard let window else { throw WinchError("Unknown window alias: \(name)") }
+        guard let window = try Desktop.aliases()[name] else { throw WinchError("Unknown window alias: \(name)") }
         do {
             return (window, try desktop.targeting(window))
         } catch .windowGone {
@@ -32,8 +26,7 @@ enum WindowAlias {
 
     @MainActor
     static func list() throws(WinchError) {
-        var aliases: [String: WindowIdentity] = [:]
-        try Desktop.withAliases { aliases = $0 }
+        let aliases = try Desktop.aliases()
         guard !aliases.isEmpty else { return }
         let desktop = try Desktop.current()
         let windows = desktop.windowInfo(ids: Set(aliases.values.map(\.id)))

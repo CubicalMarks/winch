@@ -73,9 +73,11 @@ private func listPicker(_ candidates: [SwitchCandidate], byApplication: Bool = f
         thumbnailWidth: nil, style: .list, byApplication: byApplication)
 }
 
-@Test(arguments: [("w", SwitchHeldKey.close), ("q", .quit), ("m", .minimize), ("h", .hide)])
+@Test(arguments: [("w", SwitchHeldKey.close), ("q", .quit), ("a", .alias), ("m", .minimize), ("h", .hide)])
 func switcherOnlyActsOnDeliberateHeldPresses(_ key: String, action: SwitchHeldKey) {
     #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: false) == action)
+    let afterEdit = SwitchHeldKey.action(key, holding: true, searching: false, repeating: false, requiresConfirmation: true)
+    #expect(afterEdit == (action == .alias ? .alias : nil))
     #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: true) == .ignoreRepeat)
     #expect(SwitchHeldKey.action(key, holding: true, searching: true, repeating: false) == nil)
     #expect(SwitchHeldKey.action(key, holding: false, searching: false, repeating: false) == nil)
@@ -763,7 +765,7 @@ func scrollingAwayDisablesActionsWithoutChangingSelection(_ style: SwitchStyle) 
     let windows = pickerWindows(30)
     let model = PickerModel(
         candidates: windows, selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500),
-        thumbnailWidth: 280, style: style, isSearching: false)
+        thumbnailWidth: 280, style: style, requiresConfirmation: false)
     #expect(model.layout.requiresScrolling)
     model.updateViewport(0..<400)
     #expect(model.visibleSelection == windows[0].identity)
@@ -787,7 +789,8 @@ func scrollingAwayDisablesActionsWithoutChangingSelection(_ style: SwitchStyle) 
 @Test func closingNinthCardScrollsToItsReplacementAfterReflow() {
     let windows = pickerWindows(11)
     let model = PickerModel(
-        candidates: windows, selected: 8, area: CGRect(x: 0, y: 0, width: 1200, height: 720), thumbnailWidth: 280, isSearching: false)
+        candidates: windows, selected: 8, area: CGRect(x: 0, y: 0, width: 1200, height: 720), thumbnailWidth: 280,
+        requiresConfirmation: false)
     model.updateViewport(0..<(model.layout.frame.height - model.layout.footerHeight))
     let before = model.scrollSelection
     #expect(model.visibleSelection == windows[8].identity)
@@ -795,4 +798,48 @@ func scrollingAwayDisablesActionsWithoutChangingSelection(_ style: SwitchStyle) 
     #expect(model.selected == 8 && model.visibleSelection == nil)
     #expect(model.scrollSelection != before)
     #expect(model.scrollSelection?.rowStart == 8)
+}
+
+@MainActor
+@Test func aliasSearchUsesWindowIdentityAndRefreshesRanking() {
+    let first = SwitchCandidate(identity: identity(1), title: "Docs archive", applicationName: "Safari", icon: nil, size: .zero)
+    let second = SwitchCandidate(identity: identity(2), title: "Renamed", applicationName: "Safari", icon: nil, size: .zero, hidden: true)
+    let stale = WindowIdentity(pid: second.identity.pid, id: second.identity.id, launchedAt: .distantPast)
+    let model = listPicker([first, second])
+    let names = ["docs": second.identity, "guide": second.identity, "obsolete": stale]
+    model.updateAliases(names)
+    model.query = "DOCS"
+    #expect(model.displayedIndices == [1, 0])
+    model.updateAliases(["guide": second.identity])
+    #expect(model.displayedIndices == [0] && model.selected == 0)
+    model.query = "safari gui"
+    #expect(model.displayedIndices == [1])
+    model.updateAliases(names)
+    #expect(model.selected == 1 && model.aliases[second.identity] == ["docs", "guide"])
+    model.query = "obsolete"
+    #expect(model.displayedIndices.isEmpty)
+
+    let apps = listPicker([first, second], byApplication: true)
+    apps.updateAliases(names)
+    apps.query = "guide"
+    #expect(apps.displayedIndices.isEmpty)
+    #expect(apps.remove(.close(first.identity)))
+    #expect(apps.visibleSelection == second.identity)
+}
+
+@Test func aliasEditorClearsTheSelectedCardAboveAndBelowAfterScrolling() {
+    let area = CGRect(x: -1200, y: 120, width: 1200, height: 600)
+    let layout = SwitchPanelLayout(area: area, windows: Array(repeating: .zero, count: 20), thumbnailWidth: nil, style: .list)
+    let size = CGSize(width: 360, height: 124)
+    let stride = layout.cards[0].height + layout.spacing
+    let top = layout.frame.maxY - layout.padding
+    let below = layout.aliasEditorFrame(size: size, selected: 5, scrollOffset: 5 * stride)
+    let above = layout.aliasEditorFrame(size: size, selected: 12, scrollOffset: 5 * stride)
+    #expect(below.maxY == top - stride)
+    #expect(above.minY == top - 7 * stride + layout.spacing)
+    #expect(area.contains(below) && area.contains(above))
+
+    let compact = SwitchPanelLayout(area: area, windows: [.zero, .zero], thumbnailWidth: nil, style: .list)
+    let last = compact.aliasEditorFrame(size: size, selected: 1, scrollOffset: 0)
+    #expect(last.maxY < compact.frame.minY + compact.footerHeight + compact.padding)
 }

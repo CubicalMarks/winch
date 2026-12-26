@@ -19,6 +19,7 @@ enum SwitcherDismissal: String, CaseIterable {
     case search
     case commandSearch
     case optionSearch
+    case optionAlias
     case releaseEvent
     case releasePoll
     case releaseDuringStartup
@@ -27,7 +28,7 @@ enum SwitcherDismissal: String, CaseIterable {
     var hold: SwitchHold? {
         switch self {
         case .escape, .search: nil
-        case .optionSearch: .option
+        case .optionSearch, .optionAlias: .option
         default: .command
         }
     }
@@ -36,7 +37,7 @@ enum SwitcherDismissal: String, CaseIterable {
 }
 
 private let lifecycleCases = SwitcherDismissal.allCases.filter {
-    !$0.searches || ProcessInfo.processInfo.environment[showPanelKey] == "1"
+    (!$0.searches && $0 != .optionAlias) || ProcessInfo.processInfo.environment[showPanelKey] == "1"
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["WINCH_TEST_SWITCHER"] == "1"), .serialized, arguments: lifecycleCases)
@@ -107,7 +108,7 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
         }
         try waitFor("Only the picker must remain before dismissal.") { pids.filter(isRunning) == [winnerPID] }
         let heldSelection = 2 + fixtureCount - 1 + livePressCount
-        let expected = dismissal.searches ? 7 : dismissal.hold == nil ? 0 : heldSelection
+        let expected = dismissal.searches ? 7 : dismissal.hold == nil ? 0 : heldSelection + (dismissal == .optionAlias ? 1 : 0)
         if dismissal.hold != nil {
             try waitFor("The socket must advance the selection before Command is released.") {
                 (try? winner.read("selection")) == String(heldSelection)
@@ -253,6 +254,8 @@ private struct PickerFixture: Sendable {
             area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil, style: style
         ).frame
         var observedSelection: Int?
+        var reopenedAlias = false
+        var cancelledSecondAlias = false
         var typedSearch = false
         var sentSearchTrigger = false
         var releasedSearchModifier = false
@@ -268,14 +271,16 @@ private struct PickerFixture: Sendable {
                 ) {
                     guard
                         let event = NSEvent.keyEvent(
-                            with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                            with: type, location: .zero, modifierFlags: flags, timestamp: 0,
+                            windowNumber: app.keyWindow?.windowNumber ?? panel.windowNumber, context: nil,
                             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(key)
                         )
                     else { return }
                     app.postEvent(event, atStart: false)
                 }
                 let visible = app.windows.filter(\.isVisible)
-                guard app.isRunning, !showPanel || panel.isKeyWindow else { return false }
+                let editingAlias = app.keyWindow?.contentView is AliasEditor && app.keyWindow?.parent === panel
+                guard app.isRunning, !showPanel || panel.isKeyWindow || editingAlias else { return false }
                 if !exists("opened") {
                     let presentationMatches = showPanel ? visible.count == 1 && visible.first === panel : visible.isEmpty
                     if showPanel {
@@ -297,7 +302,37 @@ private struct PickerFixture: Sendable {
                     }
                 }
                 guard dismissal != .releasePoll, exists("dismiss") else { return false }
-                if dismissal.searches {
+                if dismissal == .optionAlias {
+                    if !sentSearchTrigger {
+                        post(kVK_ANSI_A, characters: "a", flags: .option)
+                        sentSearchTrigger = true
+                        return false
+                    }
+                    if !releasedSearchModifier {
+                        guard editingAlias else { return false }
+                        XCTAssertTrue(panel.isVisible && framesMatch(panel.frame, expectedFrame))
+                        XCTAssertFalse(panel.contentView is AliasEditor)
+                        post(kVK_Option, characters: "", type: .flagsChanged)
+                        releasedSearchModifier = true
+                        return false
+                    }
+                    if editingAlias {
+                        if reopenedAlias { cancelledSecondAlias = true }
+                        post(kVK_Escape, characters: "\u{1B}")
+                        return false
+                    }
+                    let fields = panel.contentView?.subviews.compactMap { $0 as? NSSearchField } ?? []
+                    guard !fields.isEmpty else { return false }
+                    if !reopenedAlias {
+                        reopenedAlias = true
+                        post(kVK_Tab, characters: "\t")
+                        post(kVK_ANSI_A, characters: "a", flags: .option)
+                        return false
+                    }
+                    guard cancelledSecondAlias else { return false }
+                    XCTAssertEqual(fields.count, 1)
+                    post(kVK_Return, characters: "\r")
+                } else if dismissal.searches {
                     if let hold = dismissal.hold, !releasedSearchModifier {
                         if !sentSearchTrigger {
                             post(kVK_ANSI_S, characters: "s", flags: hold.modifier)
