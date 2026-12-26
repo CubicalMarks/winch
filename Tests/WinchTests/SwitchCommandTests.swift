@@ -175,6 +175,18 @@ func timedOutToggleSuppressesReleaseUntilSelectionChanges(_ key: SwitchHeldKey) 
 }
 
 @MainActor
+@Test func searchTracksRecoveredAndRemovedWindows() {
+    let windows = pickerWindows(3)
+    let model = listPicker([windows[0]])
+    model.query = "Window 3"
+    #expect(model.displayedIndices.isEmpty)
+    #expect(model.appendRecovered(windows))
+    #expect(model.displayedIndices == [2])
+    #expect(model.remove(.close(windows[0].identity)))
+    #expect(model.displayedIndices == [1])
+}
+
+@MainActor
 @Test func appPickerPromotesRankedSiblingsUntilQuit() {
     let windows = pickerWindows(3)
     let other = SwitchCandidate(identity: identity(4, pid: 200), title: "Mail", applicationName: "Mail", icon: nil, size: .zero)

@@ -88,26 +88,32 @@ struct SnapCommand: Equatable {
             case .fourths: [.half, .threeQuarters, .quarter]
             case nil: [start ?? .half]
             }
-        var targets: [Target] = []
-        for fraction in fractions {
-            guard let frame = frame(in: bounds, from: original ?? bounds, fraction: fraction) else { return nil }
-            targets.append((frame, fraction))
-        }
-        guard let first = targets.first else { return nil }
-        guard settings.cycle != nil, let original else { return first }
-        let match = targets.first { $0.fraction == start }
-        if let window, let progress = history.snapCycle(for: window), progress.command == settings,
-            progress.desktopID == desktopID, progress.bounds == bounds, progress.applied == original,
-            let current = fractions.firstIndex(of: progress.fraction)
-        {
-            if let match, match.fraction != progress.fraction,
+
+        func nextFraction() -> Fraction {
+            guard settings.cycle != nil else { return start ?? .half }
+            guard let original else { return .half }
+            let match = fractions.first { $0 == start }
+            guard let window, let progress = history.snapCycle(for: window), progress.command == settings,
+                progress.desktopID == desktopID, progress.bounds == bounds, progress.applied == original,
+                let current = fractions.firstIndex(of: progress.fraction)
+            else { return match ?? .half }
+
+            if let match, match != progress.fraction,
                 let theirs = opposite?.snappedAt, let ours = progress.snappedAt, theirs > ours
             {
                 return match
             }
-            return targets[(current + 1) % targets.count]
+            return fractions[(current + 1) % fractions.count]
         }
-        return match ?? first
+
+        let fraction = nextFraction()
+        // Reject a gap that would leave any step in the cycle unusable.
+        var target: Target?
+        for step in fractions {
+            guard let frame = frame(in: bounds, from: original ?? bounds, fraction: step) else { return nil }
+            if step == fraction { target = (frame, step) }
+        }
+        return target
     }
 
     private func frame(in bounds: CGRect, from original: CGRect, fraction: Fraction) -> CGRect? {
