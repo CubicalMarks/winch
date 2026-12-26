@@ -229,6 +229,23 @@ final class PickerModel: ObservableObject {
         return true
     }
 
+    func loadAliases(read: @MainActor () throws(WinchError) -> [String: WindowIdentity] = Desktop.aliases) async {
+        // A resize or Zen transition may still hold the lock when the picker opens.
+        for delay in [0, 50, 100, 200] {
+            if delay > 0 {
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+            }
+            do {
+                updateAliases(try read())
+                return
+            } catch .windowLockBusy {
+                continue
+            } catch {
+                return
+            }
+        }
+    }
+
     func updateAliases(_ names: [String: WindowIdentity]) {
         objectWillChange.send()
         aliases = Dictionary(grouping: names, by: \.value).mapValues { $0.map(\.key).sorted() }

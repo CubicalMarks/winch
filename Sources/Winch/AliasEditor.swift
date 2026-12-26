@@ -171,15 +171,16 @@ package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate, NSWind
     }
 
     package static func prompt() throws(WinchError) {
-        guard let desktop = Desktop(), let target = desktop.focusedWindowIdentity,
+        guard let desktop = Desktop(budget: .init(duration: .milliseconds(100))), let target = desktop.focusedWindowIdentity,
             let window = desktop.focusedWindow, var frame = window.frame
         else { throw WinchError("No focused window.") }
+        let title = window.title ?? "Window alias"
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
         guard let primary = NSScreen.screens.first else { throw WinchError("No display.") }
         frame.origin.y = primary.frame.maxY - frame.maxY
-        let editor = AliasEditor(target: target, title: window.title ?? "Window alias") { app.stop(nil) }
+        let editor = AliasEditor(target: target, title: title) { app.stop(nil) }
         let panel = WinchPanel(label: "Window alias", delegate: editor)
         editor.present(in: panel, over: frame)
         panel.orderFrontRegardless()

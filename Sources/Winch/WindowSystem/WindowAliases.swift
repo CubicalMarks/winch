@@ -30,8 +30,9 @@ extension Desktop {
     }
 
     static func validateAliasTarget(_ identity: WindowIdentity) throws(WinchError) {
-        guard let desktop = Desktop() else { throw .windowGone }
-        _ = try desktop.targeting(identity)
+        let budget = AccessibilityReadBudget(duration: .milliseconds(100))
+        guard let desktop = Desktop(budget: budget) else { throw .windowGone }
+        _ = try desktop.targeting(identity, budget: budget)
     }
 }
 

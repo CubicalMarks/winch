@@ -231,7 +231,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             self.preparePreviews()
             self.previewSession?.start()
             if showPanel {
-                if let aliases = try? Desktop.aliases() { self.model.updateAliases(aliases) }
+                Task.immediate { [model = self.model] in await model.loadAliases() }
                 self.installContent()
                 self.presentPanel()
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardFocusTimeout) { [weak self] in

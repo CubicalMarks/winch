@@ -805,6 +805,21 @@ func scrollingAwayDisablesActionsWithoutChangingSelection(_ style: SwitchStyle) 
 }
 
 @MainActor
+@Test func aliasSearchRecoversAfterLockContention() async {
+    let model = listPicker(pickerWindows(2))
+    var reads = 0
+    await model.loadAliases { () throws(WinchError) in
+        reads += 1
+        if reads == 1 {
+            model.query = "docs"
+            throw .windowLockBusy
+        }
+        return ["docs": identity(2)]
+    }
+    #expect(reads == 2 && model.displayedIndices == [1] && model.selected == 1)
+}
+
+@MainActor
 @Test func aliasSearchTracksWindowIdentityAndReassignment() {
     let windows = pickerWindows(2)
     let model = listPicker(windows)

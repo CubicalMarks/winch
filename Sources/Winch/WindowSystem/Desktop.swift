@@ -78,8 +78,12 @@ package struct Desktop {
     package var targetIdentity: WindowIdentity? { selection?.identity ?? focusedWindowIdentity }
 
     package func targeting(_ identity: WindowIdentity) throws(WinchError) -> Desktop {
+        try targeting(identity, budget: nil)
+    }
+
+    func targeting(_ identity: WindowIdentity, budget: AccessibilityReadBudget?) throws(WinchError) -> Desktop {
         let app = try identity.owner()
-        let windows = readAccessibleWindows(for: identity.pid)
+        let windows = readAccessibleWindows(for: identity.pid, budget: budget)
         var complete = windows != nil
         let window = windows?.first {
             guard let id = $0.id else {
