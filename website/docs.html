@@ -51,6 +51,7 @@
 <a href="#install-or-update-in-terminal" class="level-3">Install or update in Terminal</a>
 <a href="#use" class="level-2">Window commands</a>
 <a href="#find-and-target-windows" class="level-3">Find and target windows</a>
+<a href="#name-a-window" class="level-3">Name a window</a>
 <a href="#read-and-set-window-geometry" class="level-3">Read and set window geometry</a>
 <a href="#query-displays-and-desktops" class="level-3">Query displays and desktops</a>
 <a href="#manage-windows-and-apps" class="level-3">Manage windows and apps</a>
@@ -128,9 +129,9 @@ make install</code></pre></div>
 winch find -app Safari -title GitHub
 winch find -app Safari -title GitHub | winch snap left
 winch find -app Terminal -visible | winch move desktop 3
-winch focused | winch inspect</code></pre></div>
-<p>Save an ID to keep working with the same window after focus changes.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">id=$(winch focused)
+winch id | winch inspect</code></pre></div>
+<p>Run <code>winch id</code> (or its synonym <code>winch focused</code>) to print the focused window ID. Both ignore standard input. Save the ID to keep working with the same window after focus changes.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">id=$(winch id)
 winch snap right -id &quot;$id&quot;
 winch undo -id &quot;$id&quot;
 winch focus -id &quot;$id&quot;</code></pre></div>
@@ -182,14 +183,27 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 <p><strong>Pipelines</strong></p>
 <p>Pipe IDs into <code>inspect</code>, <code>geometry</code>, <code>move</code>, <code>summon</code>, <code>grow</code>, <code>shrink</code>, <code>snap</code>, <code>undo</code> or any of the window and app actions below. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. When given IDs, <code>move desktop</code> sends windows without following them. Ordinary desktop moves still follow the focused window.</p>
 <p>Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.</p>
-<p>With a terminal or <code>/dev/null</code>, window operations default to focus. Use <code>-focused</code> to ignore an inherited pipe or <code>-id ID</code> to select one window explicitly. For a file, use <code>cat ids | winch inspect</code>. Direct file redirection is rejected to avoid accidentally acting on the focused window.</p>
-<p><code>find</code> exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty <code>list</code> succeeds. An empty pipe succeeds except for direct <code>focus</code>. Shells usually report the last command’s status.</p>
+<p>With a terminal or <code>/dev/null</code>, window operations default to focus. Use <code>-focused</code> to ignore an inherited pipe or select one window explicitly with <code>-id ID</code> or <code>-alias NAME</code>. For a file, use <code>cat ids | winch inspect</code>. Direct file redirection is rejected to avoid accidentally acting on the focused window.</p>
+<p><code>find</code> exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty <code>list</code> succeeds. An empty pipe succeeds except for direct <code>focus</code> and <code>alias NAME</code>. Shells usually report the last command’s status.</p>
 <p><strong>Output for scripts</strong></p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch list | fzf | cut -f1 | winch summon
 winch list -json | jq -r &#39;.[] | select(.frame.width &gt; 1500) | .id&#39; | winch snap center
 winch inspect -json</code></pre></div>
 <p><code>list</code> writes tab-separated rows without a header. It escapes backslashes, tabs, carriage returns and newlines as <code>\\</code>, <code>\t</code>, <code>\r</code> and <code>\n</code>. Missing titles are empty. <code>inspect</code> shows details for the focused or selected windows.</p>
 <p><code>list -json</code> returns an array. <code>inspect -json</code> returns an object for one requested ID and an array for zero or multiple distinct IDs, in input order. Each record includes <code>id</code>, <code>pid</code>, <code>app</code>, <code>bundle</code>, <code>title</code>, <code>frame</code> (<code>x</code>, <code>y</code>, <code>width</code>, <code>height</code> in screen points), <code>display</code>, <code>desktop</code>, <code>focused</code>, <code>visible</code>, <code>hidden</code>, <code>minimized</code> and <code>fullscreen</code>. Unavailable fields are omitted, including <code>desktop</code> for windows on multiple Spaces.</p>
+<h3 id="name-a-window"><a href="#name-a-window">Name a window</a></h3>
+<p>Give the focused window a name so you can return to it after its title changes or it moves to another Space.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch alias editor
+winch focus -alias editor
+winch snap left -alias editor
+winch id editor | winch inspect
+winch alias
+winch unalias editor</code></pre></div>
+<p>Use <code>-alias NAME</code> wherever you can use <code>-id ID</code>. Direct focus can switch Spaces, restore a minimized window or unhide its app. Other commands keep their usual behaviour.</p>
+<p><code>winch alias NAME</code> also accepts one distinct piped ID. An empty pipe or several matches leave the existing alias untouched and return an error.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch find -app Safari -title Documentation | winch alias docs</code></pre></div>
+<p>Run <code>winch alias</code> to list names, IDs, apps and titles as tab-separated rows. <code>winch id NAME</code> prints the ID for that alias. Names are case-sensitive and can contain letters, numbers, dots, underscores and hyphens. A name cannot start with a hyphen.</p>
+<p>Reuse a name to reassign it. Several names can refer to the same window. Aliases last for the current login session. Winch checks the window ID, owner and app launch time before using an alias. Closing a window or relaunching its app invalidates the alias.</p>
 <h3 id="read-and-set-window-geometry"><a href="#read-and-set-window-geometry">Read and set window geometry</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch geometry -header
 winch geometry -x 50% -y 0 -w 50% -h 100%
@@ -425,7 +439,7 @@ winch summon</code></pre></div>
 <li><code>summon</code> centers the window under the pointer. macOS or the app may adjust placement near edges.</li>
 </ul>
 <p>To send a window to another display and then a desktop on that display, use the same window ID for both commands. Each change has its own undo step. The first change still applies if the second command fails.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">id=$(winch focused) &amp;&amp;
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">id=$(winch id) &amp;&amp;
   winch move display 2 -id &quot;$id&quot; &amp;&amp;
   winch move desktop 3 -id &quot;$id&quot;</code></pre></div>
 <h3 id="resize-the-focused-window"><a href="#resize-the-focused-window">Resize the focused window</a></h3>

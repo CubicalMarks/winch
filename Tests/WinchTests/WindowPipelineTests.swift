@@ -48,6 +48,38 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     }
 }
 
+@Test func aliasTakesOneDistinctWindowAndOverridesPipedInput() throws {
+    #expect(try pipeline(["alias", "work.1"], "7\n7\n").ids == [7])
+    for command in [["focus"], ["snap", "left"], ["inspect"], ["geometry"], ["close"]] {
+        let target = try pipeline(command + ["-alias", "work.1"], "invalid")
+        #expect(target.alias == "work.1" && !target.usesFocus)
+    }
+    for input in ["", "7\n8\n"] {
+        #expect(throws: WinchError.self) { try pipeline(["alias", "work"], input) }
+    }
+    for args in [
+        ["alias", ""], ["alias", "two words"], ["alias", "-bad"], ["alias", "a", "-smooth"],
+        ["focus", "last", "-alias", "a"], ["snap", "left", "-alias", "a", "-id", "7"],
+        ["undo", "-focused", "-alias", "a"], ["close", "-alias", "a", "-alias", "b"],
+    ] {
+        #expect(throws: WinchError.self) { try pipeline(args, "7") }
+    }
+}
+
+@Test func reusedWindowIDInvalidatesOnlyAliasesForTheOldOwner() {
+    let old = WindowIdentity(pid: 1, id: 7, launchedAt: .distantPast)
+    let relaunched = WindowIdentity(pid: 1, id: 7, launchedAt: .distantFuture)
+    let key = kCGWindowOwnerPID as String
+    #expect(old.isGone(serverWindows: [[key: pid_t(2)]], complete: false))
+    #expect(!old.isGone(serverWindows: [[key: old.pid]], complete: true))
+    #expect(!old.isGone(serverWindows: [], complete: false))
+    #expect(old.isGone(serverWindows: [], complete: true))
+
+    var aliases = ["editor": old, "second": old, "work": relaunched]
+    WindowAlias.discard([old], from: &aliases)
+    #expect(aliases == ["work": relaunched])
+}
+
 @Test func batchesReportFailuresAndContinue() {
     var attempts: [UInt32] = []
     var failures: [String] = []

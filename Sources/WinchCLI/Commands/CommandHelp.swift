@@ -3,6 +3,7 @@ import Winch
 enum CommandHelp: String, CaseIterable {
     case geometry, displays, desktops, list, find, focused, inspect, focus, desktop, move, summon, snap, grow, shrink, undo, zen
 
+    case alias, unalias, id
     case close, minimize, restore, raise, fullscreen, hide, unhide, quit
 
     static let overview = """
@@ -11,9 +12,12 @@ enum CommandHelp: String, CaseIterable {
         Find and focus
           list        Show window IDs, apps and titles
           find        Print matching IDs for a pipeline
-          focused     Print the focused window ID
+          id          Print the ID of the focused window or a named window
+          focused     Synonym for id without a name
           inspect     Show window details
-          focus       Select a window by direction, history or ID
+          focus       Select a window by direction, history, ID or alias
+          alias       Name a window or list aliases
+          unalias     Forget a window name
           displays    List display geometry and active Spaces
           desktops    List all Spaces in Mission Control order
           desktop     Switch Spaces on a display
@@ -61,15 +65,18 @@ enum CommandHelp: String, CaseIterable {
             """
             winch geometry [-x X | -right R] [-y Y | -bottom B] [-w W] [-h H]
                    [-force] [-smooth [MS]] [-print | -header | -json]
-                   [-id ID | -focused]
+                   [-id ID | -alias NAME | -focused]
             """
         case .displays: "winch displays [-header | -json]"
         case .desktops: "winch desktops [-display N] [-header | -json]"
         case .list: "winch list [-json] [FILTERS]"
         case .find: "winch find [FILTERS]"
         case .focused: "winch focused"
-        case .inspect: "winch inspect [-json] [-id ID | -focused]"
-        case .focus: "\(FocusCommand.usage)\n       winch focus -id ID\n       winch find [FILTERS] | winch focus"
+        case .alias: "winch alias [NAME [-id ID | -alias NAME | -focused]]"
+        case .unalias: "winch unalias NAME"
+        case .id: "winch id [NAME]"
+        case .inspect: "winch inspect [-json] [-id ID | -alias NAME | -focused]"
+        case .focus: "\(FocusCommand.usage)\n       winch focus -id ID | -alias NAME\n       winch find [FILTERS] | winch focus"
         case .desktop: DesktopCommand.usage
         case .move: MoveCommand.usage
         case .summon: "winch summon [-smooth [MS]]"
@@ -77,7 +84,7 @@ enum CommandHelp: String, CaseIterable {
         case .grow, .shrink: "winch \(rawValue) horizontal|vertical [-step POINTS]\n       [-anchor ANCHOR] [-smooth [MS]]"
         case .undo: UndoCommand.usage
         case .close, .minimize, .restore, .raise, .fullscreen, .hide, .unhide, .quit:
-            "winch \(rawValue) [-id ID | -focused]"
+            "winch \(rawValue) [-id ID | -alias NAME | -focused]"
         case .zen: "winch zen"
         }
     }
@@ -98,7 +105,8 @@ enum CommandHelp: String, CaseIterable {
 
     private static let targets = """
         Targets default to focus. Pipe one ID per line to select windows.
-        Use -id ID or -focused to override stdin. An empty pipe does nothing.
+        Use -id ID, -alias NAME or -focused to override stdin.
+        An empty pipe does nothing.
         """
 
     private static let arrangement = """
@@ -182,8 +190,31 @@ enum CommandHelp: String, CaseIterable {
                   winch list -visible
                   winch list -json | jq '.[].frame'
                 """
-        case .focused:
-            details = "Print the focused window ID.\n\nExample\n  winch focused | winch inspect"
+        case .id, .focused:
+            details = """
+                winch id and winch focused print the focused window ID.
+                winch id NAME prints the ID for a window alias.
+                Both commands ignore standard input.
+
+                Example
+                  winch id | winch inspect
+                  winch id editor
+                """
+        case .alias, .unalias:
+            details = """
+                winch alias NAME saves the focused window or one piped ID.
+                Use letters, numbers, dots, underscores or hyphens. No leading hyphen.
+                Reuse a name to replace it. Aliases last for this login session.
+
+                winch alias lists names, IDs, apps and titles as tab-separated rows.
+                winch id NAME prints one ID. winch unalias NAME forgets it.
+                Use -alias NAME wherever you can select a window by ID.
+
+                Example
+                  winch alias editor
+                  winch focus -alias editor
+                  winch id editor | winch inspect
+                """
         case .inspect:
             details = """
                 Show identity, frame and window state. With -json, one requested ID
@@ -196,7 +227,7 @@ enum CommandHelp: String, CaseIterable {
                 """
         case .focus:
             details = """
-                Focus a neighbour or a window by ID.
+                Focus a neighbour or a window by ID or alias.
                 Prefer the same row or column and the frontmost neighbour
                 just beyond the focused edge. Keep pressing to cycle a stack.
                 At a dead end, cycle through covered windows in a stable order.

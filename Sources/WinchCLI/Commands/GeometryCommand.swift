@@ -108,13 +108,7 @@ struct GeometryCommand {
             rows.append(Row(id: id, x: rect.minX, y: rect.minY, w: rect.width, h: rect.height, display: display))
         }
 
-        let status: Int32
-        if pipeline.ids == nil {
-            try perform(Desktop.current())
-            status = 0
-        } else {
-            status = try pipeline.runSelected(perform)
-        }
+        let status = try pipeline.runSelected(perform)
         try WindowQuery.printRows(
             rows, asJSON: output == .json, requested: pipeline.ids?.count ?? 1,
             header: output == .header ? "id\tx\ty\tw\th\tdisplay" : nil, text: \.tsv)

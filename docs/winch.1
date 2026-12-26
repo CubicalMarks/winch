@@ -13,6 +13,8 @@
 .Cm find
 .Op Ar filters ...
 .Nm
+.Cm id Op Ar name
+.Nm
 .Cm focused
 .Nm
 .Cm inspect
@@ -47,8 +49,13 @@ A missing title leaves the last field empty.
 prints an array of window records.
 .It Cm find
 Print only the matching IDs, one per line.
+.It Cm id Op Ar name
+Print the focused window ID or the ID for a named window alias.
+Ignore standard input.
 .It Cm focused
-Print the focused window ID.
+Synonym for
+.Cm id
+without a name.
 .It Cm inspect Op Fl json
 Show details for each target in input order.
 With
@@ -176,6 +183,32 @@ Match windows of hidden applications.
 .It Fl minimized
 Match minimized windows.
 .El
+.Sh WINDOW ALIASES
+.Bl -tag -width Ds
+.It Cm alias
+List aliases in name order with tab-separated name, ID, application and title.
+.It Cm alias Ar name Op Ar target
+Name the focused window, an explicit target or one distinct piped ID.
+Empty input or several distinct IDs fail without changing the alias.
+Reuse a name to reassign it.
+A window may have several names.
+.It Cm id Ar name
+Print the window ID for use in a pipeline.
+.It Cm unalias Ar name
+Remove the name without closing the window.
+.El
+.Pp
+Names are case-sensitive.
+Use letters, numbers, dots, underscores and hyphens.
+A name cannot start with a hyphen.
+Aliases follow windows across title and Space changes during this login session.
+Winch checks the owner, app launch time and window ID before use.
+A closed window or relaunched app invalidates the alias.
+.Bd -literal -offset indent
+winch alias editor
+winch focus -alias editor
+winch id editor | winch inspect
+.Ed
 .Sh TARGETS
 .Cm inspect , geometry , move , summon , snap , grow , shrink , undo
 and all commands under
@@ -184,6 +217,8 @@ accept these mutually exclusive overrides:
 .Bl -tag -width "-focused"
 .It Fl id Ar id
 Use one positive decimal window ID.
+.It Fl alias Ar name
+Select one window by its saved name.
 .It Fl focused
 Use the focused window even when standard input is a pipe.
 .El
@@ -263,8 +298,8 @@ Closed windows drop out of history.
 If a focus request fails temporarily, Winch stops and keeps the window
 in history for the next attempt.
 Repeat to switch back.
-.It Cm focus Op Fl id Ar id
-Focus one window by ID or read exactly one distinct ID from a pipe.
+.It Cm focus Op Fl id Ar id | Fl alias Ar name
+Focus one window by ID or alias, or read exactly one distinct ID from a pipe.
 This can switch Spaces, unhide an application or restore a minimized window.
 .It Cm desktop Cm prev Ns | Ns Cm next Ns | Ns Cm last Ns | Ns Ar number
 Switch Spaces on the pointer's display or append
@@ -322,7 +357,7 @@ Follow the focused window, or stay on the current Space when given IDs.
 To send a window to another display and then a desktop, use the same ID.
 Each change has its own undo step.
 .Bd -literal -offset indent
-id=$(winch focused) &&
+id=$(winch id) &&
   winch move display 2 -id "$id" &&
   winch move desktop 3 -id "$id"
 .Ed
@@ -427,7 +462,7 @@ winch list | fzf | cut -f1 | winch focus
 .Pp
 Keep a window ID across focus changes:
 .Bd -literal -offset indent
-id=$(winch focused)
+id=$(winch id)
 winch snap right -id "$id"
 winch undo -id "$id"
 .Ed

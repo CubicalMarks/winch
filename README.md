@@ -96,13 +96,13 @@ winch list
 winch find -app Safari -title GitHub
 winch find -app Safari -title GitHub | winch snap left
 winch find -app Terminal -visible | winch move desktop 3
-winch focused | winch inspect
+winch id | winch inspect
 ```
 
-Save an ID to keep working with the same window after focus changes.
+Run `winch id` (or its synonym `winch focused`) to print the focused window ID. Both ignore standard input. Save the ID to keep working with the same window after focus changes.
 
 ```sh
-id=$(winch focused)
+id=$(winch id)
 winch snap right -id "$id"
 winch undo -id "$id"
 winch focus -id "$id"
@@ -135,9 +135,9 @@ Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`,
 
 Winch reads a pipe or stream socket to EOF before acting. Supply one positive decimal ID per line. A malformed line rejects the whole input. Duplicates run once in first-seen order. An empty pipe changes nothing. If a target is unavailable, Winch reports its ID on stderr and continues with the remaining windows. Successful changes are silent.
 
-With a terminal or `/dev/null`, window operations default to focus. Use `-focused` to ignore an inherited pipe or `-id ID` to select one window explicitly. For a file, use `cat ids | winch inspect`. Direct file redirection is rejected to avoid accidentally acting on the focused window.
+With a terminal or `/dev/null`, window operations default to focus. Use `-focused` to ignore an inherited pipe or select one window explicitly with `-id ID` or `-alias NAME`. For a file, use `cat ids | winch inspect`. Direct file redirection is rejected to avoid accidentally acting on the focused window.
 
-`find` exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty `list` succeeds. An empty pipe succeeds except for direct `focus`. Shells usually report the last command’s status.
+`find` exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty `list` succeeds. An empty pipe succeeds except for direct `focus` and `alias NAME`. Shells usually report the last command’s status.
 
 **Output for scripts**
 
@@ -150,6 +150,31 @@ winch inspect -json
 `list` writes tab-separated rows without a header. It escapes backslashes, tabs, carriage returns and newlines as `\\`, `\t`, `\r` and `\n`. Missing titles are empty. `inspect` shows details for the focused or selected windows.
 
 `list -json` returns an array. `inspect -json` returns an object for one requested ID and an array for zero or multiple distinct IDs, in input order. Each record includes `id`, `pid`, `app`, `bundle`, `title`, `frame` (`x`, `y`, `width`, `height` in screen points), `display`, `desktop`, `focused`, `visible`, `hidden`, `minimized` and `fullscreen`. Unavailable fields are omitted, including `desktop` for windows on multiple Spaces.
+
+### Name a window
+
+Give the focused window a name so you can return to it after its title changes or it moves to another Space.
+
+```sh
+winch alias editor
+winch focus -alias editor
+winch snap left -alias editor
+winch id editor | winch inspect
+winch alias
+winch unalias editor
+```
+
+Use `-alias NAME` wherever you can use `-id ID`. Direct focus can switch Spaces, restore a minimized window or unhide its app. Other commands keep their usual behaviour.
+
+`winch alias NAME` also accepts one distinct piped ID. An empty pipe or several matches leave the existing alias untouched and return an error.
+
+```sh
+winch find -app Safari -title Documentation | winch alias docs
+```
+
+Run `winch alias` to list names, IDs, apps and titles as tab-separated rows. `winch id NAME` prints the ID for that alias. Names are case-sensitive and can contain letters, numbers, dots, underscores and hyphens. A name cannot start with a hyphen.
+
+Reuse a name to reassign it. Several names can refer to the same window. Aliases last for the current login session. Winch checks the window ID, owner and app launch time before using an alias. Closing a window or relaunching its app invalidates the alias.
 
 ### Read and set window geometry
 
@@ -399,7 +424,7 @@ Use `winch undo` to return the window to its previous desktop, position and size
 To send a window to another display and then a desktop on that display, use the same window ID for both commands. Each change has its own undo step. The first change still applies if the second command fails.
 
 ```sh
-id=$(winch focused) &&
+id=$(winch id) &&
   winch move display 2 -id "$id" &&
   winch move desktop 3 -id "$id"
 ```

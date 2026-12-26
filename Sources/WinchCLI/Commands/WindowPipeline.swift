@@ -5,16 +5,17 @@ import WinchOutput
 enum WindowInput: Equatable {
     case automatic, focused
     case id(UInt32)
+    case alias(String)
 
     static func parseID(_ value: String) -> UInt32? {
         guard value.utf8.allSatisfy({ (48...57).contains($0) }), let id = UInt32(value), id != 0 else { return nil }
         return id
     }
 
-    // nil selects the focused window. An empty array is an empty pipe, never focus.
+    // Explicit aliases and focus bypass ID input. An empty array is an empty pipe, never focus.
     func resolve(fd: Int32) throws(WinchError) -> [UInt32]? {
         switch self {
-        case .focused: return nil
+        case .alias, .focused: return nil
         case .id(let id): return [id]
         case .automatic: break
         }
@@ -54,6 +55,7 @@ enum WindowInput: Equatable {
 
 struct WindowPipeline {
     enum Action {
+        case alias(String)
         case command(WindowCommand)
         case focus
         case inspect(json: Bool)
@@ -61,6 +63,8 @@ struct WindowPipeline {
     }
     let action: Action
     let ids: [UInt32]?
+    let alias: String?
+    var usesFocus: Bool { ids == nil && alias == nil }
     let smoothMilliseconds: Int
 
     init(arguments: [String], fd: Int32 = STDIN_FILENO) throws(WinchError) {
@@ -79,6 +83,11 @@ struct WindowPipeline {
                     smooth = ms
                     args.removeFirst()
                 }
+            case "-alias":
+                guard input == .automatic, let name = args.popFirst(), WindowAlias.valid(name) else {
+                    throw WinchError("Expected one window name after -alias.")
+                }
+                input = .alias(name)
             case "-id":
                 guard input == .automatic, let value = args.popFirst(), let id = WindowInput.parseID(value)
                 else { throw WinchError("Expected one positive decimal window ID after -id and no other selector.") }
@@ -90,11 +99,14 @@ struct WindowPipeline {
             }
         }
 
+        if case .alias(let name) = input { alias = name } else { alias = nil }
         smoothMilliseconds = smooth ?? 0
         if command == ["inspect"] || command == ["inspect", "-json"] {
             action = .inspect(json: command.count == 2)
         } else if command.first == "geometry", let geometry = GeometryCommand(command.dropFirst()), !geometry.query || smooth == nil {
             action = .geometry(geometry)
+        } else if command.count == 2, command[0] == "alias", WindowAlias.valid(command[1]) {
+            action = .alias(command[1])
         } else if command == ["focus"] {
             action = .focus
         } else if let parsed = WindowCommand(arguments: command) {
@@ -108,12 +120,15 @@ struct WindowPipeline {
             guard input == .automatic, smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
             ids = nil
             return
-        case .inspect, .focus, .command(.manage), .command(.move(.desktop)):
+        case .alias, .inspect, .focus, .command(.manage), .command(.move(.desktop)):
             guard smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
         case .command, .geometry: break
         }
         ids = try input.resolve(fd: fd)
-        if case .focus = action, ids?.count != 1 {
+        if case .alias = action, let ids, ids.count != 1 {
+            throw WinchError("Alias requires exactly one window ID.")
+        }
+        if case .focus = action, alias == nil, ids?.count != 1 {
             throw WinchError("Focus requires exactly one window ID or a direction or last.")
         }
     }
@@ -130,12 +145,17 @@ struct WindowPipeline {
         let perform: (Desktop) throws(WinchError) -> Void
         switch action {
         case .geometry(let geometry): return try geometry.run(self, motion: motion)
+        case .alias(let name):
+            perform = { target throws(WinchError) in
+                guard let identity = target.targetIdentity else { throw WinchError("No window to alias.") }
+                try Desktop.withAliases { $0[name] = identity }
+            }
         case .inspect(let json):
-            return try WindowQuery.inspect(ids: ids, asJSON: json)
+            return try WindowQuery.inspect(ids: ids, alias: alias, asJSON: json)
         case .focus:
             perform = { target throws(WinchError) in try target.focusTarget() }
         case .command(let command):
-            if ids == nil {
+            if usesFocus {
                 try command.run(motion: motion)
                 return 0
             }
@@ -146,7 +166,15 @@ struct WindowPipeline {
 
     @MainActor
     func runSelected(_ perform: (Desktop) throws(WinchError) -> Void) throws(WinchError) -> Int32 {
-        guard let ids, !ids.isEmpty else { return 0 }
+        if let alias {
+            try perform(WindowAlias.target(alias, in: Desktop.current()).desktop)
+            return 0
+        }
+        guard let ids else {
+            try perform(Desktop.current())
+            return 0
+        }
+        guard !ids.isEmpty else { return 0 }
         let desktop = try Desktop.current()
         let identities = desktop.windowIdentities(for: Set(ids))
         return runTargets(ids, identities: identities, resolve: desktop.targeting, perform: perform)
