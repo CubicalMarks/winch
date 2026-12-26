@@ -58,6 +58,7 @@ struct SwitchCommand: Equatable {
           W can close windows on other Spaces without switching to them.
           With -hold, A edits aliases for the selected window. Release the
           modifier, then Return saves or Escape cancels back to the picker.
+          Return on an empty field goes back without assigning a name.
           Select another window and press the same modifier with A to edit again.
           Type to search by app, title or alias. With -hold, press S first, then
           release the modifier and type. Selecting a minimized window restores it.

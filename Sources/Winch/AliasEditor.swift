@@ -1,16 +1,20 @@
 import AppKit
 
 @MainActor
-package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate {
+package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate, NSWindowDelegate {
     private var edit: AliasEdit
     private let field = NSTextField(frame: CGRect(x: 16, y: 58, width: 328, height: 24))
     private let strip = NSScrollView(frame: CGRect(x: 16, y: 30, width: 328, height: 22))
     private var chips = AliasChips(names: [])
     private let status = NSTextField(wrappingLabelWithString: "")
+    private let onChange: ([String: WindowIdentity]) -> Void
     private let done: () -> Void
 
-    package init(target: WindowIdentity, title: String, done: @escaping () -> Void) {
+    package init(
+        target: WindowIdentity, title: String, onChange: @escaping ([String: WindowIdentity]) -> Void = { _ in }, done: @escaping () -> Void
+    ) {
         edit = AliasEdit(target: target)
+        self.onChange = onChange
         self.done = done
         super.init(frame: CGRect(x: 0, y: 0, width: 360, height: 124))
         material = .popover
@@ -36,7 +40,9 @@ package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate {
         for view in [heading, field, strip, status] { addSubview(view) }
         do {
             try Desktop.validateAliasTarget(target)
-            refresh(try Desktop.aliases())
+            let aliases = try Desktop.aliases()
+            onChange(aliases)
+            refresh(aliases)
         } catch {
             show(error.message)
         }
@@ -51,7 +57,6 @@ package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate {
             rect.origin.x = max(area.minX, min(rect.minX, area.maxX - rect.width))
             rect.origin.y = max(area.minY, min(rect.minY, area.maxY - rect.height))
         }
-        panel.contentView = nil
         panel.setFrame(rect, display: false)
         panel.contentView = self
         panel.makeFirstResponder(field)
@@ -78,7 +83,8 @@ package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate {
         if chips.selected != nil {
             status.stringValue = "← → to navigate    ⌫ to remove    Esc to deselect"
         } else {
-            status.stringValue = "Return to assign    Esc to cancel" + (chips.names.isEmpty ? "" : "    ⌫ to select")
+            let action = field.stringValue.isEmpty ? "close" : "assign"
+            status.stringValue = "Return to \(action)    Esc to cancel" + (chips.names.isEmpty ? "" : "    ⌫ to select")
         }
     }
 
@@ -103,34 +109,33 @@ package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate {
     }
 
     private func update(removing name: String? = nil) {
-        var saved: [String: WindowIdentity] = [:]
-        var accepted = false
         do {
             try Desktop.validateAliasTarget(edit.target)
-            try Desktop.withAliases { (aliases) throws(WinchError) in
+            var accepted = false
+            let saved = try Desktop.withAliases { (aliases) throws(WinchError) in
                 if let name {
                     try edit.remove(name, in: &aliases)
                 } else {
                     accepted = try edit.assign(field.stringValue, in: &aliases)
                 }
-                saved = aliases
             }
+            onChange(saved)
             if accepted {
                 done()
             } else if name != nil {
-                edit = AliasEdit(target: edit.target)
+                edit.resetConfirmation()
                 refresh(saved)
             } else {
                 show("Already assigned to another window. Press Return again to reassign.")
             }
         } catch {
-            edit = AliasEdit(target: edit.target)
+            edit.resetConfirmation()
             show(error.message)
         }
     }
 
     package func controlTextDidChange(_ notification: Notification) {
-        edit = AliasEdit(target: edit.target)
+        edit.resetConfirmation()
         chips.selected = nil
         showSelection()
     }
@@ -139,7 +144,8 @@ package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate {
         guard !textView.hasMarkedText() else { return false }
         switch command {
         case #selector(NSResponder.insertNewline(_:)):
-            if NSApp.currentEvent?.isARepeat != true { update() }
+            if NSApp.currentEvent?.isARepeat == true { return true }
+            if textView.string.isEmpty { done() } else { update() }
         case #selector(NSResponder.deleteBackward(_:)) where textView.string.isEmpty && !chips.names.isEmpty:
             if let name = chips.backspace(repeating: NSApp.currentEvent?.isARepeat == true) {
                 update(removing: name)
@@ -173,14 +179,8 @@ package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate {
         app.finishLaunching()
         guard let primary = NSScreen.screens.first else { throw WinchError("No display.") }
         frame.origin.y = primary.frame.maxY - frame.maxY
-        let panel = AliasPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .modalPanel
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
-        panel.hidesOnDeactivate = false
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
         let editor = AliasEditor(target: target, title: window.title ?? "Window alias") { app.stop(nil) }
+        let panel = WinchPanel(label: "Window alias", delegate: editor)
         editor.present(in: panel, over: frame)
         panel.orderFrontRegardless()
         panel.makeKey()
@@ -188,14 +188,8 @@ package final class AliasEditor: NSVisualEffectView, NSTextFieldDelegate {
         app.run()
         panel.orderOut(nil)
     }
-}
 
-private final class AliasPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override func resignKey() {
-        super.resignKey()
-        NSApp.stop(nil)
-    }
+    package func windowDidResignKey(_ notification: Notification) { NSApp.stop(nil) }
 }
 
 struct AliasChips {

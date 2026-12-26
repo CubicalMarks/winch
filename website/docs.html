@@ -199,7 +199,7 @@ winch snap left -alias editor
 winch id editor | winch inspect
 winch alias
 winch unalias editor</code></pre></div>
-<p>Bind <code>winch alias -prompt</code> to a shortcut to edit the focused window’s aliases. Type a name and press Return to save or Escape to cancel. If another window owns the name, press Return again to confirm reassignment.</p>
+<p>Bind <code>winch alias -prompt</code> to a shortcut to edit the focused window’s aliases. Type a name and press Return to save or Escape to cancel. With an empty field, Return closes the editor without assigning a name. If another window owns the name, press Return again to confirm reassignment.</p>
 <p>Click <strong>×</strong> on an alias to remove it immediately. With the field empty, press <strong>Backspace</strong> to select the last alias, <strong>←</strong> or <strong>→</strong> to move between aliases and <strong>Backspace</strong> again to remove the selection. <strong>Escape</strong> clears the selection first. Press it again to close the editor.</p>
 <p>Use <code>-alias NAME</code> wherever you can use <code>-id ID</code>. Direct focus can switch Spaces, restore a minimized window or unhide its app. Other commands keep their usual behaviour.</p>
 <p><code>winch alias NAME</code> also accepts one distinct piped ID. An empty pipe or several matches leave the existing alias untouched and return an error.</p>

@@ -30,6 +30,10 @@ private struct WindowSearchField {
     }
 }
 
+enum PickerMode {
+    case held, explicit, search, alias
+}
+
 @MainActor
 final class PickerModel: ObservableObject {
     private(set) var candidates: [SwitchCandidate]
@@ -42,9 +46,8 @@ final class PickerModel: ObservableObject {
     private(set) var aliases: [WindowIdentity: [String]] = [:]
     private(set) var displayedIndices: [Int]
     private(set) var layout: SwitchPanelLayout
-    @Published var requiresConfirmation: Bool
-    @Published var editingAlias = false
-    @Published var showsSearchField = false
+    @Published var mode: PickerMode
+    private var deferredWindows: [SwitchCandidate] = []
     @Published var query = "" {
         didSet {
             filterCandidates()
@@ -157,21 +160,32 @@ final class PickerModel: ObservableObject {
 
     init(
         candidates windows: [SwitchCandidate], selected: Int, area: CGRect, thumbnailWidth: CGFloat?,
-        style: SwitchStyle = .thumbnails, requiresConfirmation: Bool = true, byApplication: Bool = false
+        style: SwitchStyle = .thumbnails, mode: PickerMode = .explicit, byApplication: Bool = false
     ) {
         self.byApplication = byApplication
         let (candidates, siblings) = Self.group(windows, byApplication: byApplication)
         self.siblings = siblings
         self.candidates = candidates
         self.selected = candidates.indices.contains(selected) ? selected : 0
-        self.requiresConfirmation = requiresConfirmation
+        self.mode = mode
         let layout = SwitchPanelLayout(area: area, windows: candidates.map(\.size), thumbnailWidth: thumbnailWidth, style: style)
         self.layout = layout
         fullLayout = layout
         displayedIndices = Array(candidates.indices)
     }
 
+    func finishAlias() -> Bool {
+        mode = .explicit
+        defer { deferredWindows.removeAll() }
+        return !deferredWindows.isEmpty && appendRecovered(deferredWindows)
+    }
+
     func appendRecovered(_ windows: [SwitchCandidate]) -> Bool {
+        // A reflow would move the selected card under the editor.
+        if mode == .alias {
+            deferredWindows += windows
+            return false
+        }
         // A window seen mid-animation may now be minimized. Keep explicit restores.
         let minimized = Set(windows.filter(\.minimized).map(\.identity)).subtracting(restored)
         if !minimized.isEmpty {

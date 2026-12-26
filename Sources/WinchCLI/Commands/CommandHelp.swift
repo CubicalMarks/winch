@@ -203,7 +203,8 @@ enum CommandHelp: String, CaseIterable {
         case .alias, .unalias:
             details = """
                 winch alias -prompt edits aliases for the focused window.
-                Return assigns. Click × to remove an alias.
+                Return assigns a name or closes the editor if the field is empty.
+                Click × to remove an alias.
                 With an empty field, Backspace selects the last alias.
                 Left and Right navigate. Backspace removes the selected alias.
                 Escape clears the selection or closes the editor.

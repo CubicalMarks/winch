@@ -38,7 +38,7 @@ struct PickerGrid: View {
                 Text("No matching windows")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if layout.requiresScrolling || (model.requiresConfirmation && !model.editingAlias) {
+            } else if layout.requiresScrolling || model.mode == .explicit || model.mode == .search {
                 ScrollViewReader { reader in
                     ScrollView {
                         LazyVStack(spacing: layout.spacing) { rows }
@@ -60,7 +60,7 @@ struct PickerGrid: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             HStack(spacing: 18) {
-                if let hold, !model.requiresConfirmation {
+                if let hold, model.mode == .held {
                     let candidate = model.candidates[model.selected]
                     let minimize = candidate.minimized ? "Restore" : "Minimize"
                     let hide = candidate.hidden ? "Unhide" : "Hide"
@@ -93,13 +93,13 @@ struct PickerGrid: View {
             .minimumScaleFactor(0.75)
             .frame(height: layout.footerHeight)
             .padding(.horizontal, 12)
-            .opacity(model.showsSearchField || model.editingAlias ? 0 : 1)
-            .accessibilityHidden(model.showsSearchField)
+            .opacity(model.mode == .search || model.mode == .alias ? 0 : 1)
+            .accessibilityHidden(model.mode == .search)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(!model.editingAlias)
-        .accessibilityHidden(model.editingAlias)
-        .background(.black.opacity(model.editingAlias ? 0.12 : 0))
+        .allowsHitTesting(model.mode != .alias)
+        .accessibilityHidden(model.mode == .alias)
+        .background(.black.opacity(model.mode == .alias ? 0.12 : 0))
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Self.panelCornerRadius))
         .overlay {
             RoundedRectangle(cornerRadius: Self.panelCornerRadius).strokeBorder(.white.opacity(Self.panelBorderOpacity), lineWidth: 1)
@@ -156,9 +156,6 @@ struct PickerGrid: View {
                                 .overlay(alignment: .bottomLeading) {
                                     if !aliases.isEmpty {
                                         aliasLabel(aliases).padding(.horizontal, 5).padding(.vertical, 2)
-                                            .allowsHitTesting(!model.editingAlias)
-                                            .accessibilityHidden(model.editingAlias)
-                                            .background(.black.opacity(model.editingAlias ? 0.12 : 0))
                                             .background(.regularMaterial, in: Capsule()).padding(4)
                                     }
                                 }
@@ -171,7 +168,7 @@ struct PickerGrid: View {
             .frame(width: card.width, height: card.height)
             .modifier(CardHighlight(selected: selected))
         }
-        .opacity(model.editingAlias && !selected ? 0.7 : 1)
+        .opacity(model.mode == .alias && !selected ? 0.7 : 1)
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .accessibilityLabel(candidate.accessibilityLabel + suffix)

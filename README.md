@@ -164,7 +164,7 @@ winch alias
 winch unalias editor
 ```
 
-Bind `winch alias -prompt` to a shortcut to edit the focused window’s aliases. Type a name and press Return to save or Escape to cancel. If another window owns the name, press Return again to confirm reassignment.
+Bind `winch alias -prompt` to a shortcut to edit the focused window’s aliases. Type a name and press Return to save or Escape to cancel. With an empty field, Return closes the editor without assigning a name. If another window owns the name, press Return again to confirm reassignment.
 
 Click **×** on an alias to remove it immediately. With the field empty, press **Backspace** to select the last alias, **←** or **→** to move between aliases and **Backspace** again to remove the selection. **Escape** clears the selection first. Press it again to close the editor.
 

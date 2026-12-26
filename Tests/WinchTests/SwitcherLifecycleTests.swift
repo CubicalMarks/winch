@@ -48,6 +48,9 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
     try files.createDirectory(at: directory, withIntermediateDirectories: false)
     var jobs: [String] = []
     defer {
+        if let failure = try? String(contentsOf: directory.appendingPathComponent("failure"), encoding: .utf8) {
+            Issue.record("Picker fixture failed: \(failure)")
+        }
         for job in jobs {
             try? launchctl(["remove", job])
         }
@@ -158,6 +161,14 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
 }
 
 final class SwitcherFixtureTests: XCTestCase {
+    // launchctl runs these assertions in another process. Report them to the parent test.
+    override func record(_ issue: XCTIssue) {
+        super.record(issue)
+        if let directory = ProcessInfo.processInfo.environment[directoryKey] {
+            try? issue.compactDescription.write(toFile: directory + "/failure", atomically: true, encoding: .utf8)
+        }
+    }
+
     func testBackgroundPicker() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let directory = environment[directoryKey], let index = environment[indexKey].flatMap(Int.init),
@@ -254,8 +265,8 @@ private struct PickerFixture: Sendable {
             area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil, style: style
         ).frame
         var observedSelection: Int?
-        var reopenedAlias = false
-        var cancelledSecondAlias = false
+        enum AliasStep { case open, emptyReturn, reopen, cancel, confirm }
+        var aliasStep = AliasStep.open
         var typedSearch = false
         var sentSearchTrigger = false
         var releasedSearchModifier = false
@@ -303,35 +314,31 @@ private struct PickerFixture: Sendable {
                 }
                 guard dismissal != .releasePoll, exists("dismiss") else { return false }
                 if dismissal == .optionAlias {
-                    if !sentSearchTrigger {
+                    switch aliasStep {
+                    case .open, .reopen:
+                        guard panel.isKeyWindow else { return false }
+                        if aliasStep == .reopen { post(kVK_Tab, characters: "\t") }
                         post(kVK_ANSI_A, characters: "a", flags: .option)
-                        sentSearchTrigger = true
-                        return false
-                    }
-                    if !releasedSearchModifier {
+                        aliasStep = aliasStep == .open ? .emptyReturn : .cancel
+                    case .emptyReturn, .cancel:
                         guard editingAlias else { return false }
                         XCTAssertTrue(panel.isVisible && framesMatch(panel.frame, expectedFrame))
-                        XCTAssertFalse(panel.contentView is AliasEditor)
                         post(kVK_Option, characters: "", type: .flagsChanged)
                         releasedSearchModifier = true
-                        return false
+                        if aliasStep == .emptyReturn {
+                            post(kVK_Return, characters: "\r")
+                            aliasStep = .reopen
+                        } else {
+                            post(kVK_Escape, characters: "\u{1B}")
+                            aliasStep = .confirm
+                        }
+                    case .confirm:
+                        guard panel.isKeyWindow else { return false }
+                        XCTAssertEqual(panel.contentView?.subviews.filter { $0 is NSSearchField }.count, 1)
+                        post(kVK_Return, characters: "\r")
+                        return true
                     }
-                    if editingAlias {
-                        if reopenedAlias { cancelledSecondAlias = true }
-                        post(kVK_Escape, characters: "\u{1B}")
-                        return false
-                    }
-                    let fields = panel.contentView?.subviews.compactMap { $0 as? NSSearchField } ?? []
-                    guard !fields.isEmpty else { return false }
-                    if !reopenedAlias {
-                        reopenedAlias = true
-                        post(kVK_Tab, characters: "\t")
-                        post(kVK_ANSI_A, characters: "a", flags: .option)
-                        return false
-                    }
-                    guard cancelledSecondAlias else { return false }
-                    XCTAssertEqual(fields.count, 1)
-                    post(kVK_Return, characters: "\r")
+                    return false
                 } else if dismissal.searches {
                     if let hold = dismissal.hold, !releasedSearchModifier {
                         if !sentSearchTrigger {
