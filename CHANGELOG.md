@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-## 0.4.0 - 2026-12-26
+## 0.4.0 - 2026-12-27
 
 ### Added
 
 - Give a window a name with `winch alias editor` and return to it with `winch focus -alias editor`, even after its title or Space changes. Use `-alias NAME` wherever you use `-id ID`. Run `winch alias` to list aliases or `winch unalias editor` to remove one. Aliases last for the current login session.
+- Bind `winch alias -prompt` to a shortcut to edit the focused window’s aliases. If a name belongs to another window, press Return again to confirm reassignment.
+- In `winch-switch`, aliases appear on window cards and are searchable alongside app names and window titles. While holding the switcher shortcut, press **A** to edit the selected window’s aliases without switching to it, or **S** to search.
 - Print the focused window’s ID with `winch id` or a named window’s ID with `winch id editor`. The existing `winch focused` command still works.
 - Read or set a window’s position and size with `winch geometry`. Use points or percentages of the usable display area. For example, `winch geometry -right 20 -bottom 20 -w 800 -h 600` places an 800 × 600 window 20 points from the bottom and right edges. Undo the whole change in one step.
 - List displays and Spaces, including empty ones, with `winch displays` and `winch desktops`. Both commands and `winch geometry` support tab-separated output, `-header` and `-json`.
