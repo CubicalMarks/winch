@@ -73,12 +73,14 @@ private func listPicker(_ candidates: [SwitchCandidate], byApplication: Bool = f
         thumbnailWidth: nil, style: .list, byApplication: byApplication)
 }
 
-@Test(arguments: [("w", SwitchHeldKey.close), ("q", .quit), ("m", .minimize), ("h", .hide)])
+@Test(arguments: [("w", SwitchHeldKey.close), ("q", .quit), ("a", .alias), ("m", .minimize), ("h", .hide)])
 func switcherOnlyActsOnDeliberateHeldPresses(_ key: String, action: SwitchHeldKey) {
-    #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: false) == action)
-    #expect(SwitchHeldKey.action(key, holding: true, searching: false, repeating: true) == .ignoreRepeat)
-    #expect(SwitchHeldKey.action(key, holding: true, searching: true, repeating: false) == nil)
-    #expect(SwitchHeldKey.action(key, holding: false, searching: false, repeating: false) == nil)
+    #expect(SwitchHeldKey.action(key, holding: true, mode: .held, repeating: false) == action)
+    let afterEdit = SwitchHeldKey.action(key, holding: true, mode: .explicit, repeating: false)
+    #expect(afterEdit == (action == .alias ? .alias : nil))
+    #expect(SwitchHeldKey.action(key, holding: true, mode: .held, repeating: true) == .ignoreRepeat)
+    #expect(SwitchHeldKey.action(key, holding: true, mode: .search, repeating: false) == nil)
+    #expect(SwitchHeldKey.action(key, holding: false, mode: .held, repeating: false) == nil)
 }
 
 @MainActor
@@ -193,9 +195,13 @@ func timedOutToggleSuppressesReleaseUntilSelectionChanges(_ key: SwitchHeldKey) 
     let model = listPicker([windows[0], other, windows[1]], byApplication: true)
     #expect(model.candidates.map(\.identity) == [windows[0].identity, other.identity])
     #expect(!model.appendRecovered(windows))
+    model.updateAliases(["docs": windows[1].identity])
+    model.query = "docs"
+    #expect(model.displayedIndices.isEmpty)
     for index in 0..<2 {
         #expect(model.remove(.close(windows[index].identity)))
         #expect(model.candidates[model.selected].identity == windows[index + 1].identity)
+        #expect(model.visibleSelection == (index == 0 ? windows[1].identity : nil))
     }
     #expect(model.remove(.quit(windows[2].identity.pid)))
     #expect(!model.appendRecovered(windows))
@@ -763,7 +769,7 @@ func scrollingAwayDisablesActionsWithoutChangingSelection(_ style: SwitchStyle) 
     let windows = pickerWindows(30)
     let model = PickerModel(
         candidates: windows, selected: 0, area: CGRect(x: 0, y: 0, width: 360, height: 500),
-        thumbnailWidth: 280, style: style, isSearching: false)
+        thumbnailWidth: 280, style: style, mode: .held)
     #expect(model.layout.requiresScrolling)
     model.updateViewport(0..<400)
     #expect(model.visibleSelection == windows[0].identity)
@@ -787,7 +793,8 @@ func scrollingAwayDisablesActionsWithoutChangingSelection(_ style: SwitchStyle) 
 @Test func closingNinthCardScrollsToItsReplacementAfterReflow() {
     let windows = pickerWindows(11)
     let model = PickerModel(
-        candidates: windows, selected: 8, area: CGRect(x: 0, y: 0, width: 1200, height: 720), thumbnailWidth: 280, isSearching: false)
+        candidates: windows, selected: 8, area: CGRect(x: 0, y: 0, width: 1200, height: 720), thumbnailWidth: 280,
+        mode: .held)
     model.updateViewport(0..<(model.layout.frame.height - model.layout.footerHeight))
     let before = model.scrollSelection
     #expect(model.visibleSelection == windows[8].identity)
@@ -795,4 +802,41 @@ func scrollingAwayDisablesActionsWithoutChangingSelection(_ style: SwitchStyle) 
     #expect(model.selected == 8 && model.visibleSelection == nil)
     #expect(model.scrollSelection != before)
     #expect(model.scrollSelection?.rowStart == 8)
+}
+
+@MainActor
+@Test func aliasSearchTracksWindowIdentityAndReassignment() {
+    let windows = pickerWindows(2)
+    let model = listPicker(windows)
+    let stale = WindowIdentity(pid: 100, id: 2, launchedAt: .distantPast)
+    model.updateAliases(["window": identity(2), "docs": identity(2), "old": stale])
+    model.query = "WINDOW"
+    #expect(model.displayedIndices == [1, 0])
+    model.query = "terminal doc"
+    #expect(model.displayedIndices == [1])
+    model.updateAliases(["docs": identity(1), "old": stale])
+    #expect(model.displayedIndices == [0] && model.selected == 0)
+    model.query = "old"
+    #expect(model.displayedIndices.isEmpty)
+}
+
+@MainActor
+@Test func aliasEditingDefersRecoveryUntilThePickerResumes() {
+    let windows = pickerWindows(2)
+    let model = listPicker([windows[0]])
+    model.mode = .alias
+    #expect(!model.appendRecovered([windows[1]]) && model.candidates.count == 1)
+    #expect(model.finishAlias() && model.candidates.count == 2)
+    #expect(model.visibleSelection == identity(1) && model.mode == .explicit)
+}
+
+@Test func aliasEditorAvoidsScrolledSelection() {
+    let area = CGRect(x: -1200, y: 120, width: 1200, height: 600)
+    let layout = SwitchPanelLayout(area: area, windows: Array(repeating: .zero, count: 20), thumbnailWidth: nil, style: .list)
+    let offset = 5 * (layout.cards[0].height + layout.spacing)
+    for row in [5, 12] {
+        let editor = layout.aliasEditorFrame(size: CGSize(width: 360, height: 124), selected: row, scrollOffset: offset)
+        let top = layout.frame.maxY + offset - editor.maxY
+        #expect(area.contains(editor) && !layout.isVisible(row, in: top..<(top + editor.height)))
+    }
 }

@@ -38,7 +38,7 @@ struct PickerGrid: View {
                 Text("No matching windows")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if layout.requiresScrolling || model.isSearching {
+            } else if layout.requiresScrolling || model.mode == .explicit || model.mode == .search {
                 ScrollViewReader { reader in
                     ScrollView {
                         LazyVStack(spacing: layout.spacing) { rows }
@@ -60,7 +60,7 @@ struct PickerGrid: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             HStack(spacing: 18) {
-                if let hold, !model.isSearching {
+                if let hold, model.mode == .held {
                     let candidate = model.candidates[model.selected]
                     let minimize = candidate.minimized ? "Restore" : "Minimize"
                     let hide = candidate.hidden ? "Unhide" : "Hide"
@@ -68,17 +68,22 @@ struct PickerGrid: View {
                         HStack(spacing: 18) {
                             Label("Release \(hold.label) to switch", systemImage: hold.symbol)
                             Text("S to search")
+                            Text("A to edit aliases")
                             Text("M to \(minimize.lowercased())")
                             Text("H to \(hide.lowercased())")
                             Text("W to close")
                             Text("Q to quit app")
                         }.fixedSize()
-                        Text("S Search    M \(minimize)    H \(hide)    W Close    Q Quit").fixedSize()
-                        Text("S Search   M \(minimize)   H \(hide)")
+                        Text("S Search    A Alias    M \(minimize)    H \(hide)    W Close    Q Quit").fixedSize()
+                        Text("S Search   A Alias   M \(minimize)   H \(hide)")
                     }
                 } else {
                     Label("Return to switch", systemImage: "return")
-                    Text("Type to search")
+                    if let hold {
+                        Label("A to edit aliases", systemImage: hold.symbol)
+                    } else {
+                        Text("Type to search")
+                    }
                 }
                 Text("Esc to cancel")
             }
@@ -88,10 +93,13 @@ struct PickerGrid: View {
             .minimumScaleFactor(0.75)
             .frame(height: layout.footerHeight)
             .padding(.horizontal, 12)
-            .opacity(model.showsSearchField ? 0 : 1)
-            .accessibilityHidden(model.showsSearchField)
+            .opacity(model.mode == .search || model.mode == .alias ? 0 : 1)
+            .accessibilityHidden(model.mode == .search)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(model.mode != .alias)
+        .accessibilityHidden(model.mode == .alias)
+        .background(.black.opacity(model.mode == .alias ? 0.12 : 0))
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Self.panelCornerRadius))
         .overlay {
             RoundedRectangle(cornerRadius: Self.panelCornerRadius).strokeBorder(.white.opacity(Self.panelBorderOpacity), lineWidth: 1)
@@ -116,29 +124,41 @@ struct PickerGrid: View {
         let candidate = model.candidates[candidateIndex]
         let card = layout.cards[index]
         let selected = model.selected == candidateIndex
+        let aliases = (model.aliases[candidate.identity] ?? []).joined(separator: " · ")
+        let suffix = aliases.isEmpty ? "" : " — " + aliases
         return Button {
             choose(candidateIndex)
         } label: {
             Group {
                 if layout.style == .icons {
                     VStack(spacing: 4) {
-                        appIcon(candidate, size: 60)
+                        appIcon(candidate, size: aliases.isEmpty ? 60 : 46)
                         HStack(spacing: 4) {
                             Text(candidate.title).font(.system(size: 11, weight: .medium)).lineLimit(1)
                             indicators(candidate)
                         }
+                        if !aliases.isEmpty { aliasLabel(aliases) }
                     }
                 } else {
                     VStack(alignment: .leading, spacing: layout.cardInset) {
                         HStack(spacing: 6) {
                             appIcon(candidate, size: card.preview == nil ? 24 : 18)
-                            Text(candidate.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(candidate.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                                if card.preview == nil && !aliases.isEmpty { aliasLabel(aliases) }
+                            }
                             indicators(candidate)
                         }
                         .frame(maxWidth: .infinity, minHeight: layout.titleHeight, alignment: .leading)
                         if let size = card.preview {
                             thumbnail(candidate, size: size)
                                 .frame(maxWidth: .infinity)
+                                .overlay(alignment: .bottomLeading) {
+                                    if !aliases.isEmpty {
+                                        aliasLabel(aliases).padding(.horizontal, 5).padding(.vertical, 2)
+                                            .background(.regularMaterial, in: Capsule()).padding(4)
+                                    }
+                                }
                                 .accessibilityHidden(true)
                         }
                     }
@@ -148,11 +168,16 @@ struct PickerGrid: View {
             .frame(width: card.width, height: card.height)
             .modifier(CardHighlight(selected: selected))
         }
+        .opacity(model.mode == .alias && !selected ? 0.7 : 1)
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .accessibilityLabel(candidate.accessibilityLabel)
+        .accessibilityLabel(candidate.accessibilityLabel + suffix)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(candidate.title)
+        .help(candidate.title + suffix)
+    }
+
+    private func aliasLabel(_ names: String) -> some View {
+        Text(names).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
     }
 
     @ViewBuilder

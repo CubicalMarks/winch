@@ -164,6 +164,10 @@ winch alias
 winch unalias editor
 ```
 
+Bind `winch alias -prompt` to a shortcut to edit the focused window’s aliases. Type a name and press Return to save or Escape to cancel. With an empty field, Return closes the editor without assigning a name. If another window owns the name, press Return again to confirm reassignment.
+
+Click **×** on an alias to remove it immediately. With the field empty, press **Backspace** to select the last alias, **←** or **→** to move between aliases and **Backspace** again to remove the selection. **Escape** clears the selection first. Press it again to close the editor.
+
 Use `-alias NAME` wherever you can use `-id ID`. Direct focus can switch Spaces, restore a minimized window or unhide its app. Other commands keep their usual behaviour.
 
 `winch alias NAME` also accepts one distinct piped ID. An empty pipe or several matches leave the existing alias untouched and return an error.
@@ -307,17 +311,20 @@ winch-switch -style=list
 **Navigate and search**
 
 - Cycle with Tab or Shift-Tab, move with arrows, select with Return or a click, and cancel with Escape. Without `-hold`, repeated launches are ignored.
-- Type an app name or window title to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names or titles rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.
+- Type an app name, window title or alias to open search in the footer. Select results with Tab or ↑/↓. Every word must match. Exact names, titles or aliases rank first, followed by consecutive words in query order, then other word, prefix and partial matches. Ties keep picker order.
 
 With `-hold`, keep holding Command or Option and press one of these keys. Window and app actions require a visible selection and act once per press. During search these keys type normally.
 
 | Key | Action |
 | --- | --- |
 | **S** | Start searching. Release the modifier and type. |
+| **A** | Edit aliases for the selected window without switching to it. In `-app` mode this affects only the window shown. |
 | **M** | Minimize or restore the selected window. A downward chevron marks minimized windows. |
 | **H** | Hide or unhide the entire app. A slashed eye marks its hidden windows. |
 | **W** | Close the selected window. In `-app` mode, the app’s next window takes its place if available. |
 | **Q** | Quit the selected app. Winch leaves save prompts to the app. |
+
+After **A**, release the modifier and edit as in `winch alias -prompt`. Return saves and Escape cancels the entry. Back in the picker, select another window and press **Command–A** or **Option–A** using the same modifier you opened the picker with. You can also type to search, press Return to switch or Escape to dismiss.
 
 **M** and **H** keep the same card selected. Press the same key again to reverse the action. If the window is still minimized or its app is hidden, releasing the modifier dismisses the switcher without bringing it back. Use Tab or the arrow keys to select another window and switch as usual.
 

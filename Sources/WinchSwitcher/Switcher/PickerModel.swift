@@ -30,6 +30,10 @@ private struct WindowSearchField {
     }
 }
 
+enum PickerMode {
+    case held, explicit, search, alias
+}
+
 @MainActor
 final class PickerModel: ObservableObject {
     private(set) var candidates: [SwitchCandidate]
@@ -38,11 +42,12 @@ final class PickerModel: ObservableObject {
     private var removals: [SwitchAction] = []
     private var restored: Set<WindowIdentity> = []
     private(set) var fullLayout: SwitchPanelLayout
-    private var searchFields: [(WindowSearchField, WindowSearchField)] = []
+    private var searchFields: [[WindowSearchField]] = []
+    private(set) var aliases: [WindowIdentity: [String]] = [:]
     private(set) var displayedIndices: [Int]
     private(set) var layout: SwitchPanelLayout
-    @Published var isSearching: Bool
-    @Published var showsSearchField = false
+    @Published var mode: PickerMode
+    private var deferredWindows: [SwitchCandidate] = []
     @Published var query = "" {
         didSet {
             filterCandidates()
@@ -69,6 +74,10 @@ final class PickerModel: ObservableObject {
     var selectionChanged: ((WindowIdentity) -> Void)?
     var viewportChanged: (([WindowIdentity], [WindowIdentity]) -> Void)?
     private var viewport: Range<CGFloat>?
+
+    func aliasEditorFrame(size: CGSize) -> CGRect {
+        fullLayout.aliasEditorFrame(size: size, selected: selected, scrollOffset: viewport?.lowerBound ?? 0)
+    }
 
     var visibleSelection: WindowIdentity? {
         guard let position = selectedPosition else { return nil }
@@ -151,21 +160,32 @@ final class PickerModel: ObservableObject {
 
     init(
         candidates windows: [SwitchCandidate], selected: Int, area: CGRect, thumbnailWidth: CGFloat?,
-        style: SwitchStyle = .thumbnails, isSearching: Bool = true, byApplication: Bool = false
+        style: SwitchStyle = .thumbnails, mode: PickerMode = .explicit, byApplication: Bool = false
     ) {
         self.byApplication = byApplication
         let (candidates, siblings) = Self.group(windows, byApplication: byApplication)
         self.siblings = siblings
         self.candidates = candidates
         self.selected = candidates.indices.contains(selected) ? selected : 0
-        self.isSearching = isSearching
+        self.mode = mode
         let layout = SwitchPanelLayout(area: area, windows: candidates.map(\.size), thumbnailWidth: thumbnailWidth, style: style)
         self.layout = layout
         fullLayout = layout
         displayedIndices = Array(candidates.indices)
     }
 
+    func finishAlias() -> Bool {
+        mode = .explicit
+        defer { deferredWindows.removeAll() }
+        return !deferredWindows.isEmpty && appendRecovered(deferredWindows)
+    }
+
     func appendRecovered(_ windows: [SwitchCandidate]) -> Bool {
+        // A reflow would move the selected card under the editor.
+        if mode == .alias {
+            deferredWindows += windows
+            return false
+        }
         // A window seen mid-animation may now be minimized. Keep explicit restores.
         let minimized = Set(windows.filter(\.minimized).map(\.identity)).subtracting(restored)
         if !minimized.isEmpty {
@@ -209,6 +229,14 @@ final class PickerModel: ObservableObject {
         return true
     }
 
+    func updateAliases(_ names: [String: WindowIdentity]) {
+        objectWillChange.send()
+        aliases = Dictionary(grouping: names, by: \.value).mapValues { $0.map(\.key).sorted() }
+        searchFields.removeAll()
+        filterCandidates(keepSelection: true)
+        notifyViewportChanged()
+    }
+
     private func reflow() {
         searchFields.removeAll()
         fullLayout = fullLayout.reflow(windows: candidates.map(\.size))
@@ -224,19 +252,20 @@ final class PickerModel: ObservableObject {
         }
 
         if searchFields.isEmpty {
-            searchFields = candidates.map { (WindowSearchField($0.title), WindowSearchField($0.applicationName)) }
+            searchFields = candidates.map { candidate in
+                ([candidate.title, candidate.applicationName] + (aliases[candidate.identity] ?? [])).map(WindowSearchField.init)
+            }
         }
         let phrase = terms.joined(separator: " ")
         let matches = searchFields.enumerated().compactMap { index, fields -> (index: Int, phraseCost: Int, termCost: Int)? in
-            let (title, app) = fields
-            if title.text == phrase || app.text == phrase { return (index, 0, 0) }
+            if fields.contains(where: { $0.text == phrase }) { return (index, 0, 0) }
             var termCost = 0
             for term in terms {
-                let costs = [title.matchCost(for: term), app.matchCost(for: term)].compactMap { $0 }
+                let costs = fields.compactMap { $0.matchCost(for: term) }
                 guard let cost = costs.min() else { return nil }
                 termCost += cost
             }
-            let phraseCost = title.containsPhrase(terms) || app.containsPhrase(terms) ? 1 : 2
+            let phraseCost = fields.contains { $0.containsPhrase(terms) } ? 1 : 2
             return (index, phraseCost, termCost)
         }.sorted {
             ($0.phraseCost, $0.termCost, $0.index) < ($1.phraseCost, $1.termCost, $1.index)

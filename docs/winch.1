@@ -187,6 +187,19 @@ Match minimized windows.
 .Bl -tag -width Ds
 .It Cm alias
 List aliases in name order with tab-separated name, ID, application and title.
+.It Cm alias Fl prompt
+Edit aliases for the focused window.
+Return assigns a name and Escape cancels the entry.
+With an empty field, Return closes the editor without assigning a name.
+Press Return again to confirm moving a name from another window.
+Click the cross on an alias to remove it immediately.
+With an empty field, Backspace selects the last alias.
+Use Left and Right to navigate, then Backspace to remove the selection.
+Escape clears the selection before closing the editor on a second press.
+In the held winch-switch picker, press A to edit the selected window
+without switching to it, or S to search by app, title or alias.
+After editing, select another window and press the original modifier with A to edit again.
+Press Return to switch or Escape to dismiss the picker.
 .It Cm alias Ar name Op Ar target
 Name the focused window, an explicit target or one distinct piped ID.
 Empty input or several distinct IDs fail without changing the alias.

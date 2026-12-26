@@ -7,14 +7,19 @@ let pickerTransitionDuration: TimeInterval = 0.12
 
 enum SwitchHeldKey: String {
     case search = "s"
+    case alias = "a"
     case minimize = "m"
     case hide = "h"
     case close = "w"
     case quit = "q"
     case ignoreRepeat
 
-    static func action(_ character: String?, holding: Bool, searching: Bool, repeating: Bool) -> Self? {
-        guard holding, !searching, let character, let key = Self(rawValue: character.lowercased()) else { return nil }
+    static func action(_ character: String?, holding: Bool, mode: PickerMode, repeating: Bool) -> Self? {
+        guard holding, mode == .held || mode == .explicit, let character, let key = Self(rawValue: character.lowercased()) else {
+            return nil
+        }
+        // After editing, keep text entry available without enabling destructive shortcuts.
+        if mode == .explicit && key != .alias && key != .search { return nil }
         return repeating ? .ignoreRepeat : key
     }
 }
@@ -26,7 +31,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private static let keyboardFocusTimeout: DispatchTimeInterval = .milliseconds(650)
 
     // A quick modifier release can commit the selection without creating a window.
-    private(set) lazy var panel: NSPanel = makePanel()
+    private(set) lazy var panel: NSPanel = WinchPanel(frame: layout.frame, label: "Winch window switcher", delegate: self)
     private let model: PickerModel
     private let hold: SwitchHold?
     private let cycles: SwitchCycleSocket?
@@ -35,7 +40,8 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private let backingScale: CGFloat
     private let fadeDuration: TimeInterval
     private var searchField: NSSearchField?
-    private var searchTriggerKey: Int?
+    private var triggerKey: Int?
+    private var aliasPanel: NSPanel?
     private var pendingAction: SwitchAction?
     private var confirmation: Task<Void, Never>?
     private var previewSession: SwitchPreviewSession?
@@ -55,7 +61,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     ) {
         model = PickerModel(
             candidates: candidates, selected: 0, area: area, thumbnailWidth: showPreviews ? thumbnailWidth : nil,
-            style: style, isSearching: hold == nil, byApplication: byApplication)
+            style: style, mode: hold == nil ? .explicit : .held, byApplication: byApplication)
         model.advance(initialOffset)
         self.hold = hold
         self.cycles = cycles
@@ -63,23 +69,6 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         self.backingScale = backingScale
         self.fadeDuration = fadeDuration
         super.init()
-    }
-
-    private func makePanel() -> NSPanel {
-        let panel = PickerWindow(
-            contentRect: layout.frame,
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
-        )
-        panel.delegate = self
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
-        panel.animationBehavior = .none
-        panel.hidesOnDeactivate = false
-        panel.level = .modalPanel
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
-        panel.setAccessibilityLabel("Winch window switcher")
-        return panel
     }
 
     private func installContent() {
@@ -94,7 +83,6 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         host.frame = container.bounds
         host.autoresizingMask = [.width, .height]
         container.addSubview(host)
-        if model.isSearching { searchField = installSearchField(in: container) }
         panel.contentView = container
     }
 
@@ -126,7 +114,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         if fadesIn { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
         panel.makeKey()
-        if model.isSearching, let searchField { panel.makeFirstResponder(searchField) }
+        if model.mode == .explicit { focusSearchField(reveal: false) }
         if fadesIn {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = fadeDuration
@@ -174,18 +162,23 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
                     }
                     return false
                 }
-                if self.searchTriggerKey == key {
+                if self.triggerKey == key {
                     if repeats { return true }
-                    self.searchTriggerKey = nil
+                    self.triggerKey = nil
                     if type == .keyUp { return true }
                 }
                 guard type == .keyDown else { return false }
+                if repeats && (key == kVK_Return || key == kVK_ANSI_KeypadEnter || key == kVK_Escape) { return true }
+                guard self.aliasPanel == nil else { return false }
                 if let hold = self.hold,
                     let action = SwitchHeldKey.action(
-                        character, holding: flags.contains(hold.modifier), searching: self.model.isSearching, repeating: repeats)
+                        character, holding: flags.contains(hold.modifier), mode: self.model.mode, repeating: repeats)
                 {
                     switch action {
-                    case .search: self.beginHeldSearch(key: key)
+                    case .search:
+                        self.triggerKey = key
+                        self.focusSearchField(reveal: true)
+                    case .alias: self.beginAlias(key: key)
                     case .close, .quit, .minimize, .hide:
                         if let request = self.model.request(for: action) { self.perform(request) }
                     case .ignoreRepeat: break
@@ -199,7 +192,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         let releaseTimer = hold.map { hold in
             cycles?.monitor { [weak self] in
                 guard let self, !self.finished else { return }
-                if self.model.isSearching || modifierFlags().contains(hold.modifier) {
+                if self.model.mode != .held || modifierFlags().contains(hold.modifier) {
                     self.drainCycles()
                 } else {
                     self.finishHeldSelection()
@@ -209,7 +202,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             // physical state occasionally in case AppKit misses that event.
             let timer = Timer(timeInterval: Self.modifierReleasePollInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, !self.model.isSearching else { return }
+                    guard let self, self.model.mode == .held else { return }
                     if !modifierFlags().contains(hold.modifier) { self.finishHeldSelection() }
                 }
             }
@@ -231,17 +224,18 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.finished else { return }
             // The modifier can be released while AppKit creates the panel.
-            if let hold = self.hold, !self.model.isSearching, !modifierFlags().contains(hold.modifier) {
+            if let hold = self.hold, self.model.mode == .held, !modifierFlags().contains(hold.modifier) {
                 self.finishHeldSelection()
                 return
             }
             self.preparePreviews()
             self.previewSession?.start()
             if showPanel {
+                if let aliases = try? Desktop.aliases() { self.model.updateAliases(aliases) }
                 self.installContent()
                 self.presentPanel()
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardFocusTimeout) { [weak self] in
-                    guard let self, !self.finished, !self.panel.isKeyWindow else { return }
+                    guard let self, !self.finished, !self.panel.isKeyWindow, self.aliasPanel?.isKeyWindow != true else { return }
                     self.focusFailed = true
                     self.finish(nil, animated: false)
                 }
@@ -253,8 +247,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     }
 
     func appendRecovered(_ windows: [SwitchCandidate]) {
-        guard !finished, model.appendRecovered(windows) else { return }
-        refreshLayout()
+        if !finished, model.appendRecovered(windows) { refreshLayout() }
     }
 
     private func perform(_ action: SwitchAction) {
@@ -326,6 +319,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        if aliasPanel != nil, notification.object as? NSWindow === panel { return }
         finish(nil, animated: false)
     }
 
@@ -345,11 +339,12 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
 
     private func drainCycles() {
         guard let cycles else { return }
-        model.advance(cycles.drain())
+        let offset = cycles.drain()
+        if aliasPanel == nil { model.advance(offset) }
     }
 
     private func finishHeldSelection() {
-        guard !finished, !model.isSearching else { return }
+        guard !finished, model.mode == .held else { return }
         switch pendingAction {
         case .minimize, .hide:
             // Keep the socket drained while the release timer waits for confirmation.
@@ -360,24 +355,53 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         }
     }
 
-    private func beginHeldSearch(key: Int) {
+    private func beginAlias(key: Int) {
+        guard pendingAction == nil, let target = model.visibleSelection else { return }
+        triggerKey = key
+        model.mode = .alias
+        let editor = AliasEditor(target: target, title: model.candidates[model.selected].title, onChange: model.updateAliases) {
+            [weak self] in
+            guard let self, !self.finished else { return }
+            self.dismissAlias()
+            if self.model.finishAlias() { self.refreshLayout() }
+            self.panel.makeKey()
+            self.focusSearchField(reveal: false)
+        }
+        let child = WinchPanel(label: "Window alias", delegate: self)
+        aliasPanel = child
+        editor.present(in: child, over: model.aliasEditorFrame(size: editor.bounds.size))
+        panel.addChildWindow(child, ordered: .above)
+        child.makeKey()
+        if !child.isKeyWindow {
+            focusFailed = true
+            finish(nil, animated: false)
+        }
+    }
+
+    private func dismissAlias() {
+        guard let child = aliasPanel else { return }
+        child.delegate = nil
+        panel.removeChildWindow(child)
+        child.orderOut(nil)
+        aliasPanel = nil
+    }
+
+    private func focusSearchField(reveal: Bool) {
         guard let container = panel.contentView else { return }
-        searchTriggerKey = key
-        model.isSearching = true
-        let search = installSearchField(in: container)
+        let search = searchField ?? installSearchField(in: container)
         searchField = search
-        revealSearchField(search)
+        if reveal { revealSearchField(search) }
         panel.makeFirstResponder(search)
     }
 
     private func revealSearchField(_ field: NSSearchField) {
-        guard !model.showsSearchField else { return }
-        model.showsSearchField = true
+        guard model.mode != .search else { return }
+        model.mode = .search
         field.alphaValue = 1
     }
 
     private func handle(key: Int, shiftHeld: Bool) -> Bool {
-        if model.isSearching, let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
+        if model.mode != .held, let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
             if editor.hasMarkedText() { return false }
             if !model.query.isEmpty, key == kVK_LeftArrow || key == kVK_RightArrow { return false }
         }
@@ -399,6 +423,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
     private func finish(_ index: Int?, animated: Bool = true) {
         guard !finished else { return }
         finished = true
+        dismissAlias()
         confirmation?.cancel()
         // Releasing the modifier while the app is closing must not refocus it.
         let index = index.flatMap { pendingAction?.includes(model.candidates[$0].identity) == true ? nil : $0 }
@@ -448,8 +473,4 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             NSApp.postEvent(event, atStart: true)
         }
     }
-}
-
-private final class PickerWindow: NSPanel {
-    override var canBecomeKey: Bool { true }
 }

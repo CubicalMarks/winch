@@ -56,7 +56,11 @@ struct SwitchCommand: Equatable {
           M and H keep the same card selected. Press again to reverse.
           Releasing the modifier leaves it hidden or minimized.
           W can close windows on other Spaces without switching to them.
-          Type to search by app or title. With -hold, press S first, then
+          With -hold, A edits aliases for the selected window. Release the
+          modifier, then Return saves or Escape cancels back to the picker.
+          Return on an empty field goes back without assigning a name.
+          Select another window and press the same modifier with A to edit again.
+          Type to search by app, title or alias. With -hold, press S first, then
           release the modifier and type. Selecting a minimized window restores it.
         """
 
