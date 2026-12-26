@@ -19,6 +19,7 @@ enum SwitcherDismissal: String, CaseIterable {
     case search
     case commandSearch
     case optionSearch
+    case optionAlias
     case releaseEvent
     case releasePoll
     case releaseDuringStartup
@@ -27,7 +28,7 @@ enum SwitcherDismissal: String, CaseIterable {
     var hold: SwitchHold? {
         switch self {
         case .escape, .search: nil
-        case .optionSearch: .option
+        case .optionSearch, .optionAlias: .option
         default: .command
         }
     }
@@ -36,7 +37,7 @@ enum SwitcherDismissal: String, CaseIterable {
 }
 
 private let lifecycleCases = SwitcherDismissal.allCases.filter {
-    !$0.searches || ProcessInfo.processInfo.environment[showPanelKey] == "1"
+    (!$0.searches && $0 != .optionAlias) || ProcessInfo.processInfo.environment[showPanelKey] == "1"
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["WINCH_TEST_SWITCHER"] == "1"), .serialized, arguments: lifecycleCases)
@@ -47,6 +48,9 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
     try files.createDirectory(at: directory, withIntermediateDirectories: false)
     var jobs: [String] = []
     defer {
+        if let failure = try? String(contentsOf: directory.appendingPathComponent("failure"), encoding: .utf8) {
+            Issue.record("Picker fixture failed: \(failure)")
+        }
         for job in jobs {
             try? launchctl(["remove", job])
         }
@@ -107,7 +111,7 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
         }
         try waitFor("Only the picker must remain before dismissal.") { pids.filter(isRunning) == [winnerPID] }
         let heldSelection = 2 + fixtureCount - 1 + livePressCount
-        let expected = dismissal.searches ? 7 : dismissal.hold == nil ? 0 : heldSelection
+        let expected = dismissal.searches ? 7 : dismissal.hold == nil ? 0 : heldSelection + (dismissal == .optionAlias ? 1 : 0)
         if dismissal.hold != nil {
             try waitFor("The socket must advance the selection before Command is released.") {
                 (try? winner.read("selection")) == String(heldSelection)
@@ -157,6 +161,14 @@ func switcherBackgroundLifecycle(dismissal: SwitcherDismissal) throws {
 }
 
 final class SwitcherFixtureTests: XCTestCase {
+    // launchctl runs these assertions in another process. Report them to the parent test.
+    override func record(_ issue: XCTIssue) {
+        super.record(issue)
+        if let directory = ProcessInfo.processInfo.environment[directoryKey] {
+            try? issue.compactDescription.write(toFile: directory + "/failure", atomically: true, encoding: .utf8)
+        }
+    }
+
     func testBackgroundPicker() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let directory = environment[directoryKey], let index = environment[indexKey].flatMap(Int.init),
@@ -253,6 +265,8 @@ private struct PickerFixture: Sendable {
             area: screen.visibleFrame, windows: candidates.map(\.size), thumbnailWidth: nil, style: style
         ).frame
         var observedSelection: Int?
+        enum AliasStep { case open, emptyReturn, reopen, cancel, confirm }
+        var aliasStep = AliasStep.open
         var typedSearch = false
         var sentSearchTrigger = false
         var releasedSearchModifier = false
@@ -268,14 +282,16 @@ private struct PickerFixture: Sendable {
                 ) {
                     guard
                         let event = NSEvent.keyEvent(
-                            with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                            with: type, location: .zero, modifierFlags: flags, timestamp: 0,
+                            windowNumber: app.keyWindow?.windowNumber ?? panel.windowNumber, context: nil,
                             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(key)
                         )
                     else { return }
                     app.postEvent(event, atStart: false)
                 }
                 let visible = app.windows.filter(\.isVisible)
-                guard app.isRunning, !showPanel || panel.isKeyWindow else { return false }
+                let editingAlias = app.keyWindow?.contentView is AliasEditor && app.keyWindow?.parent === panel
+                guard app.isRunning, !showPanel || panel.isKeyWindow || editingAlias else { return false }
                 if !exists("opened") {
                     let presentationMatches = showPanel ? visible.count == 1 && visible.first === panel : visible.isEmpty
                     if showPanel {
@@ -297,7 +313,33 @@ private struct PickerFixture: Sendable {
                     }
                 }
                 guard dismissal != .releasePoll, exists("dismiss") else { return false }
-                if dismissal.searches {
+                if dismissal == .optionAlias {
+                    switch aliasStep {
+                    case .open, .reopen:
+                        guard panel.isKeyWindow else { return false }
+                        if aliasStep == .reopen { post(kVK_Tab, characters: "\t") }
+                        post(kVK_ANSI_A, characters: "a", flags: .option)
+                        aliasStep = aliasStep == .open ? .emptyReturn : .cancel
+                    case .emptyReturn, .cancel:
+                        guard editingAlias else { return false }
+                        XCTAssertTrue(panel.isVisible && framesMatch(panel.frame, expectedFrame))
+                        post(kVK_Option, characters: "", type: .flagsChanged)
+                        releasedSearchModifier = true
+                        if aliasStep == .emptyReturn {
+                            post(kVK_Return, characters: "\r")
+                            aliasStep = .reopen
+                        } else {
+                            post(kVK_Escape, characters: "\u{1B}")
+                            aliasStep = .confirm
+                        }
+                    case .confirm:
+                        guard panel.isKeyWindow else { return false }
+                        XCTAssertEqual(panel.contentView?.subviews.filter { $0 is NSSearchField }.count, 1)
+                        post(kVK_Return, characters: "\r")
+                        return true
+                    }
+                    return false
+                } else if dismissal.searches {
                     if let hold = dismissal.hold, !releasedSearchModifier {
                         if !sentSearchTrigger {
                             post(kVK_ANSI_S, characters: "s", flags: hold.modifier)

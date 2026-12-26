@@ -22,7 +22,9 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Control–Option–Backspace | Undo the last window change |
 | Control–Option–Z | Toggle Zen. Press again to restore the other windows |
 
-While the switcher is open, keep holding Command or Option. Press **M** to minimize or restore the selected window, **H** to hide or unhide its app, **W** to close the window or **Q** to quit the app. Press **S** to search instead. These keys work inside the switcher without extra bindings.
+While the switcher is open, keep holding Command or Option. Press **M** to minimize or restore the selected window, **H** to hide or unhide its app, **W** to close the window or **Q** to quit the app. Press **S** to search by app, title or alias. Press **A** to edit the selected window’s aliases, then release the modifier. Return saves and Escape cancels the entry. Both return to the picker. To edit another window, select it and press **Command–A** or **Option–A** with the original modifier. These keys work inside the switcher without extra bindings.
+
+To edit aliases directly on the focused window, add a shortcut such as `ctrl + cmd - a : winch alias -prompt`.
 
 The Shift bindings use `winch-switch -reverse`. If your existing config binds Shift–Command–Tab to `winch focus last`, move that command to Control–Command–Return or another shortcut before using the new binding.
 

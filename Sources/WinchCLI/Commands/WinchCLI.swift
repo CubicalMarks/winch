@@ -43,9 +43,13 @@ enum WinchEntryPoint {
                     spaces: spaces, includeInactive: query.includeInactive, pid: query.pid, matchesApplication: query.matchesApplication)
                 return try query.run(windows)
             }
-            if arguments == ["alias"] {
+            if arguments == ["alias"] || arguments == ["alias", "-prompt"] {
                 guard accessibility(true) else { throw WinchError(permissionMessage) }
-                try WindowAlias.list()
+                if arguments.count == 2 {
+                    try AliasEditor.prompt()
+                } else {
+                    try WindowAlias.list()
+                }
                 return 0
             }
             if arguments == ["id"] || arguments == ["focused"] {
@@ -55,7 +59,7 @@ enum WinchEntryPoint {
                 return 0
             }
             if arguments.first == "unalias" || arguments.first == "id" {
-                guard arguments.count == 2, WindowAlias.valid(arguments[1]) else {
+                guard arguments.count == 2, AliasEdit.valid(arguments[1]) else {
                     throw WinchError(CommandHelp.usageError(arguments.first))
                 }
                 let name = arguments[1]

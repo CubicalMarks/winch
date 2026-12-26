@@ -58,7 +58,7 @@ extension Desktop {
             guard errno == EWOULDBLOCK else { throw WinchError("Could not acquire the window geometry lock.") }
             if ContinuousClock.now >= deadline {
                 if skipIfBusy { return }
-                throw WinchError("Another Winch command is in progress.")
+                throw WinchError.windowLockBusy
             }
             Thread.sleep(forTimeInterval: 0.002)
         }

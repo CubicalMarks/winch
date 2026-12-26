@@ -72,7 +72,7 @@ enum CommandHelp: String, CaseIterable {
         case .list: "winch list [-json] [FILTERS]"
         case .find: "winch find [FILTERS]"
         case .focused: "winch focused"
-        case .alias: "winch alias [NAME [-id ID | -alias NAME | -focused]]"
+        case .alias: "winch alias [-prompt | NAME [-id ID | -alias NAME | -focused]]"
         case .unalias: "winch unalias NAME"
         case .id: "winch id [NAME]"
         case .inspect: "winch inspect [-json] [-id ID | -alias NAME | -focused]"
@@ -202,6 +202,13 @@ enum CommandHelp: String, CaseIterable {
                 """
         case .alias, .unalias:
             details = """
+                winch alias -prompt edits aliases for the focused window.
+                Return assigns a name or closes the editor if the field is empty.
+                Click × to remove an alias.
+                With an empty field, Backspace selects the last alias.
+                Left and Right navigate. Backspace removes the selected alias.
+                Escape clears the selection or closes the editor.
+                Press Return again to confirm reassignment.
                 winch alias NAME saves the focused window or one piped ID.
                 Use letters, numbers, dots, underscores or hyphens. No leading hyphen.
                 Reuse a name to replace it. Aliases last for this login session.
