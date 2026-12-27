@@ -24,6 +24,8 @@ function nextFrame(command, frame) {
     case 'snap left': return { x: 0, y: 0, width: 800, height: 900 }
     case 'snap right': return { x: 800, y: 0, width: 800, height: 900 }
     case 'snap fill': return { x: 0, y: 0, width: 1600, height: 900 }
+    case 'geometry -x 10% -y 10% -w 80% -h 80%': return { x: 160, y: 90, width: 1280, height: 720 }
+    case 'geometry -right 20 -bottom 20 -w 800 -h 600': return { x: 780, y: 280, width: 800, height: 600 }
     case 'move center': return { ...frame, x: (1600 - width) / 2, y: (900 - height) / 2 }
     case 'move edge left': return { ...frame, x: 0 }
     case 'move edge right': return { ...frame, x: 1600 - width }
@@ -83,7 +85,8 @@ function render() {
     } else if (command === 'undo') {
       button.disabled = history.length === 1
     } else {
-      button.classList.toggle('current', command.startsWith('snap ') && promptText.textContent === 'winch ' + command)
+      const preset = command.startsWith('snap ') || command.startsWith('geometry ')
+      button.classList.toggle('current', preset && promptText.textContent === 'winch ' + command)
       const next = nextFrame(command, current)
       button.disabled = Object.keys(current).every(key => current[key] === next[key])
     }
@@ -183,8 +186,8 @@ const samples = [
   { app: 'TextEdit', title: 'README.md', icon: 'T', art: 'paper', space: 1 },
   { app: 'Safari', title: 'Winch docs', icon: 'S', art: 'web', space: 1 },
   { app: 'Finder', title: 'Projects', icon: 'F', art: 'files', space: 1 },
-  { app: 'Xcode', title: 'main.swift', icon: 'X', art: 'editor', space: 2 },
-  { app: 'Terminal', title: 'swift test', icon: '>_', art: 'shell', space: 2 },
+  { app: 'Xcode', title: 'main.swift', alias: 'editor', icon: 'X', art: 'editor', space: 2 },
+  { app: 'Terminal', title: 'swift test', alias: 'build', icon: '>_', art: 'shell', space: 2 },
 ]
 let front = samples[0]
 let results = []
@@ -204,7 +207,7 @@ function highlight(index) {
 function showPicker() {
   const words = search.value.toLowerCase().trim().split(/\s+/)
   results = samples.filter(item => {
-    const name = (item.app + ' ' + item.title).toLowerCase()
+    const name = [item.app, item.title, item.alias].join(' ').toLowerCase()
     return (allSpaces.checked || item.space === front.space) && words.every(word => name.includes(word))
   })
   matches.className = style
@@ -216,7 +219,7 @@ function showPicker() {
   }
   for (const item of results) {
     const card = document.createElement('button')
-    card.setAttribute('aria-label', item.app + ', ' + item.title)
+    const description = [item.app, item.title]
     card.className = item.art
     const preview = document.createElement('span')
     preview.className = 'mini'
@@ -228,9 +231,16 @@ function showPicker() {
       badge.className = 'space-number'
       badge.textContent = item.space
       label.append(badge)
-      card.setAttribute('aria-label', item.app + ', ' + item.title + ', desktop ' + item.space)
+      description.push('desktop ' + item.space)
     }
     card.append(preview, label)
+    if (item.alias) {
+      const alias = document.createElement('code')
+      alias.textContent = item.alias
+      card.append(alias)
+      description.push('alias ' + item.alias)
+    }
+    card.setAttribute('aria-label', description.join(', '))
     card.addEventListener('click', () => closePicker(item))
     matches.append(card)
   }

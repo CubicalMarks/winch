@@ -422,13 +422,17 @@ footer .brand { font-size: 24px }
   display: grid;
   grid-template-rows: 1fr auto;
   align-items: center;
-  min-height: 310px;
+  aspect-ratio: auto;
+  min-height: clamp(360px, 34vw, 440px);
   width: 100%;
   padding: 4%;
   gap: 14px;
   container-type: inline-size;
 }
 #matches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
+#matches:not(.list) button { align-content: start }
+#matches code { font-size: .9em; border: 1px solid; border-radius: 4px; padding: 1px 5px }
+#matches.list code { margin-left: auto }
 :is(#matches, #shortcut-picker) button {
   border: 2px solid transparent;
   background: #102d21;
@@ -485,7 +489,7 @@ footer .brand { font-size: 24px }
 @media (max-width: 520px) {
   .demo-tabs button { padding-inline: 2px; font-size: clamp(12px, 3.5vw, 16px) }
   :is(#matches, #shortcut-picker) button { padding: 5px 2px }
-  .picker-screen { aspect-ratio: auto; min-height: 250px; padding: 3% }
+  .picker-screen { min-height: 280px; padding: 3% }
   .picker-options { gap: 12px; margin-block: 18px }
 }
 
@@ -512,9 +516,12 @@ kbd {
   padding-inline: 5px;
 }
 .bindings button:active kbd { transform: translateY(2px); border-bottom-width: 1px }
-#commands #hotkeys-panel { row-gap: 48px }
-.editor-preview { justify-self: center; width: min(100%, 480px); cursor: zoom-in }
-.editor-preview img { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 18px #0003) }
+#commands :is(#switcher-panel, #hotkeys-panel) { row-gap: 48px }
+.screenshot { display: block; width: min(100%, 480px); margin-inline: auto; cursor: zoom-in }
+.switcher-shot { width: min(100%, 772px) }
+.alias-shot { width: min(100%, 360px) }
+#reference .screenshot { margin-bottom: 36px }
+.screenshot img { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 18px #0003) }
 .binding-preview { display: grid; gap: 10px; padding: 18px; font-size: clamp(13px, 1.15vw, 16px) }
 .binding-preview span { font: 13px var(--mono); color: #b7c8b3 }
 .binding-preview code { color: var(--lime); overflow-wrap: anywhere }
@@ -532,8 +539,8 @@ kbd {
   container-type: inline-size;
 }
 @media (max-width: 800px) {
-  #commands #hotkeys-panel { padding-top: 24px; gap: 18px }
-  .editor-intro { margin-top: 18px }
+  #commands :is(#switcher-panel, #hotkeys-panel) { padding-top: 24px; gap: 18px }
+  .demo-intro { margin-top: 18px }
   #hotkeys-panel h2 { margin-block: 14px }
   #hotkeys-panel p { margin-bottom: 12px }
   #hotkeys-panel .label { display: none }

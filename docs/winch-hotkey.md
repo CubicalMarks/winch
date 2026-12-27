@@ -1,6 +1,6 @@
 # winch-hotkey
 
-`winch-hotkey` is a macOS global shortcut listener. Each binding runs a shell command, so you can use it to start apps, run scripts, or call [Winch’s window commands](../README.md#use). The [Winch installer](../README.md#install) includes it.
+The [Winch installer](../README.md#install) includes `winch-hotkey`, a global macOS shortcut listener. Each shortcut runs a shell command to launch an app, run a script or call [Winch’s window commands](../README.md#use).
 
 ## Configuration
 
@@ -22,19 +22,21 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Control–Option–Backspace | Undo the last window change |
 | Control–Option–Z | Toggle Zen. Press again to restore the other windows |
 
-While the switcher is open, keep holding Command or Option. Press **M** to minimize or restore the selected window, **H** to hide or unhide its app, **W** to close the window or **Q** to quit the app. Press **S** to search by app, title or alias. Press **A** to edit the selected window’s aliases, then release the modifier. Return saves and Escape cancels the entry. Both return to the picker. To edit another window, select it and press **Command–A** or **Option–A** with the original modifier. These keys work inside the switcher without extra bindings.
+In the switcher, hold Command or Option. **M** minimizes or restores the selected window, **H** hides or shows its app, **W** closes the window and **Q** quits the app. No extra bindings are needed.
+
+Press **S** to search by app, title or alias, or **A** to edit aliases. Release the modifier before typing. In the alias editor, Return saves and Escape cancels. Both return to the picker. To edit another window, select it and press **Command–A** or **Option–A** with the original modifier.
 
 To edit aliases directly on the focused window, add a shortcut such as `ctrl + cmd - a : winch alias -prompt`.
 
-The Shift bindings use `winch-switch -reverse`. If your existing config binds Shift–Command–Tab to `winch focus last`, move that command to Control–Command–Return or another shortcut before using the new binding.
+Shift bindings use `winch-switch -reverse`. If Shift–Command–Tab already runs `winch focus last`, move it to Control–Command–Return or another shortcut first.
 
-The starter shortcuts use `-smooth` for snapping, centering, filling the display and undo. Arrow keys move and resize windows immediately. Remove `-smooth` from any binding to make it instant.
+Starter bindings use `-smooth` for snapping, centering, filling the display and undo. Remove it for instant changes. Arrow keys already move and resize instantly.
 
 **Fn–Control–Arrows override [macOS window tiling](https://support.apple.com/guide/mac-help/mchl9674d0b0/mac).** To keep native tiling, or if your keyboard handles Fn internally, replace `fn` with `shift` in the four resize bindings. If you use Control–Option for VoiceOver, remap those shortcuts before starting the listener.
 
-Create `$XDG_CONFIG_HOME/winch/hotkeys.conf`, using `~/.config/winch/hotkeys.conf` when `XDG_CONFIG_HOME` is unset or empty. The listener uses the first readable file, starting with the user config and then searching `XDG_CONFIG_DIRS` in order. The system default is `/etc/xdg`. Relative XDG paths are ignored. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
+Create `$XDG_CONFIG_HOME/winch/hotkeys.conf` or, if `XDG_CONFIG_HOME` is empty or unset, `~/.config/winch/hotkeys.conf`. The first readable file wins. Winch checks the user config first, then `XDG_CONFIG_DIRS` in order (default `/etc/xdg`). It ignores relative XDG paths. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
 
-For manual setup, download the [default config](examples/hotkeys.conf) to `~/Downloads`, then copy it into your user config directory and edit the bindings to suit your keyboard. The copy command preserves an existing file.
+For manual setup, download the [default config](examples/hotkeys.conf) to `~/Downloads`, copy it as shown and customize the bindings. The copy preserves existing files.
 
 ```sh
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/winch"
@@ -42,7 +44,7 @@ mkdir -p "$config_dir"
 cp -n "$HOME/Downloads/hotkeys.conf" "$config_dir/hotkeys.conf"
 ```
 
-Check the bindings and shell syntax, then start the listener from your desktop session. If the listener needs Accessibility or Input Monitoring access, it asks macOS to prompt for it. Run the listener again after granting access.
+Check bindings and shell syntax, then start the listener from your desktop session. If prompted, grant Accessibility or Input Monitoring access and start it again.
 
 ```sh
 winch-hotkey -check
@@ -51,27 +53,29 @@ winch-hotkey
 
 Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the foreground listener with Control–C, and restart it after editing the config.
 
-- Write a binding as `modifier + modifier - key : command` or `key : command` for a key without modifiers. Use `cmd`, `alt`, `ctrl`, `shift`, or `fn`. Fn requires a keyboard that reports Fn presses to macOS. Standard key names include letters, digits, arrows, function keys, `tab`, `space`, and `return`. Letters and digits use physical ANSI key positions. You can also use hexadecimal keycodes such as `0x30` for Tab.
+- Use `modifier + modifier - key : command` or `key : command`. Modifiers are `cmd`, `alt`, `ctrl`, `shift` and `fn`. Your keyboard must report Fn to macOS for `fn` to work. Keys include letters and digits (physical ANSI positions), arrows, function keys, `tab`, `space` and `return`. Hexadecimal keycodes also work, such as `0x30` for Tab.
 - Each matched press starts a command. Holding the shortcut repeats it at the macOS key-repeat rate. Config errors include the file and line number.
 - Commands run asynchronously with `/bin/sh -c`, inherit the listener's environment and working directory, and get empty stdin. Keep `winch` and `winch-switch` on the listener's `PATH` or use absolute executable paths.
 
 ## Edit shortcuts
 
-Choose **Edit shortcuts** in Winch.app or run `winch-hotkey -edit`. Opening the same config again brings its window forward and keeps unsaved edits. You can open different configs in separate windows. Click a row to edit it, use its switch to enable or disable it, or hover over it to reveal the duplicate and remove buttons. If two commands share a shortcut, enabling one offers to disable the other. Disabling a binding comments it out with `#`. Comments, blank lines and untouched bindings keep their formatting.
+Choose **Edit shortcuts** in Winch.app or run `winch-hotkey -edit`. Each config opens in its own window. Reopening a config brings its window forward with unsaved edits intact.
 
-Use **↑** and **↓** to select a shortcut, **Return** to edit it, and **Space** to enable or disable it. Press **⌘N** to add a shortcut, **⌘D** to duplicate the selected shortcut, or **⌘⌫** to remove it. Changes stay in the editor until you save. Press **⌘F** to search. From the search field, press **↓** to select the first result or **Return** to edit it.
+Click a row to edit, toggle its switch to enable or disable, or hover to duplicate or remove it. Enabling a conflicting shortcut offers to disable the other binding. Disabling adds `#`. Comments, blank lines and untouched bindings keep their formatting.
 
-Adding or duplicating a shortcut starts recording automatically. To change an existing shortcut, click its keycaps in the editor. The keycaps light up as you type. Release the key to accept it. Escape, clicking elsewhere or switching away cancels recording and keeps the previous binding. Recording requires Accessibility access. To enter a binding without recording, copy text such as `ctrl + alt - 1`, then right-click the keycaps and choose **Paste Shortcut**.
+Select with **↑** and **↓**, edit with **Return** and toggle with **Space**. Use **⌘N** to add, **⌘D** to duplicate and **⌘⌫** to remove. Edits stay in the editor until you save. Press **⌘F** to search, then **↓** to select the first result or **Return** to edit it.
 
-Choose an action and adjust its options while watching the generated command. Select **Shell command** to edit the command directly. Commands the controls cannot reproduce exactly open as shell commands.
+New and duplicated shortcuts start recording automatically. Click an existing shortcut’s keycaps to record again. Keys light up as you press them. Release to accept. Escape, clicking elsewhere or switching away keeps the old binding. Recording requires Accessibility. To skip recording, copy a binding like `ctrl + alt - 1`, right-click the keycaps and choose **Paste Shortcut**.
+
+Adjust an action’s options to see the generated command. Choose **Shell command** to edit it directly. Commands the controls can’t reproduce exactly open in this mode.
 
 Use **Tools → Key Inspector** to try a key combination without assigning it.
 
-**Save** (⌘S) checks for duplicate shortcuts and shell syntax errors, requires at least one enabled shortcut and checks for external edits before replacing the file. **Save & Reload** (⇧⌘S) also restarts the registered login listener when it uses this executable and file. Restart a foreground listener manually.
+**Save** (⌘S) requires an enabled shortcut and checks for duplicates, shell syntax errors and external edits before replacing the file. **Save & Reload** (⇧⌘S) also restarts a registered login listener using this executable and config. Restart foreground listeners manually.
 
 Press **E** in `winch-manage` or run `winch-hotkey -edit-cli` to open the config in `$EDITOR`. If it’s unset or blank, Winch tries `$VISUAL`, then `vi`. After saving, choose **Reload shortcuts** or run `winch-hotkey -reload` to check the file and restart a registered listener.
 
-Both editors use the login agent’s file when installed, otherwise the shell’s XDG search path. To work on another file, supply its path explicitly.
+Both editors use the installed login agent’s file or fall back to the shell’s XDG search path. To override it, specify a path.
 
 ```sh
 winch-hotkey -edit -config ./hotkeys.conf
@@ -80,13 +84,13 @@ winch-hotkey -edit-cli -config ./hotkeys.conf
 
 ## Identify a shortcut
 
-- `winch-hotkey -watch` opens the key inspector. Hold modifiers to see them light up, then press a key. The full shortcut stays visible after release. Click the copy button to copy the binding. A checkmark confirms the copy. Clicking away pauses inspection.
+- `winch-hotkey -watch` opens the key inspector. Hold modifiers to see them light up, then press a key. The shortcut stays visible after release. Click the copy button for the binding. A checkmark confirms it. Clicking away pauses inspection.
 
   ![Key inspector showing Shift–Command–Tab as 0x30 and shift + cmd - tab.](../website/key-inspector.png)
 
-- `winch-hotkey -watch-cli` stays in the foreground terminal. Run it directly in a focused local terminal with Accessibility access. A click ends the test. If you switch windows, the next key passes through and ends the test.
+- Run `winch-hotkey -watch-cli` directly in a focused local terminal. A click ends the test. After a window switch, the next key passes through and ends the test.
 
-Both modes require Accessibility access and intercept shortcuts while focused. They print the physical key code and binding to standard output, separated by a tab. Copy the second column into your config and add a command.
+Both modes require Accessibility and intercept shortcuts while focused. They print the physical key code and binding to stdout, separated by a tab. Copy the second column into your config and add a command.
 
 ```text
 0x30	tab
@@ -97,11 +101,11 @@ Press Escape to finish. Control–C also exits in terminal mode. Watch mode igno
 
 ## Start at login with launchd
 
-If you opted into login startup during installation, skip the manual setup below. The installer checks your bindings before loading the agent. Grant the listener its own permissions if prompted. Setup checks automatically for about a minute. Press Return to finish early without stopping the listener. If shortcuts already work, you can ignore an unconfirmed status. Open Winch.app again to manage startup or reload shortcuts. The login agent is associated with Winch.app and searches its bundled tools first, even if you skipped command links.
+If you enabled startup during installation, skip manual setup. The installer checks bindings before loading the agent. Grant the listener its own permissions if prompted. Setup waits about a minute. Return finishes early without stopping the listener. If shortcuts work, ignore an unconfirmed status. Reopen Winch.app to manage startup or reload shortcuts. The agent is associated with Winch.app and searches its bundled tools first, even without command links.
 
-The LaunchAgent uses the `Interactive` process type for keyboard handling. It starts at login. With `KeepAlive` enabled, launchd restarts the listener after any exit, including `pkill`, and throttles rapid launches to one every 10 seconds. To stop it, use **Manage startup** in Winch.app or unload the job with `launchctl bootout`. Setup preserves existing plists. To adopt these settings on an older installation, remove and re-enable the agent in **Manage startup** after updating Winch. Back up any custom plist first.
+The LaunchAgent starts at login with the `Interactive` process type for keyboard handling. With `KeepAlive`, launchd restarts it after any exit, including `pkill`, at most once every 10 seconds. Stop it with **Manage startup** in Winch.app or `launchctl bootout`. Setup preserves existing plists. To adopt these settings after updating an older installation, back up any custom plist, then remove and re-enable the agent in **Manage startup**.
 
-If the agent starts with missing, empty or invalid bindings, it waits for a corrected file. It checks once a second and retries validation when the file or its contents change. If the shell validator fails to start or is interrupted by a signal, the agent logs the failure once and retries every 10 seconds, even without edits. If access is missing or revoked, it waits for Accessibility or Input Monitoring and reads the latest config when access returns. Setup can close while the listener waits. An active listener keeps its current bindings until you reload or restart it.
+If bindings are missing, empty or invalid at startup, the agent checks once a second and retries validation when the file or contents change. If the shell validator can’t start or a signal interrupts it, the agent logs once and retries every 10 seconds even without edits. For missing or revoked Accessibility or Input Monitoring access, it waits and reads the latest config when access returns. You can close setup while it waits. Active listeners keep their bindings until reload or restart.
 
 After checking your bindings, download the [example plist](examples/io.github.cubicalmarks.winch-hotkey.plist). Replace every `/Users/yourname` with your home directory and save the file as `~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist`. For a bundled install, set the first `ProgramArguments` entry to the full path to `Winch.app/Contents/MacOS/winch-hotkey` in your installation, prepend that executable’s directory to the agent’s `PATH` and add the string `io.github.cubicalmarks.winch-hotkey` under `AssociatedBundleIdentifiers`. If you use a custom config directory, add `XDG_CONFIG_HOME` to the plist’s `EnvironmentVariables`.
 
@@ -112,23 +116,23 @@ mkdir -p "$HOME/.local/state/winch"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist"
 ```
 
-Use `winch-hotkey -config-path` to find the shortcut file even when it needs repair. Without a login agent, this uses your shell’s XDG settings. Use `winch-hotkey -check-agent PLIST` to check the target executable, arguments and bindings before registering a plist.
+`winch-hotkey -config-path` locates even a broken config, using the shell’s XDG settings if no login agent exists. Before registration, `winch-hotkey -check-agent PLIST` checks the executable, arguments and bindings.
 
 Run `winch-hotkey -status` to check the login listener. It prints `unloaded` when the job is unregistered, `stopped` when it has no process, `starting` while waiting for confirmation, `waiting-validator` while retrying the shell check, `waiting-config` or `waiting-permission` while the listener needs your attention, and `active` when shortcuts are ready.
 
-The installer restarts a registered agent on updates. After editing an active listener’s bindings, use the same restart command. It checks the config specified by the agent before requesting a restart. Invalid bindings leave the running listener in place.
+Updates restart registered agents. After editing bindings, run the same restart command below. It validates the agent’s config first, leaving the listener running if validation fails.
 
 ```sh
 winch-hotkey -reload
 ```
 
-Check `~/.local/state/winch/hotkey.log` for configuration errors or missing permissions. The login agent checks the log at startup and once an hour. If the file exceeds 128 KiB, Winch clears it and continues logging to the same file.
+Check `~/.local/state/winch/hotkey.log` for config or permission errors. At startup and hourly, the login agent clears the file if it exceeds 128 KiB and continues logging there.
 
 To unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After editing the plist, unload it and run the bootstrap command again.
 
 ## skhd compatibility
 
-`winch-hotkey` draws on skhd’s simple format for binding keys to shell commands. The config format is skhd-compatible for ordinary chord-to-command bindings. If you already have an skhd config, validate it before copying its bindings. [skhd](https://github.com/asmvik/skhd#readme)
+`winch-hotkey` uses [skhd](https://github.com/asmvik/skhd#readme) syntax for ordinary key combinations bound to shell commands. Validate your skhd config before copying bindings.
 
 ```sh
 winch-hotkey -config "${XDG_CONFIG_HOME:-$HOME/.config}/skhd/skhdrc" -check
@@ -152,4 +156,4 @@ ctrl + alt - return   : ~/.local/bin/winch snap fill
 ctrl + alt - backspace : ~/.local/bin/winch undo
 ```
 
-Press a snap shortcut again to cycle widths. For example, snap one window to the left two thirds, then snap another to the right. With `-smart`, it takes the remaining third. If skhd has not picked up your changes, run `skhd --reload`.
+Repeat a snap shortcut to cycle widths. Snap one window left at two thirds, then another right with `-smart` to fill the remaining third. If skhd misses your changes, run `skhd --reload`.

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Winch — Command-line window manager for macOS</title>
-  <meta name="description" content="Find macOS windows by app or title, pipe their IDs into shell commands and switch across Spaces. Bind any command to a global shortcut with Winch.">
+  <meta name="description" content="Name macOS windows, switch across Spaces and position windows in points or percentages. Pipe Winch commands together or bind them to global shortcuts.">
   <link rel="canonical" href="https://winch.terminal.se/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Winch">
   <meta property="og:url" content="https://winch.terminal.se/">
   <meta property="og:title" content="Winch — Command-line window manager for macOS">
-  <meta property="og:description" content="Find macOS windows by app or title, pipe their IDs into shell commands and switch across Spaces. Bind any command to a global shortcut with Winch.">
+  <meta property="og:description" content="Name macOS windows, switch across Spaces and position windows in points or percentages. Pipe Winch commands together or bind them to global shortcuts.">
   <meta property="og:image" content="https://winch.terminal.se/social.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
@@ -18,7 +18,7 @@
   <meta property="og:image:alt" content="Winch — Your desktop, on command. A pixel-art winch pulls a terminal window into line with two others.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Winch — Command-line window manager for macOS">
-  <meta name="twitter:description" content="Find macOS windows by app or title, pipe their IDs into shell commands and switch across Spaces. Bind any command to a global shortcut with Winch.">
+  <meta name="twitter:description" content="Name macOS windows, switch across Spaces and position windows in points or percentages. Pipe Winch commands together or bind them to global shortcuts.">
   <meta name="twitter:image" content="https://winch.terminal.se/social.png">
   <meta name="twitter:image:alt" content="Winch — Your desktop, on command. A pixel-art winch pulls a terminal window into line with two others.">
   <script type="application/ld+json">
@@ -45,10 +45,10 @@
   </script>
   <link rel="icon" href="mark.png">
   <script src="theme.js?v=6008d136"></script>
-  <link rel="stylesheet" href="style.css?v=4d4db0f4">
+  <link rel="stylesheet" href="style.css?v=94a6d2d0">
   <script defer src="anchors.js?v=dc12dabb"></script>
   <script defer src="copy.js?v=51f8f8c8"></script>
-  <script defer src="site.js?v=2317a576"></script>
+  <script defer src="site.js?v=2cc76993"></script>
 </head>
 <body id="top">
   <header class="wrap">
@@ -70,7 +70,7 @@
       <div class="wrap">
         <p class="label">Window management for macOS</p>
         <h1>Your desktop, <em>on command.</em></h1>
-        <p class="intro">Find, move and snap windows from your terminal.<br> Pipe commands together or bind them to global shortcuts.</p>
+        <p class="intro">Name, move and snap windows from your terminal.<br> Pipe commands together or bind them to global shortcuts.</p>
         <div class="actions">
           <a class="button" href="#install"><span aria-hidden="true">&gt;_</span> Install Winch</a>
           <a class="button secondary" href="#commands">See commands <span aria-hidden="true">↓</span></a>
@@ -90,7 +90,7 @@
         <div>
           <p class="label">Window commands</p>
           <h2>Snap into place.</h2>
-          <p><code>winch</code> lets you focus, move, resize, and snap windows from the command line. The green window has focus.</p>
+          <p>The green window has focus. Snap it to an edge or set its size and position in one go with <code>winch geometry</code>.</p>
           <div class="controls" hidden role="group" aria-label="Window commands">
             <button data-command="focus left">Focus left</button>
             <button data-command="focus right">Focus right</button>
@@ -106,6 +106,8 @@
             <button data-command="grow horizontal -step 160">Wider</button>
             <button data-command="shrink vertical -step 90">Shorter</button>
             <button data-command="grow vertical -step 90">Taller</button>
+            <button data-command="geometry -x 10% -y 10% -w 80% -h 80%">Inset 10%</button>
+            <button data-command="geometry -right 20 -bottom 20 -w 800 -h 600">Bottom right</button>
             <button data-command="undo">Undo</button>
             <button class="reset">Reset demo</button>
           </div>
@@ -123,7 +125,7 @@
         <div>
           <p class="label">Interactive demo</p>
           <h2>Find a window.</h2>
-          <p><code>winch-switch</code> finds windows across Spaces by app or title. Circled numbers mark windows on other desktops. Use the arrow keys to browse and Return to switch.</p>
+          <p>Search <code>winch-switch</code> by app, title or alias. Try <code>build</code> to find the terminal running your tests on Space 2. Browse with the arrow keys and press Return to switch.</p>
           <div class="picker-options">
             <div role="group" aria-label="Switcher style">
               <button data-style="thumbnails" aria-pressed="true">Previews</button>
@@ -148,6 +150,15 @@
           </div>
           <div class="prompt"><code>winch-switch -desktop=all</code></div>
         </div>
+        <div class="demo-intro">
+          <h2>Switch by name.</h2>
+          <p>Give a window an alias like <code>editor</code>. You can find it again even after you open a different file or move it to another Space.</p>
+          <p>With the starter shortcuts, press ⌘Tab and keep holding ⌘. Press <strong>A</strong> to edit aliases or <strong>S</strong> to search. Release ⌘ before typing. Circled numbers mark windows on other Spaces.</p>
+          <a href="docs.html#pick-a-window-visually">Explore the window switcher →</a>
+        </div>
+        <a class="screenshot switcher-shot" href="switcher.png" aria-label="View the full-size window switcher screenshot">
+          <img src="switcher.png" width="1544" height="494" loading="lazy" alt="Switcher with main.swift selected as “editor” and “docs” on Space 2.">
+        </a>
       </div>
       <div class="wrap split" id="hotkeys-panel" role="tabpanel" aria-labelledby="hotkeys-tab" hidden>
         <div>
@@ -186,14 +197,14 @@
             </div>
           </div>
         </div>
-        <div class="editor-intro">
+        <div class="demo-intro">
           <h2>Make your own shortcuts.</h2>
           <p>Record a shortcut and choose a Winch action or enter a shell command. Here, ⇧⌘M opens Messages.</p>
           <p>Run <code>winch-hotkey -edit</code> or choose <strong>Edit shortcuts</strong> in Winch.app. Your bindings stay in a plain text file you can edit yourself.</p>
           <a href="docs.html#edit-shortcuts">Explore the shortcut editor →</a>
         </div>
-        <a class="editor-preview" href="shortcut-editor.png" aria-label="View the full-size shortcut editor screenshot">
-          <img src="shortcut-editor.png" width="1200" height="968" loading="lazy" alt="Six shortcuts for focusing left, right or the previous window, snapping left or right, and opening Messages with open -a Messages.">
+        <a class="screenshot" href="shortcut-editor.png" aria-label="View the full-size shortcut editor screenshot">
+          <img src="shortcut-editor.png" width="1200" height="968" loading="lazy" alt="Shortcut editor with six bindings for focus, snapping and opening Messages.">
         </a>
       </div>
     </section>
@@ -233,19 +244,19 @@
     </section>
     <div class="wrap features">
       <div>
-        <code>winch snap left -smooth</code>
-        <h3>Slide into place</h3>
-        <p>Animate a snap, move, resize or undo in 80 milliseconds. Try <code>-smooth 150</code> for a slower glide.</p>
+        <code>winch alias editor</code>
+        <h3>Give it a name</h3>
+        <p>Open a different file and the window title changes. Its alias stays the same. Jump back with <code>winch focus -alias editor</code>.</p>
       </div>
       <div>
-        <code>winch focus last</code>
-        <h3>Jump straight back</h3>
-        <p>Winch and the switcher share focus history. With the starter shortcuts, ⌃⌘Return takes you back, even across Spaces.</p>
+        <code>winch geometry -w 75%</code>
+        <h3>Make room</h3>
+        <p>Give your editor three quarters of the usable screen width. Set the height and position in the same command and undo it all in one step.</p>
       </div>
       <div>
-        <code>winch-hotkey -watch</code>
-        <h3>Try a shortcut</h3>
-        <p>Press a key combination in the inspector to see its key code and copy the binding into your config. Press Escape to finish.</p>
+        <code>winch move display 2</code>
+        <h3>Take it across</h3>
+        <p>Send the window to your second display. Winch scales its size and position to fit, even when the screens are different sizes.</p>
       </div>
     </div>
     <section class="wrap" id="reference">
@@ -257,9 +268,25 @@
           <dl>
             <dt>winch list</dt><dd>List IDs, apps and titles on active Spaces. Add <code>-json</code> for structured output.</dd>
             <dt>winch find -app Safari -title GitHub</dt><dd>Print IDs that match both filters. Add <code>-desktop all</code> to search inactive Spaces too.</dd>
-            <dt>winch focused | winch inspect</dt><dd>Inspect the focused window. Pipe in IDs from <code>winch find</code> to inspect several windows.</dd>
+            <dt>winch id</dt><dd>Print the focused window’s ID. <code>winch focused</code> also works.</dd>
+            <dt>winch find -app Safari | winch inspect</dt><dd>Inspect each matching Safari window.</dd>
             <dt>winch snap right -id 192</dt><dd>Target a specific window using its current ID from <code>winch list</code>.</dd>
           </dl>
+        </div>
+      </details>
+      <details>
+        <summary>Window aliases</summary>
+        <div>
+          <dl>
+            <dt>winch alias editor</dt><dd>Name the focused window for this login session. Run <code>winch alias</code> to list names.</dd>
+            <dt>winch focus -alias editor</dt><dd>Return to the named window across Spaces. Use <code>-alias NAME</code> wherever you can use <code>-id ID</code>.</dd>
+            <dt>winch alias -prompt</dt><dd>Edit aliases from a shortcut. Press Return to save, or Return again to confirm moving a name from another window.</dd>
+            <dt>winch id editor</dt><dd>Print the named window’s ID for use in a script or pipeline.</dd>
+            <dt>winch unalias editor</dt><dd>Forget the name and leave the window open.</dd>
+          </dl>
+          <a class="screenshot alias-shot" href="alias-editor.png" aria-label="View the full-size alias editor screenshot">
+            <img src="alias-editor.png" width="720" height="248" loading="lazy" alt="Adding “editor” as a second alias for main.swift.">
+          </a>
         </div>
       </details>
       <details>
@@ -276,7 +303,7 @@
         <summary>Manage windows &amp; apps</summary>
         <div>
           <dl>
-            <dt>winch close</dt><dd>Ask the app to close the focused window. Use <code>-id</code> or pipe in window IDs to target other windows.</dd>
+            <dt>winch close</dt><dd>Ask the app to close the focused window. Use <code>-alias</code>, <code>-id</code> or pipe in window IDs to target other windows.</dd>
             <dt>winch minimize</dt><dd>Send the window to the Dock. Use <code>winch restore -id 192</code> to bring window 192 back.</dd>
             <dt>winch raise</dt><dd>Bring a window forward without requesting keyboard focus.</dd>
             <dt>winch fullscreen</dt><dd>Toggle native macOS full screen. Use <code>winch snap fill</code> to fill the current desktop instead.</dd>
@@ -292,17 +319,21 @@
             <dt>winch move left -step 40</dt><dd>Move 40 screen points. Use any direction. The default step is 10. Add <code>-force</code> to move past a display edge where allowed.</dd>
             <dt>winch move edge down</dt><dd>Align with the bottom edge. Use <code>up</code>, <code>left</code> or <code>right</code> for the other edges.</dd>
             <dt>winch move center</dt><dd>Center the window on its display, keeping its size. Add <code>-smooth</code> to animate the move.</dd>
+            <dt>winch move display 2</dt><dd>Move to display 2, keeping the window’s relative size and position.</dd>
             <dt>winch summon</dt><dd>Bring the center of the window to your pointer.</dd>
           </dl>
         </div>
       </details>
       <details>
-        <summary>Resize &amp; undo</summary>
+        <summary>Geometry, resize &amp; undo</summary>
         <div>
           <dl>
+            <dt>winch geometry -header</dt><dd>Read the window ID, position, size and display as a table. Use <code>-json</code> for structured output.</dd>
+            <dt>winch geometry -x 10% -y 10% -w 80% -h 80%</dt><dd>Leave a 10% margin on each side of the usable display area.</dd>
+            <dt>winch geometry -right 20 -bottom 20 -w 800 -h 600</dt><dd>Place an 800 × 600 window 20 points from the bottom and right edges.</dd>
             <dt>winch grow horizontal -step 40</dt><dd>Add 40 points of width. Use <code>vertical</code> for height.</dd>
             <dt>winch shrink vertical -anchor bottom</dt><dd>Shorten the window by 10 points while keeping the bottom fixed. Anchor to any edge, corner or the center.</dd>
-            <dt>winch undo</dt><dd>Reverse the last move, summon, resize or snap for this window. Repeat to go back further.</dd>
+            <dt>winch undo</dt><dd>Undo the last geometry change, move, summon, resize or snap for this window. Repeat to go back further.</dd>
           </dl>
         </div>
       </details>
@@ -320,17 +351,30 @@
         </div>
       </details>
       <details>
-        <summary>Desktops &amp; window picker</summary>
+        <summary>Displays &amp; Spaces</summary>
         <div>
           <dl>
+            <dt>winch displays -header</dt><dd>List display numbers and usable areas, including displays with no windows.</dd>
+            <dt>winch desktops -display 2 -json</dt><dd>List Spaces on display 2, including empty ones. Omit <code>-display 2</code> to query all displays.</dd>
+            <dt>winch desktop 3 -display 2</dt><dd>Switch to the third Space on display 2.</dd>
             <dt>winch desktop last</dt><dd>Return to the Space Winch last left on the display under the pointer.</dd>
             <dt>winch desktop 2</dt><dd>Jump to the second Space on the display under the pointer. Use <code>prev</code> or <code>next</code> for adjacent Spaces.</dd>
-            <dt>winch-switch</dt><dd>Type to search windows on active Spaces. Use Tab or the arrow keys to select, Return to switch and Escape to cancel.</dd>
+          </dl>
+        </div>
+      </details>
+      <details>
+        <summary>Window switcher</summary>
+        <div>
+          <dl>
+            <dt>winch-switch</dt><dd>Search active Spaces by app, window title or alias. Use Tab or the arrow keys to select, Return to switch and Escape to cancel.</dd>
             <dt>winch-switch -desktop=all</dt><dd>Include other Spaces. Use <code>-desktop=screen</code> to limit results to the current screen’s active Space.</dd>
             <dt>winch-switch -style=list</dt><dd>Choose a list, <code>icons</code> or <code>thumbnails</code>. Add <code>-app</code> to show one window per app.</dd>
             <dt>winch-switch -hold=option -reverse</dt><dd>Bind to Shift–Option–Tab to start at the last window or step backwards.</dd>
-            <dt>winch-switch -hold=option</dt><dd>Bind to Option–Tab to cycle while holding Option. Release to switch.</dd>
+            <dt>winch-switch -hold=option</dt><dd>Bind to Option–Tab and hold Option to cycle. Press S to search or A to edit aliases, then release Option before typing. M minimizes or restores the window. H hides or shows the app.</dd>
           </dl>
+          <a class="screenshot switcher-shot" href="switcher.png" aria-label="View the full-size window switcher screenshot">
+            <img src="switcher.png" width="1544" height="494" loading="lazy" alt="Switcher with main.swift selected as “editor” and “docs” on Space 2.">
+          </a>
         </div>
       </details>
       <details>
@@ -343,6 +387,9 @@
             <dt>winch-hotkey -check</dt><dd>Validate bindings and shell syntax in your <a href="docs.html#configuration">hotkey config</a>.</dd>
             <dt>winch-hotkey</dt><dd>Run the shortcut listener in the foreground or use a <a href="docs.html#start-at-login-with-launchd">LaunchAgent</a> to start it automatically at login. Use <code>-config PATH</code> to load a specific file.</dd>
           </dl>
+          <a class="screenshot" href="shortcut-editor.png" aria-label="View the full-size shortcut editor screenshot">
+            <img src="shortcut-editor.png" width="1200" height="968" loading="lazy" alt="Shortcut editor with six bindings for focus, snapping and opening Messages.">
+          </a>
         </div>
       </details>
       <a href="docs.html#use">Full documentation</a> · <code>man winch</code>
