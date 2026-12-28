@@ -17,15 +17,16 @@ import Testing
     #expect(shrink.step == 20)
     #expect(shrink.axis == .vertical)
     #expect(shrink.operation == .shrink)
-    #expect(WindowCommand(arguments: ["decrease", "vertical", "--step", "20"]) == .resize(shrink))
+    #expect(WindowCommand(arguments: ["decrease", "vertical", "-step", "20"]) == .resize(shrink))
 }
 
 @Test(arguments: [
+    ["grow", "horizontal", "--step", "20"], ["grow", "horizontal", "--anchor", "left"],
     ["grow"],
     ["grow", "horizontal", "-anchor"],
     ["grow", "horizontal", "-anchor", "middle"],
-    ["grow", "horizontal", "-anchor", "left", "--anchor", "right"],
-    ["grow", "horizontal", "-step", "20", "--step", "30"],
+    ["grow", "horizontal", "-anchor", "left", "-anchor", "right"],
+    ["grow", "horizontal", "-step", "20", "-step", "30"],
     ["grow", "diagonal"],
     ["grow", "horizontal", "-step"],
     ["grow", "horizontal", "-step", "0"],
@@ -126,7 +127,7 @@ func keepsTheRequestedAnchorFixed(_ anchor: ResizeCommand.Anchor, _ x: CGFloat, 
         ))
     let vertical = try #require(
         ResizeCommand(
-            arguments: ["shrink", "vertical", "--step", "20", "--anchor", anchor.rawValue]
+            arguments: ["shrink", "vertical", "-step", "20", "-anchor", anchor.rawValue]
         ))
     let frame = CGRect(x: 100, y: 200, width: 400, height: 300)
     let grown = try #require(horizontal.targetSize(from: frame))

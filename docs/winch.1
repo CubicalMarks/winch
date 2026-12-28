@@ -60,8 +60,10 @@ without a name.
 Show details for each target in input order.
 With
 .Fl json ,
-one distinct requested ID yields an object and zero or multiple IDs
-yield an array.
+one distinct requested ID yields an object on success and no standard
+output on failure.
+Zero or multiple distinct IDs yield an array of successful results in
+input order, even if only one succeeds.
 .El
 .Pp
 JSON records contain
@@ -366,7 +368,10 @@ Move to an adjacent or numbered display and scale the frame proportionally.
 .It Cm move desktop Cm prev Ns | Ns Cm next Ns | Ns Ar number
 Move to a regular desktop on the same display.
 Adjacent moves skip full-screen Spaces.
-Follow the focused window, or stay on the current Space when given IDs.
+Follow the focused window, or stay on the current Space with
+.Fl id ,
+.Fl alias
+or piped IDs.
 To send a window to another display and then a desktop, use the same ID.
 Each change has its own undo step.
 .Bd -literal -offset indent
@@ -454,7 +459,7 @@ Use
 or
 .Fl Fl help
 for help.
-.It Fl version
+.It Fl version , Fl Fl version
 Print the version.
 .It Fl check-accessibility
 Check Accessibility access without prompting.

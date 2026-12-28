@@ -79,7 +79,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 When macOS prompts for **Accessibility**, enable your terminal or hotkey runner under **System Settings → Privacy & Security → Accessibility**, then retry the command. [Apple’s guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
 
-Check versions with `winch -version`, `winch-switch -version` or `winch-hotkey -version`. `-help` also shows the version. Neither option requires macOS permissions. [Changelog](https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md)
+Use a single dash for options. Check versions with `winch -version`, `winch-switch -version` or `winch-hotkey -version`. `-help` also shows the version. All three tools also accept `--help` and `--version` without macOS permissions. [Changelog](https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md)
 
 Try `winch -help` for an overview or `winch find -help` for options and examples. After linking commands or running `make install`, use `man winch` for the manual. From a checkout, use `man ./docs/winch.1`.
 
@@ -131,7 +131,7 @@ Winch searches active Spaces across displays, including hidden and minimized win
 
 **Pipelines**
 
-Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. When given IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
+Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. With `-id`, `-alias` or piped IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
 
 Winch reads pipes and stream sockets to EOF before acting. Supply one positive decimal ID per line. One malformed line rejects the batch. Duplicates run once in first-seen order. Empty pipes change nothing. Winch reports unavailable IDs on stderr and continues. Successful changes are silent.
 
@@ -149,7 +149,7 @@ winch inspect -json
 
 `list` writes tab-separated rows without a header. It escapes backslashes, tabs, carriage returns and newlines as `\\`, `\t`, `\r` and `\n`. Missing titles are empty. `inspect` shows details for the focused or selected windows.
 
-`list -json` returns an array. `inspect -json` returns an object for one requested ID and an array for zero or multiple distinct IDs, in input order. Each record includes `id`, `pid`, `app`, `bundle`, `title`, `frame` (`x`, `y`, `width`, `height` in screen points), `display`, `desktop`, `focused`, `visible`, `hidden`, `minimized` and `fullscreen`. Unavailable fields are omitted, including `desktop` for windows on multiple Spaces.
+`list -json` returns an array. `inspect -json` returns an object for one distinct requested ID on success and writes nothing to stdout on failure. For zero or multiple distinct IDs it returns an array of successful results in input order, even if only one succeeds. Each record includes `id`, `pid`, `app`, `bundle`, `title`, `frame` (`x`, `y`, `width`, `height` in screen points), `display`, `desktop`, `focused`, `visible`, `hidden`, `minimized` and `fullscreen`. Unavailable fields are omitted, including `desktop` for windows on multiple Spaces.
 
 ### Name a window
 
@@ -217,7 +217,7 @@ These queries include empty destinations. Like `geometry`, they print tab-separa
 
 | Command | Columns in order | JSON |
 |---|---|---|
-| `geometry` | `id x y w h display` | Same fields, one object for one requested ID or an array for zero or multiple IDs |
+| `geometry` | `id x y w h display` | Same fields, with the same object, array and failure rules as `inspect -json` |
 | `displays` | `display x y w h main pointer focused desktop` | Array with `display`, native `id`, full `frame`, `usable`, `main`, `pointer`, `focused`, active `desktop` and `desktopId` |
 | `desktops` | `display desktop id active type` | Array with the same fields plus `shared` |
 

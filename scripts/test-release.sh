@@ -31,10 +31,7 @@ for tool in winch winch-switch winch-hotkey; do
     test "$("$binary" -version)" = "$tool $version"
     "$binary" -help | grep -Fxq "$tool $version"
     "$binary" -help | awk 'length > 76 { print "Help exceeds terminal width: " $0; exit 1 }'
-    if "$binary" --version >/dev/null 2>&1; then
-        echo "$tool accepted --version" >&2
-        exit 1
-    fi
+    test "$("$binary" --version)" = "$tool $version"
 done
 
 # Redirect the system-wide app probe only in the temporary installer copy.

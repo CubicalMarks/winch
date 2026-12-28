@@ -10,20 +10,18 @@ import Testing
         WindowCommand(arguments: ["move", "down", "-step", "25"])
             == .move(MoveCommand(direction: .down, step: 25)))
     #expect(
-        WindowCommand(arguments: ["move", "down", "--step", "25"])
-            == .move(MoveCommand(direction: .down, step: 25)))
-    #expect(
         WindowCommand(arguments: ["move", "right", "-step", "40", "-force"])
             == .move(MoveCommand(direction: .right, step: 40, force: true)))
     #expect(
         WindowCommand(arguments: ["move", "up", "-force"])
             == .move(MoveCommand(direction: .up, step: 10, force: true)))
     #expect(
-        WindowCommand(arguments: ["move", "up", "--force", "--step", "20"])
+        WindowCommand(arguments: ["move", "up", "-force", "-step", "20"])
             == .move(MoveCommand(direction: .up, step: 20, force: true)))
 }
 
 @Test(arguments: [
+    ["move", "down", "--step", "25"], ["move", "up", "--force"],
     ["move"], ["move", "diagonal"], ["move", "up", "-step"],
     ["move", "center", "-step", "20"], ["move", "center", "-force"],
     ["move", "edge"], ["move", "edge", "center"],

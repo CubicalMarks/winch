@@ -133,8 +133,8 @@ extension MoveCommand {
             guard let direction = Direction(rawValue: value) else { return nil }
             let (force, stepOptions) =
                 switch (options.first, options.last) {
-                case ("-force", _), ("--force", _): (true, options.dropFirst())
-                case (_, "-force"), (_, "--force"): (true, options.dropLast())
+                case ("-force", _): (true, options.dropFirst())
+                case (_, "-force"): (true, options.dropLast())
                 default: (false, options)
                 }
             guard let step = parseWindowStep(stepOptions) else { return nil }

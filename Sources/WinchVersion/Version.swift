@@ -2,7 +2,7 @@ package enum WinchVersion {
     package static func printInfo(for tool: String, arguments: [String], help: @autoclosure () -> String) -> Bool {
         guard arguments.count == 1, let flag = arguments.first else { return false }
         switch flag {
-        case "-version": print(banner(tool))
+        case "-version", "--version": print(banner(tool))
         case "-help", "--help", "-h":
             print(banner(tool))
             print(help())

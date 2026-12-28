@@ -1,5 +1,6 @@
 import Foundation
 import Winch
+import WinchOutput
 
 struct WindowQuery {
     enum Output { case ids, tsv, json }
@@ -68,8 +69,7 @@ struct WindowQuery {
     @MainActor
     static func inspect(ids: [UInt32]?, alias: String?, asJSON: Bool) throws(WinchError) -> Int32 {
         if ids == [] {
-            if asJSON { print("[]") }
-            return 0
+            return try inspect(requested: [], windows: [:], asJSON: asJSON)
         }
         let desktop = try Desktop.current()
         let requested: [UInt32]
@@ -87,12 +87,19 @@ struct WindowQuery {
         }
 
         let windows = Dictionary(uniqueKeysWithValues: desktop.windowInfo(ids: Set(requested)).map { ($0.id, $0) })
+        return try inspect(requested: requested, windows: windows, owner: owner, asJSON: asJSON)
+    }
+
+    static func inspect(
+        requested: [UInt32], windows: [UInt32: WindowInfo], owner: pid_t? = nil, asJSON: Bool,
+        write: (String) -> Void = { print($0) }, report: (String) -> Void = { fail($0) }
+    ) throws(WinchError) -> Int32 {
         var rows: [WindowInfo] = []
-        let status = WindowPipeline.batch(requested) { id throws(WinchError) in
+        let status = WindowPipeline.batch(requested, report: report) { id throws(WinchError) in
             guard let row = windows[id], owner == nil || row.pid == owner else { throw WinchError("Window unavailable.") }
             rows.append(row)
         }
-        try printRows(rows, asJSON: asJSON, requested: requested.count, text: describe)
+        try printRows(rows, asJSON: asJSON, requested: requested.count, write: write, text: describe)
         return status
     }
 
@@ -107,16 +114,17 @@ struct WindowQuery {
     }
 
     static func printRows<Row: Encodable>(
-        _ rows: [Row], asJSON: Bool, requested: Int? = nil, header: String? = nil, text: (Row) -> String
+        _ rows: [Row], asJSON: Bool, requested: Int? = nil, header: String? = nil, write: (String) -> Void = { print($0) },
+        text: (Row) -> String
     ) throws(WinchError) {
         if !asJSON {
-            if let header { print(header) }
-            for row in rows { print(text(row)) }
+            if let header { write(header) }
+            for row in rows { write(text(row)) }
         } else if requested == 1 {
             // A failed single target prints nothing.
-            if let row = rows.first { print(try json(row)) }
+            if let row = rows.first { write(try json(row)) }
         } else {
-            print(try json(rows))
+            write(try json(rows))
         }
     }
 

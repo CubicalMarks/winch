@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Command options now require a single dash. Update scripts and shortcuts that use `--step`, `--force`, `--anchor`, `--cycle`, `--smart`, `--gap` or any double-dash switcher option. For example, change `winch-switch --hold=cmd` to `winch-switch -hold=cmd`.
+- All three tools accept `--help` and now also `--version`.
+
 ## 0.4.0 - 2026-12-27
 
 ### Added

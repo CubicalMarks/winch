@@ -60,6 +60,6 @@ let defaultWindowStep = 10
 
 func parseWindowStep(_ arguments: ArraySlice<String>) -> Int? {
     if arguments.isEmpty { return defaultWindowStep }
-    guard arguments.count == 2, arguments.first == "-step" || arguments.first == "--step" else { return nil }
+    guard arguments.count == 2, arguments.first == "-step" else { return nil }
     return arguments.last.flatMap(positiveInteger)
 }
