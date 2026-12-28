@@ -367,6 +367,29 @@ manager = home / ".local/bin/winch-manage"
 config = home / ".config/winch/hotkeys.conf"
 config.parent.mkdir(parents=True, exist_ok=True)
 config.write_text("cmd - a : echo custom")
+
+# Pause at the gap between renames. A second installer must leave the backup
+# alone, and interrupting the first must restore the exact previous bundle.
+original = bundle.stat().st_ino
+move = stage / "mv"
+move.write_text("""#!/bin/sh
+set -eu
+/bin/mv "$@"
+if [ "$1" = "$HOME/Applications/Winch.app" ]; then
+    if /bin/sh install.sh >"$HOME/second.log" 2>&1; then exit 1; fi
+    kill -TERM "$PPID"
+fi
+""")
+move.chmod(0o755)
+try:
+    interrupted = subprocess.run(["/bin/sh", "install.sh"], capture_output=True, text=True, timeout=30)
+finally:
+    move.unlink()
+assert "Cannot reserve" in (home / "second.log").read_text()
+assert interrupted.returncode != 0 and "Restoring Winch" in interrupted.stderr, interrupted
+assert bundle.stat().st_ino == original and config.read_text() == "cmd - a : echo custom"
+assert not list(bundle.parent.glob(".*winch-*"))
+
 # Older installations have the command links but neither optional link.
 # A failed update must leave both absent, even as dangling symlinks.
 manual = home / ".local/share/man/man1/winch.1"

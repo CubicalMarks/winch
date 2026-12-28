@@ -27,7 +27,6 @@
         echo "Winch is installed in /Applications. Update it using the DMG and open Winch.app." >&2
         exit 1
     fi
-    if [ -d "$app" ] && [ "$mode" = auto ]; then mode=update; fi
     # Include install-app.sh
     install_app "$app" "$mode" "$tag" "$digest" "$team"
 )

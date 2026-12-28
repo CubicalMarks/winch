@@ -157,7 +157,8 @@ func timedOutToggleSuppressesReleaseUntilSelectionChanges(_ key: SwitchHeldKey) 
     // Application elements give us distinct AX handles without requiring window access.
     let target = AccessibleWindow(AXUIElementCreateApplication(getpid()))
     let sibling = AccessibleWindow(AXUIElementCreateApplication(getppid()))
-    #expect(!SwitchAction.confirmsClose(of: target, in: nil))
+    #expect(!SwitchAction.confirmsClose(of: target, in: Desktop.accessibleWindowList(.attributeUnsupported, value: nil)))
+    #expect(SwitchAction.confirmsClose(of: target, in: Desktop.accessibleWindowList(.noValue, value: nil)))
     #expect(!SwitchAction.confirmsClose(of: target, in: [sibling, target]))
     #expect(SwitchAction.confirmsClose(of: target, in: [sibling]))
 }

@@ -215,6 +215,7 @@ package final class Spaces {
 
     static func withTransitionLock(
         at path: String? = lockPath(named: "winch-space-transition.lock"),
+        waitForLock: Duration = .seconds(2),
         _ run: () throws(WinchError) -> Void
     ) throws(WinchError) {
         guard let path else {
@@ -224,8 +225,11 @@ package final class Spaces {
         guard lock >= 0 else { throw WinchError("Could not open the Space transition lock.") }
         defer { close(lock) }
         // A second press needs to resolve its destination after the first switch completes.
-        while flock(lock, LOCK_EX) != 0 {
-            guard errno == EINTR else { throw WinchError("Could not acquire the Space transition lock.") }
+        let deadline = ContinuousClock.now + waitForLock
+        while flock(lock, LOCK_EX | LOCK_NB) != 0 {
+            guard errno == EWOULDBLOCK || errno == EINTR else { throw WinchError("Could not acquire the Space transition lock.") }
+            guard ContinuousClock.now < deadline else { throw WinchError("The previous Space transition did not finish in time.") }
+            Thread.sleep(forTimeInterval: 0.005)
         }
         try run()
     }

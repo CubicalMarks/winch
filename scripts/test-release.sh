@@ -46,6 +46,7 @@ set -eu
 [ "$7" = "https://github.com/CubicalMarks/winch/releases/download/$RELEASE_TAG/$archive" ]
 [ "$5" = -o ]
 cp "$fixture" "$6"
+if [ -d "$HOME/previous.app" ]; then mv "$HOME/previous.app" "$HOME/Applications/Winch.app"; fi
 EOF
 cat > "$stage/lsregister" <<'EOF'
 #!/bin/sh
@@ -158,6 +159,10 @@ for product in winch winch-switch winch-hotkey; do
     cmp "$stage/expected/Winch.app/Contents/MacOS/$product" "$dest/$product"
     unlink "$dest/$product"
 done
+# Another installer restores the app during download. Preserve the link opt-out.
+mv "$HOME/Applications/Winch.app" "$HOME/previous.app"
+/bin/sh < install.sh
+test ! -L "$dest/winch"
 check_install
 grep -qx "user settings" "$config"
 PATH="$stage/x86:$PATH" translated=1 /bin/sh < install.sh
