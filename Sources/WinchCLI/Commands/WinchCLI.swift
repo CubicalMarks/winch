@@ -3,9 +3,6 @@ import WinchOutput
 import WinchVersion
 
 enum WinchEntryPoint {
-    private static let permissionMessage =
-        "Allow your terminal or shortcut runner in System Settings → Privacy & Security → Accessibility, then run the command again."
-
     @MainActor
     static func run(arguments: [String], accessibility: (Bool) -> Bool = hasAccessibilityAccess, loadSpaces: () -> Spaces? = Spaces.init)
         -> Int32
@@ -23,7 +20,7 @@ enum WinchEntryPoint {
                 guard let command = DesktopCommand(arguments: arguments.dropFirst()) else {
                     throw WinchError(CommandHelp.usageError(arguments.first))
                 }
-                guard accessibility(true) else { throw WinchError(permissionMessage) }
+                guard accessibility(true) else { throw WinchError(windowControlHint) }
                 try command.run()
                 return 0
             }
@@ -34,7 +31,7 @@ enum WinchEntryPoint {
             }
             if arguments.first == "list" || arguments.first == "find" {
                 guard let query = WindowQuery(arguments: arguments) else { throw WinchError(CommandHelp.usageError(arguments.first)) }
-                guard accessibility(true) else { throw WinchError(permissionMessage) }
+                guard accessibility(true) else { throw WinchError(windowControlHint) }
                 let spaces = loadSpaces()
                 guard !query.includeInactive || spaces != nil else {
                     throw WinchError("Cannot use -desktop because macOS Space information is unavailable.")
@@ -44,7 +41,7 @@ enum WinchEntryPoint {
                 return try query.run(windows)
             }
             if arguments == ["alias"] || arguments == ["alias", "-prompt"] {
-                guard accessibility(true) else { throw WinchError(permissionMessage) }
+                guard accessibility(true) else { throw WinchError(windowControlHint) }
                 if arguments.count == 2 {
                     try AliasEditor.prompt()
                 } else {
@@ -53,7 +50,7 @@ enum WinchEntryPoint {
                 return 0
             }
             if arguments == ["id"] || arguments == ["focused"] {
-                guard accessibility(true) else { return fail(permissionMessage) }
+                guard accessibility(true) else { return fail(windowControlHint) }
                 guard let id = try Desktop.current().focusedWindow?.id else { return fail("No focused window.") }
                 print(id)
                 return 0
@@ -66,13 +63,13 @@ enum WinchEntryPoint {
                 if arguments[0] == "unalias" {
                     try WindowAlias.remove(name)
                 } else {
-                    guard accessibility(true) else { throw WinchError(permissionMessage) }
+                    guard accessibility(true) else { throw WinchError(windowControlHint) }
                     print(try WindowAlias.target(name, in: Desktop.current()).identity.id)
                 }
                 return 0
             }
             let pipeline = try WindowPipeline(arguments: arguments)
-            if pipeline.ids != [], !accessibility(true) { return fail(permissionMessage) }
+            if pipeline.ids != [], !accessibility(true) { return fail(windowControlHint) }
             return try pipeline.run()
         } catch {
             return fail(error.message, status: arguments.first == "find" ? 2 : 1)

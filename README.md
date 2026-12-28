@@ -26,7 +26,7 @@ Winch requires **Apple Silicon and macOS 26 or later**.
 
 - Optionally link `winch`, `winch-switch`, `winch-hotkey` and `winch-manage` into `~/.local/bin`. Setup can add it to your zsh or bash profile. Open a new terminal to use the commands.
 - [Keyboard shortcuts](docs/winch-hotkey.md) work without links. If you have no config, setup offers starter bindings. **Command–Tab** replaces the macOS app switcher with a window picker. **Fn–Control–Arrows** resize windows and override macOS tiling.
-- Choose whether to start shortcuts now and at login. Grant Accessibility and, if prompted, Input Monitoring. Setup waits about a minute for activation. Press Return to finish early. If needed, reopen Winch and choose **Reload shortcuts**. The switcher requests Screen Recording on first use of thumbnails.
+- Choose whether to start shortcuts now and at login. Give Winch [window control](#window-control) and, if requested, Input Monitoring. Return to Terminal and press **Return** to restart and verify shortcuts. Enter **n** to finish without granting access. The switcher requests Screen Recording on first use of thumbnails.
 
 After initial setup from Finder, Terminal stays open. Try `winch snap left` and `winch undo` or close the window. Commands work in that session even without permanent links.
 
@@ -75,9 +75,21 @@ For manual zsh setup, add this line to `~/.zshrc` (create the file if needed) an
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-## Use
+### Window control
 
-When macOS prompts for **Accessibility**, enable your terminal or hotkey runner under **System Settings → Privacy & Security → Accessibility**, then retry the command. [Apple’s guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
+In **System Settings → Privacy & Security**, enable **Winch** for shortcuts. For commands run directly, enable your terminal or shortcut runner separately.
+
+- **macOS 26** — Accessibility
+- **macOS 27.0–27.2** — Device Control and Data Access
+- **macOS 27.3 and later** — System & App Protection Override
+
+If Winch is missing, click **+** and select the installed **Winch.app**.
+
+Winch listens for shortcuts, runs your configured commands locally and manages windows. On macOS 27.3 and later, the [full override dialog](https://support.apple.com/en-us/149699) lists everything that access permits, including reading private data and controlling other apps. Review each item before deciding.
+
+For a quieter menu bar, turn off **Live Updates** in the Winch indicator. This leaves permissions unchanged.
+
+## Use
 
 Use a single dash for options. Check versions with `winch -version`, `winch-switch -version` or `winch-hotkey -version`. `-help` also shows the version. All three tools also accept `--help` and `--version` without macOS permissions. [Changelog](https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md)
 
@@ -339,7 +351,7 @@ After **A**, release the modifier and edit as in `winch alias -prompt`. Return s
 - `-style=thumbnails` is the default. `-style=icons` and `-style=list` skip capture and show a compact grid or single column. `-no-previews` shows compact labeled cards.
 - `-thumbnail-size` sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.
 - `-fade` takes 250 ms each way. Choose 0–500 ms, for example `-fade 180`. Focus starts on confirmation during fade-out. The panel opens and closes instantly by default, with `-fade 0` or under Reduce Motion.
-- **Accessibility** — Grant access when prompted, then reopen the picker.
+- **Accessibility** — Allow [window control](#window-control), then reopen the picker.
 - **Screen Recording** — `winch-switch` requests access before opening the first thumbnail picker. Grant it to the app macOS names, often your terminal or shortcut runner. If you released the modifier during the prompt, press the shortcut again. For the login agent, run `winch-hotkey -reload` after granting access. From Terminal, request access with `winch-switch -request-preview-access`. Without access, the picker shows icons and Zen restores and desktop moves skip snapshots. Neither operation prompts for access.
 
 **Preview cache**

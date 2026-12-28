@@ -48,8 +48,8 @@ def build(archive, image):
             "symlinks": {"Applications": "/Applications"},
             "icon": str(app / "Contents/Resources/Winch.icns"),
             "background": str(root / "install.png"),
-            # Allow for Tahoe's title bar and optional path and status bars.
-            "window_rect": ((180, 160), (660, 408 + 32 + 56)),
+            # Match the artwork plus Finder's title bar. Path and status bars are hidden.
+            "window_rect": ((180, 160), (660, 408 + 32)),
             "icon_locations": positions,
             "icon_size": 108,
             "text_size": 14,

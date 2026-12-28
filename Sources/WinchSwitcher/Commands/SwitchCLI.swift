@@ -15,7 +15,7 @@ package enum WinchSwitchEntryPoint {
         do {
             try withSwitcherLaunch(hold: command.hold, reverse: command.reverse) { (cycles) throws(WinchError) in
                 guard hasAccessibilityAccess(prompt: true) else {
-                    throw WinchError("Allow Accessibility access in System Settings → Privacy & Security, then run winch-switch again.")
+                    throw WinchError(windowControlHint)
                 }
                 try command.run(cycles: cycles)
             }

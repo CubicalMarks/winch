@@ -1,6 +1,7 @@
 @preconcurrency import ApplicationServices
 import Carbon
 import Foundation
+import WinchOutput
 
 struct HotkeyPresses {
     enum Decision: Equatable {
@@ -73,7 +74,8 @@ enum HotkeyPermission: String, LocalizedError {
     case inputMonitoring = "Input Monitoring"
 
     var errorDescription: String? {
-        "\(rawValue) permission required. Grant it in System Settings → Privacy & Security → \(rawValue)."
+        let pane = self == .accessibility ? accessibilityPane : rawValue
+        return "\(rawValue) permission required. Grant it in System Settings → Privacy & Security → \(pane)."
     }
 
     var granted: Bool {

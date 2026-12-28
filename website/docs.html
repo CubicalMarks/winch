@@ -49,6 +49,7 @@
 <a href="#install" class="level-2">Install</a>
 <a href="#manage-winch" class="level-3">Manage Winch</a>
 <a href="#install-or-update-in-terminal" class="level-3">Install or update in Terminal</a>
+<a href="#window-control" class="level-3">Window control</a>
 <a href="#use" class="level-2">Window commands</a>
 <a href="#find-and-target-windows" class="level-3">Find and target windows</a>
 <a href="#name-a-window" class="level-3">Name a window</a>
@@ -90,7 +91,7 @@
 <ul>
 <li>Optionally link <code>winch</code>, <code>winch-switch</code>, <code>winch-hotkey</code> and <code>winch-manage</code> into <code>~/.local/bin</code>. Setup can add it to your zsh or bash profile. Open a new terminal to use the commands.</li>
 <li><a href="#winch-hotkey">Keyboard shortcuts</a> work without links. If you have no config, setup offers starter bindings. <strong>Command–Tab</strong> replaces the macOS app switcher with a window picker. <strong>Fn–Control–Arrows</strong> resize windows and override macOS tiling.</li>
-<li>Choose whether to start shortcuts now and at login. Grant Accessibility and, if prompted, Input Monitoring. Setup waits about a minute for activation. Press Return to finish early. If needed, reopen Winch and choose <strong>Reload shortcuts</strong>. The switcher requests Screen Recording on first use of thumbnails.</li>
+<li>Choose whether to start shortcuts now and at login. Give Winch <a href="#window-control">window control</a> and, if requested, Input Monitoring. Return to Terminal and press <strong>Return</strong> to restart and verify shortcuts. Enter <strong>n</strong> to finish without granting access. The switcher requests Screen Recording on first use of thumbnails.</li>
 </ul>
 <p>After initial setup from Finder, Terminal stays open. Try <code>winch snap left</code> and <code>winch undo</code> or close the window. Commands work in that session even without permanent links.</p>
 <h3 id="manage-winch"><a href="#manage-winch">Manage Winch</a></h3>
@@ -117,8 +118,17 @@ make install</code></pre></div>
 
 <p>For manual zsh setup, add this line to <code>~/.zshrc</code> (create the file if needed) and open a new terminal.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
+<h3 id="window-control"><a href="#window-control">Window control</a></h3>
+<p>In <strong>System Settings → Privacy &amp; Security</strong>, enable <strong>Winch</strong> for shortcuts. For commands run directly, enable your terminal or shortcut runner separately.</p>
+<ul>
+<li><strong>macOS 26</strong> — Accessibility</li>
+<li><strong>macOS 27.0–27.2</strong> — Device Control and Data Access</li>
+<li><strong>macOS 27.3 and later</strong> — System &amp; App Protection Override</li>
+</ul>
+<p>If Winch is missing, click <strong>+</strong> and select the installed <strong>Winch.app</strong>.</p>
+<p>Winch listens for shortcuts, runs your configured commands locally and manages windows. On macOS 27.3 and later, the <a href="https://support.apple.com/en-us/149699">full override dialog</a> lists everything that access permits, including reading private data and controlling other apps. Review each item before deciding.</p>
+<p>For a quieter menu bar, turn off <strong>Live Updates</strong> in the Winch indicator. This leaves permissions unchanged.</p>
 <h2 id="use"><a href="#use">Window commands</a></h2>
-<p>When macOS prompts for <strong>Accessibility</strong>, enable your terminal or hotkey runner under <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, then retry the command. <a href="https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac">Apple’s guide</a></p>
 <p>Use a single dash for options. Check versions with <code>winch -version</code>, <code>winch-switch -version</code> or <code>winch-hotkey -version</code>. <code>-help</code> also shows the version. All three tools also accept <code>--help</code> and <code>--version</code> without macOS permissions. <a href="https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md">Changelog</a></p>
 <p>Try <code>winch -help</code> for an overview or <code>winch find -help</code> for options and examples. After linking commands or running <code>make install</code>, use <code>man winch</code> for the manual. From a checkout, use <code>man ./docs/winch.1</code>.</p>
 <p><code>winch -check-accessibility</code> checks access silently and exits with status 0 if granted or 1 otherwise.</p>
@@ -388,7 +398,7 @@ winch-switch -style=list</code></pre></div>
 <li><code>-style=thumbnails</code> is the default. <code>-style=icons</code> and <code>-style=list</code> skip capture and show a compact grid or single column. <code>-no-previews</code> shows compact labeled cards.</li>
 <li><code>-thumbnail-size</code> sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.</li>
 <li><code>-fade</code> takes 250 ms each way. Choose 0–500 ms, for example <code>-fade 180</code>. Focus starts on confirmation during fade-out. The panel opens and closes instantly by default, with <code>-fade 0</code> or under Reduce Motion.</li>
-<li><strong>Accessibility</strong> — Grant access when prompted, then reopen the picker.</li>
+<li><strong>Accessibility</strong> — Allow <a href="#window-control">window control</a>, then reopen the picker.</li>
 <li><strong>Screen Recording</strong> — <code>winch-switch</code> requests access before opening the first thumbnail picker. Grant it to the app macOS names, often your terminal or shortcut runner. If you released the modifier during the prompt, press the shortcut again. For the login agent, run <code>winch-hotkey -reload</code> after granting access. From Terminal, request access with <code>winch-switch -request-preview-access</code>. Without access, the picker shows icons and Zen restores and desktop moves skip snapshots. Neither operation prompts for access.</li>
 </ul>
 <p><strong>Preview cache</strong></p>
@@ -580,7 +590,7 @@ winch snap right -smart</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">config_dir=&quot;${XDG_CONFIG_HOME:-$HOME/.config}/winch&quot;
 mkdir -p &quot;$config_dir&quot;
 cp -n &quot;$HOME/Downloads/hotkeys.conf&quot; &quot;$config_dir/hotkeys.conf&quot;</code></pre></div>
-<p>Check bindings and shell syntax, then start the listener from your desktop session. If prompted, grant Accessibility or Input Monitoring access and start it again.</p>
+<p>Check bindings and shell syntax, then start the listener from your desktop session. Allow <a href="#window-control">window control</a> and, if requested, Input Monitoring. Then start the listener again.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -check
 winch-hotkey</code></pre></div>
 <p>Use <code>-config PATH</code> to select a file explicitly and <code>-help</code> for usage. Stop the foreground listener with Control–C, and restart it after editing the config.</p>
@@ -614,7 +624,7 @@ winch-hotkey -edit-cli -config ./hotkeys.conf</code></pre></div>
 0x0A	cmd - 0x0A</code></pre></div>
 <p>Press Escape to finish. Control–C also exits in terminal mode. Watch mode ignores repeats and runs no commands. Some system shortcuts may be reserved by macOS.</p>
 <h3 id="start-at-login-with-launchd"><a href="#start-at-login-with-launchd">Start at login with launchd</a></h3>
-<p>If you enabled startup during installation, skip manual setup. The installer checks bindings before loading the agent. Grant the listener its own permissions if prompted. Setup waits about a minute. Return finishes early without stopping the listener. If shortcuts work, ignore an unconfirmed status. Reopen Winch.app to manage startup or reload shortcuts. The agent is associated with Winch.app and searches its bundled tools first, even without command links.</p>
+<p>If you enabled startup during installation, skip manual setup. The installer checks bindings before loading the agent. If Winch needs access, setup opens System Settings. After granting access, press <strong>Return</strong> in Terminal to restart the listener and check its status. If access is still missing, press <strong>Return</strong> to retry or enter <strong>n</strong> to finish. You can retry later under <strong>Check permissions</strong> in Winch.app. The agent is associated with Winch.app and searches its bundled tools first, even without command links.</p>
 <p>The LaunchAgent starts at login with the <code>Interactive</code> process type for keyboard handling. With <code>KeepAlive</code>, launchd restarts it after any exit, including <code>pkill</code>, at most once every 10 seconds. Stop it with <strong>Manage startup</strong> in Winch.app or <code>launchctl bootout</code>. Setup preserves existing plists. To adopt these settings after updating an older installation, back up any custom plist, then remove and re-enable the agent in <strong>Manage startup</strong>.</p>
 <p>If bindings are missing, empty or invalid at startup, the agent checks once a second and retries validation when the file or contents change. If the shell validator can’t start or a signal interrupts it, the agent logs once and retries every 10 seconds even without edits. For missing or revoked Accessibility or Input Monitoring access, it waits and reads the latest config when access returns. You can close setup while it waits. Active listeners keep their bindings until reload or restart.</p>
 <p>After checking your bindings, download the <a download href="examples/io.github.cubicalmarks.winch-hotkey.plist">example plist</a>. Replace every <code>/Users/yourname</code> with your home directory and save the file as <code>~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist</code>. For a bundled install, set the first <code>ProgramArguments</code> entry to the full path to <code>Winch.app/Contents/MacOS/winch-hotkey</code> in your installation, prepend that executable’s directory to the agent’s <code>PATH</code> and add the string <code>io.github.cubicalmarks.winch-hotkey</code> under <code>AssociatedBundleIdentifiers</code>. If you use a custom config directory, add <code>XDG_CONFIG_HOME</code> to the plist’s <code>EnvironmentVariables</code>.</p>
