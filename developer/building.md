@@ -2,6 +2,8 @@
 
 Winch runs on **macOS 26 or later**. Build with Swift 6.2+ and the macOS 26 SDK from Xcode 26 or its Command Line Tools.
 
+For implementation details on shared memory, locks, native APIs, shortcut files and installer rollback, see [Lifecycle notes](lifecycle.md).
+
 From the project directory, install `winch`, `winch-switch` and `winch-hotkey` in `~/.local/bin`.
 
 ```sh

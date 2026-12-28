@@ -25,6 +25,8 @@ package final class LoginSharedMemory {
 
         var info = stat()
         guard fstat(descriptor, &info) == 0 else { throw Self.posixError() }
+        // The creation mode doesn't apply when opening an existing name.
+        guard info.st_uid == geteuid(), info.st_mode & 0o077 == 0 else { throw POSIXError(.EACCES) }
         if info.st_size == 0 && create {
             guard ftruncate(descriptor, off_t(size)) == 0 else { throw Self.posixError() }
         } else if info.st_size < size {

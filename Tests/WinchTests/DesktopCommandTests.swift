@@ -54,28 +54,15 @@ import Testing
     let path = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString).path
     let lock = open(path, O_CREAT | O_EXCL | O_RDWR, S_IRUSR | S_IWUSR)
     try #require(lock >= 0)
-    defer {
-        close(lock)
-        unlink(path)
-    }
+    defer { unlink(path) }
     try #require(flock(lock, LOCK_EX) == 0)
-
-    let started = DispatchSemaphore(value: 0)
-    let finished = DispatchSemaphore(value: 0)
-    // The test blocks waiting for this worker, so keep it off the shared pool.
-    Thread.detachNewThread {
-        defer { finished.signal() }
-        started.signal()
-        do {
-            try Spaces.withTransitionLock(at: path) {}
-        } catch {
-            Issue.record(error)
-        }
+    DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(50)) {
+        close(lock)
     }
-    try #require(started.wait(timeout: .now() + .seconds(2)) == .success)
-    try #require(finished.wait(timeout: .now() + .milliseconds(50)) == .timedOut)
-    try #require(flock(lock, LOCK_UN) == 0)
-    #expect(finished.wait(timeout: .now() + .seconds(2)) == .success)
+    #expect(throws: WinchError.self) {
+        try Spaces.withTransitionLock(at: path, waitForLock: .milliseconds(5)) { Issue.record("Ran without the lock") }
+    }
+    try Spaces.withTransitionLock(at: path) {}
 }
 
 @Test func parsesDesktopDirectionsAndOneBasedPositions() {

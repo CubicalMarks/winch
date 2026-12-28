@@ -55,14 +55,11 @@ import Testing
     #expect(throws: HotkeyError.self) { try ShortcutFile(link) }
     #expect(throws: HotkeyError.self) { try fresh.save() }
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == file.path)
-    var target = try ShortcutFile(file)
-    target.append("cmd - a : true")
-    try target.save()
-    let source = "# Keep\r\n\r\n  cmd - a   : echo 'a:b'  \r\n# ctrl - b : true"
+    let source = "# Keep\r\n\r\n  cmd - a   : echo 'å:b #1'  \r\n# ctrl - b : true"
     try Data(source.utf8).write(to: file)
     var doc = try ShortcutFile(link)
     #expect(doc.lines.count == 4)
-    #expect(doc.lines[2].command == "echo 'a:b'")
+    #expect(doc.lines[2].command == "echo 'å:b #1'")
     doc.lines[2].toggle()
     doc.lines[2].toggle()
     #expect(!doc.changed)
@@ -71,9 +68,16 @@ import Testing
     try doc.save()
     #expect(!doc.changed)
     #expect(try link.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true)
-    #expect(
-        try String(contentsOf: file, encoding: .utf8)
-            == "# Keep\r\n\r\n  cmd - a   : echo 'a:b'  \r\nctrl - b : true\r\nshift - c : true\r\n")
+    let expected = "# Keep\r\n\r\n  cmd - a   : echo 'å:b #1'  \r\nctrl - b : true\r\nshift - c : true\r\n"
+    #expect(try Data(contentsOf: file) == Data(expected.utf8))
+    // A symlink can change destinations without changing the bytes.
+    let other = folder.appending(component: "other.conf")
+    try FileManager.default.copyItem(at: file, to: other)
+    try FileManager.default.removeItem(at: link)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other)
+    doc.append("alt - d : true")
+    #expect(throws: HotkeyError.self) { try doc.save() }
+    #expect(try Data(contentsOf: other) == Data(expected.utf8))
 }
 
 @Test func editorIdentitySurvivesFirstSaveThroughLinkedDirectory() throws {

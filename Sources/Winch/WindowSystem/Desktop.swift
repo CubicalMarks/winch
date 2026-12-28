@@ -158,12 +158,20 @@ package struct Desktop {
         guard budget?.prepare(app) != false else { return nil }
 
         var value: CFTypeRef?
-        switch AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) {
+        let result = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+        return accessibleWindowList(result, value: value, budget: budget)
+    }
+
+    nonisolated static func accessibleWindowList(
+        _ result: AXError, value: CFTypeRef?, budget: AccessibilityReadBudget? = nil
+    ) -> [AccessibleWindow]? {
+        switch result {
         case .success:
             return (value as? [AXUIElement])?.map { AccessibleWindow($0, budget: budget) }
-        case .noValue, .attributeUnsupported:
+        case .noValue:
             return []
         default:
+            // An unsupported AXWindows attribute cannot confirm a close or a stale ID.
             return nil
         }
     }

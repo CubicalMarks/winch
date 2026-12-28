@@ -11,7 +11,9 @@ install_app() (
     label=io.github.cubicalmarks.winch-hotkey
     archive=winch-macos-arm64.zip
     url="https://github.com/CubicalMarks/winch/releases/download/$tag/$archive"
-    stage=$(mktemp -d)
+    mkdir -p "${app%/*}"
+    # Keep both renames on the destination volume.
+    stage=$(mktemp -d "${app%/*}/.winch-stage.XXXXXXXX")
     trap 'rm -rf "$stage"' EXIT
     echo "Downloading Winch $tag..."
     curl -q -fsSL --proto '=https' -o "$stage/$archive" "$url"
@@ -22,11 +24,6 @@ install_app() (
     tools="$app/Contents/MacOS"
 
     codesign --verify --deep --strict "$incoming"
-    if [ -L "$app" ] || { [ -e "$app" ] && [ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" != "$label" ]; }; then
-        echo "Refusing to replace an unrelated app at $app" >&2
-        exit 1
-    fi
-
     for product in winch winch-switch winch-hotkey WinchLauncher; do
         binary="$incoming/Contents/MacOS/$product"
         if [ ! -f "$binary" ] || [ ! -x "$binary" ] || [ -L "$binary" ]; then
@@ -42,6 +39,37 @@ install_app() (
         fi
     done
 
+    # Reserve the destination before inspecting it. Never take over an
+    # interrupted install's backup, even when the app itself is absent.
+    backup="${app%/*}/.${app##*/}.winch-update"
+    if ! mkdir -m 700 "$backup"; then
+        echo "Cannot reserve $backup. Check for an active or interrupted Winch installation." >&2
+        exit 1
+    fi
+    # Keep the old bundle outside the disposable download directory until
+    # setup has succeeded, including any reload of the existing login agent.
+    restore() {
+        trap '' HUP INT TERM
+        if [ -d "$backup/Winch.app" ]; then
+            echo "Installation failed. Restoring Winch from $backup." >&2
+            if [ -e "$app" ]; then mv "$app" "$stage/failed.app"; fi
+            mv "$backup/Winch.app" "$app"
+            if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+                "$tools/winch-hotkey" -reload || echo "Check your shortcut configuration." >&2
+            fi
+        fi
+        rmdir "$backup"
+        rm -rf "$stage"
+    }
+    trap restore EXIT
+    trap 'exit 1' HUP INT TERM
+
+    if [ -L "$app" ] || { [ -e "$app" ] && [ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" != "$label" ]; }; then
+        echo "Refusing to replace an unrelated app at $app" >&2
+        exit 1
+    fi
+
+    if [ -d "$app" ] && [ "$mode" = auto ]; then mode=update; fi
     # Check mandatory links before replacing the app. Interactive setup can
     # skip them, and ordinary updates preserve a previous opt-out.
     /bin/sh "$incoming/Contents/Resources/Setup.command" "$mode" --preflight "$tools"
@@ -58,24 +86,7 @@ install_app() (
             exit 1
         fi
     fi
-    mkdir -p "${app%/*}"
-    # Keep the old bundle outside the disposable download directory until
-    # setup has succeeded, including any reload of the existing login agent.
-    backup=$(mktemp -d "${app%/*}/.winch-update.XXXXXXXX")
-    restore() {
-        if [ -d "$backup/Winch.app" ]; then
-            echo "Installation failed. Restoring Winch from $backup." >&2
-            if [ -e "$app" ]; then mv "$app" "$stage/failed.app"; fi
-            mv "$backup/Winch.app" "$app"
-            if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
-                "$tools/winch-hotkey" -reload || echo "Check your shortcut configuration." >&2
-            fi
-        fi
-        rmdir "$backup"
-        rm -rf "$stage"
-    }
-    trap restore EXIT
-    trap 'exit 1' HUP INT TERM
+
     if [ -e "$app" ]; then mv "$app" "$backup/Winch.app"; fi
     mv "$incoming" "$app"
     # Register the app before launchd reads AssociatedBundleIdentifiers.
