@@ -65,7 +65,7 @@ struct SwitchCommand: Equatable {
         """
 
     init?(arguments: [String]) {
-        var options = arguments.map { $0.hasPrefix("--") ? String($0.dropFirst()) : $0 }[...]
+        var options = arguments[...]
         if options.elementsEqual(["-request-preview-access"]) {
             requestPreviewAccess = true
             return

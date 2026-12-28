@@ -47,15 +47,16 @@ func snapsToTheRequestedRegion(_ placement: String, _ expected: CGRect) throws {
 }
 
 @Test(arguments: [
+    ["snap", "left", "--smart"], ["snap", "left", "--cycle"], ["snap", "left", "--gap", "5"],
     ["snap", "fill", "-smart"], ["snap", "center", "-smart"], ["snap", "bottomLeft", "-smart"],
-    ["snap", "left", "-smart", "--smart"],
+    ["snap", "left", "-smart", "-smart"],
     ["snap"], ["snap", "top"], ["snap", "right", "-step", "20"], ["undo", "left"],
     ["snap", "left", "-cycle", "fifths"], ["snap", "fill", "-cycle"],
-    ["snap", "topLeft", "-cycle", "thirds"], ["snap", "right", "-cycle", "--cycle"],
+    ["snap", "topLeft", "-cycle", "thirds"], ["snap", "right", "-cycle", "-cycle"],
     ["snap", "left", "-fill"], ["snap", "center", "-fill"], ["snap", "right", "-fill"],
     ["snap", "topRight", "-fill"], ["snap", "fill", "-fill"], ["snap", "up", "-fill", "-fill"],
     ["snap", "left", "-gap"], ["snap", "left", "-gap", "-5"],
-    ["snap", "right", "-gap", "1.5"], ["snap", "right", "-gap", "5", "--gap", "0"],
+    ["snap", "right", "-gap", "1.5"], ["snap", "right", "-gap", "5", "-gap", "0"],
 ])
 func rejectsInvalidSnapAndUndoArguments(_ arguments: [String]) {
     #expect(WindowCommand(arguments: arguments) == nil)
@@ -71,7 +72,7 @@ func rejectsInvalidSnapAndUndoArguments(_ arguments: [String]) {
     (["left", "-cycle"], [600.0, 800.0, 900.0, 300.0, 400.0]),
     (["right", "-cycle", "all"], [600.0, 800.0, 900.0, 300.0, 400.0]),
     (["up", "-cycle", "thirds"], [600.0, 800.0, 400.0]),
-    (["down", "--cycle", "fourths"], [600.0, 900.0, 300.0]),
+    (["down", "-cycle", "fourths"], [600.0, 900.0, 300.0]),
 ])
 func cyclesThroughSizesAndWraps(_ arguments: [String], _ sizes: [CGFloat]) throws {
     let command = try #require(SnapCommand(arguments: arguments[...]))

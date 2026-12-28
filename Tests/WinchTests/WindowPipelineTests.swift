@@ -94,6 +94,28 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     #expect(failures == ["Window 4: Window unavailable."])
 }
 
+@Test func inspectJSONShapeFollowsRequestedIDs() throws {
+    let row = WindowInfo(
+        id: 7, pid: 42, app: "Editor", bundle: nil, title: nil, frame: nil, display: nil, desktop: nil,
+        focused: true, visible: true, hidden: false, minimized: false, fullscreen: false)
+    let object = try WindowQuery.json(row)
+
+    func check(_ ids: [UInt32], output: [String], status: Int32) throws {
+        var lines: [String] = []
+        var errors: [String] = []
+        let result = try WindowQuery.inspect(
+            requested: ids, windows: [7: row], asJSON: true, write: { lines.append($0) }, report: { errors.append($0) })
+        #expect(lines == output)
+        #expect(result == status)
+        #expect(errors == (ids.contains(8) ? ["Window 8: Window unavailable."] : []))
+    }
+
+    try check([7], output: [object], status: 0)
+    try check([8, 7], output: ["[\(object)]"], status: 1)
+    try check([8], output: [], status: 1)
+    try check([], output: ["[]"], status: 0)
+}
+
 @Test func applicationFiltersMatchBeforeReadingWindows() throws {
     let query = try #require(WindowQuery(arguments: ["find", "-app", "Editor", "-bundle", "org.editor", "-title", "Document"]))
     #expect(query.matchesApplication(name: "EDITOR", bundleID: "org.editor"))

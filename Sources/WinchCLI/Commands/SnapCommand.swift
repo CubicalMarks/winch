@@ -38,7 +38,7 @@ struct SnapCommand: Equatable {
         var fillWidth = false
         while let option = options.popFirst() {
             switch option {
-            case "-cycle", "--cycle":
+            case "-cycle":
                 guard cycle == nil, [.left, .center, .right, .up, .down].contains(placement) else { return nil }
                 if let value = options.first, !value.hasPrefix("-") {
                     guard let preset = SnapSettings.Cycle(rawValue: value) else { return nil }
@@ -47,13 +47,13 @@ struct SnapCommand: Equatable {
                 } else {
                     cycle = .all
                 }
-            case "-smart", "--smart":
+            case "-smart":
                 guard !smart, placement.opposite != nil else { return nil }
                 smart = true
             case "-fill":
                 guard !fillWidth, placement == .up || placement == .down else { return nil }
                 fillWidth = true
-            case "-gap", "--gap":
+            case "-gap":
                 guard gap == nil, let points = options.popFirst().flatMap(Int.init), points >= 0 else {
                     return nil
                 }

@@ -52,10 +52,10 @@ struct ResizeCommand: Equatable {
         while let option = options.popFirst() {
             guard let value = options.popFirst() else { return nil }
             switch option {
-            case "-step", "--step":
+            case "-step":
                 guard step == nil, let points = positiveInteger(value) else { return nil }
                 step = points
-            case "-anchor", "--anchor":
+            case "-anchor":
                 guard anchor == nil, let selected = Anchor(rawValue: value) else { return nil }
                 anchor = selected
             default: return nil

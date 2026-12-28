@@ -145,7 +145,8 @@ enum CommandHelp: String, CaseIterable {
                 -h requires a height. Use -help or --help for geometry help.
                 Measure -right and -bottom inward. Use -force to allow overhang.
                 For the actual frame, choose one of -print, -header or -json.
-                JSON follows inspect (one object for one target, otherwise an array).
+                JSON follows inspect. One target gives an object on success and no
+                output on failure. Zero or multiple targets give an array of successes.
 
                 \(Self.arrangement)
 
@@ -225,7 +226,8 @@ enum CommandHelp: String, CaseIterable {
         case .inspect:
             details = """
                 Show identity, frame and window state. With -json, one requested ID
-                gives an object and zero or multiple IDs give an array.
+                gives an object on success and no output on failure. Zero or multiple
+                distinct IDs give an array of successful results in input order.
 
                 \(Self.targets)
 
@@ -259,7 +261,8 @@ enum CommandHelp: String, CaseIterable {
         case .move:
             details = """
                 Move by 10 points by default. Use -force to go beyond the usable edge.
-                Move desktop follows focus unless given IDs and does not take -smooth.
+                Move desktop follows the focused window. With -id, -alias or piped IDs,
+                it stays on the current Space. It does not take -smooth.
 
                 \(Self.arrangement)
 
