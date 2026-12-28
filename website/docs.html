@@ -138,7 +138,7 @@ make install</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch list
 winch find -app Safari -title GitHub
 winch find -app Safari -title GitHub | winch snap left
-winch find -app Terminal -visible | winch move desktop 3
+winch find -app Terminal -visible | winch move right
 winch id | winch inspect</code></pre></div>
 <p><code>winch id</code> and <code>winch focused</code> print the focused window’s ID and ignore stdin. Save the ID to keep targeting that window after focus changes.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">id=$(winch id)
@@ -191,7 +191,7 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 <p>If macOS Space information is unavailable, queries with <code>-desktop</code> fail.</p>
 <p>Winch searches active Spaces across displays, including hidden and minimized windows reported by regular apps. Results start with the focused window, then on-screen windows front to back, then the rest by ID. Slow apps may give incomplete results. On inactive Spaces, macOS may withhold titles or Accessibility controls. If needed, <code>focus</code> the window before changing its geometry.</p>
 <p><strong>Pipelines</strong></p>
-<p>Pipe IDs into <code>inspect</code>, <code>geometry</code>, <code>move</code>, <code>summon</code>, <code>grow</code>, <code>shrink</code>, <code>snap</code>, <code>undo</code> or any of the window and app actions below. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. With <code>-id</code>, <code>-alias</code> or piped IDs, <code>move desktop</code> sends windows without following them. Ordinary desktop moves still follow the focused window.</p>
+<p>Pipe IDs into <code>inspect</code>, <code>geometry</code>, <code>move</code>, <code>summon</code>, <code>grow</code>, <code>shrink</code>, <code>snap</code>, <code>undo</code> or any of the window and app actions below. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. On macOS 27.3 and later, <code>move desktop</code> only works on the focused window.</p>
 <p>Winch reads pipes and stream sockets to EOF before acting. Supply one positive decimal ID per line. One malformed line rejects the batch. Duplicates run once in first-seen order. Empty pipes change nothing. Winch reports unavailable IDs on stderr and continues. Successful changes are silent.</p>
 <p>A terminal or <code>/dev/null</code> targets the focused window. Use <code>-focused</code> to ignore an inherited pipe, or <code>-id ID</code> or <code>-alias NAME</code> to select a window. For files, use <code>cat ids | winch inspect</code>. Winch rejects direct file redirection to avoid acting on the focused window.</p>
 <p><code>find</code> exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty <code>list</code> succeeds. An empty pipe succeeds except for direct <code>focus</code> and <code>alias NAME</code>. Shells usually report the last command’s status.</p>
@@ -451,11 +451,12 @@ winch summon</code></pre></div>
 <li><code>move center</code> centers the window in the usable area.</li>
 <li><code>move edge left|right|up|down</code> aligns one edge and preserves the other axis.</li>
 <li><code>move display left|right|up|down|&lt;number&gt;</code> scales the window’s position and size proportionally between usable display areas. Winch prefers a display straight ahead and does nothing if there’s no display in that direction.</li>
-<li><code>move desktop prev|next|&lt;number&gt;</code> moves the focused window to another desktop on its display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop. With Screen Recording access, Winch briefly overlays a snapshot to reduce flicker.</li>
-<li><code>prev</code> and <code>next</code> skip full-screen Spaces and stop silently at the ends. Numbers use the same Mission Control order as <code>winch desktop</code>, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.</li>
+<li><code>move desktop prev|next|&lt;number&gt;</code> moves the focused window to another desktop on its display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop.</li>
+<li><code>prev</code> and <code>next</code> stop silently at the ends. Numbers use the same Mission Control order as <code>winch desktop</code>, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.</li>
 <li><code>summon</code> centers the window under the pointer. macOS or the app may adjust placement near edges.</li>
 </ul>
-<p>To move between displays and then desktops, use the same window ID twice. Each move has its own undo step. If the second fails, the first still applies.</p>
+<p><strong>macOS 27.3 and later</strong> — Winch briefly holds the focused window’s title bar and sends Control–Left or Control–Right. Keep those shortcuts enabled in <strong>Keyboard → Keyboard Shortcuts → Mission Control</strong>. The pointer may flash. Numbered moves proceed one desktop at a time and stop if a step fails. A clear title bar and an uninterrupted path of regular desktops are required. Background moves with <code>-id</code>, <code>-alias</code> or piped IDs are unavailable.</p>
+<p><strong>Earlier versions</strong> — Desktop moves skip full-screen Spaces and can use a snapshot to reduce flicker. Explicit targets move without switching desktops. To move between displays and then desktops, use the same window ID twice. Each move has its own undo step. If the second fails, the first still applies.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">id=$(winch id) &amp;&amp;
   winch move display 2 -id &quot;$id&quot; &amp;&amp;
   winch move desktop 3 -id &quot;$id&quot;</code></pre></div>

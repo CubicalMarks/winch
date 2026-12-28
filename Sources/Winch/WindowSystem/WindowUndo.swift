@@ -36,6 +36,7 @@ extension SharedWindowHistory {
                 } catch {
                     // Focus can change while the snapshot is being prepared, before any move.
                     if case .inaccessibleTarget = error { throw error }
+                    if case .desktopMoveBlocked = error { throw error }
                     if case .focusChangedBeforeMove = error { throw error }
                     failure = error
                 }

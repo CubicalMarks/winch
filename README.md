@@ -107,7 +107,7 @@ For shortcuts managed by Winch, use `winch` with the arguments below. Move and r
 winch list
 winch find -app Safari -title GitHub
 winch find -app Safari -title GitHub | winch snap left
-winch find -app Terminal -visible | winch move desktop 3
+winch find -app Terminal -visible | winch move right
 winch id | winch inspect
 ```
 
@@ -143,7 +143,7 @@ Winch searches active Spaces across displays, including hidden and minimized win
 
 **Pipelines**
 
-Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. With `-id`, `-alias` or piped IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
+Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. On macOS 27.3 and later, `move desktop` only works on the focused window.
 
 Winch reads pipes and stream sockets to EOF before acting. Supply one positive decimal ID per line. One malformed line rejects the batch. Duplicates run once in first-seen order. Empty pipes change nothing. Winch reports unavailable IDs on stderr and continues. Successful changes are silent.
 
@@ -436,11 +436,13 @@ winch summon
 - `move center` centers the window in the usable area.
 - `move edge left|right|up|down` aligns one edge and preserves the other axis.
 - `move display left|right|up|down|<number>` scales the window’s position and size proportionally between usable display areas. Winch prefers a display straight ahead and does nothing if there’s no display in that direction.
-- `move desktop prev|next|<number>` moves the focused window to another desktop on its display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop. With Screen Recording access, Winch briefly overlays a snapshot to reduce flicker.
-- `prev` and `next` skip full-screen Spaces and stop silently at the ends. Numbers use the same Mission Control order as `winch desktop`, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.
+- `move desktop prev|next|<number>` moves the focused window to another desktop on its display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop.
+- `prev` and `next` stop silently at the ends. Numbers use the same Mission Control order as `winch desktop`, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.
 - `summon` centers the window under the pointer. macOS or the app may adjust placement near edges.
 
-To move between displays and then desktops, use the same window ID twice. Each move has its own undo step. If the second fails, the first still applies.
+**macOS 27.3 and later** — Winch briefly holds the focused window’s title bar and sends Control–Left or Control–Right. Keep those shortcuts enabled in **Keyboard → Keyboard Shortcuts → Mission Control**. The pointer may flash. Numbered moves proceed one desktop at a time and stop if a step fails. A clear title bar and an uninterrupted path of regular desktops are required. Background moves with `-id`, `-alias` or piped IDs are unavailable.
+
+**Earlier versions** — Desktop moves skip full-screen Spaces and can use a snapshot to reduce flicker. Explicit targets move without switching desktops. To move between displays and then desktops, use the same window ID twice. Each move has its own undo step. If the second fails, the first still applies.
 
 ```sh
 id=$(winch id) &&

@@ -370,7 +370,12 @@ Align one edge without changing the other axis.
 Move to an adjacent or numbered display and scale the frame proportionally.
 .It Cm move desktop Cm prev Ns | Ns Cm next Ns | Ns Ar number
 Move to a regular desktop on the same display.
-Adjacent moves skip full-screen Spaces.
+On macOS 27.3 and later, Winch holds the focused window by its title bar
+and uses Mission Control's Control-Left or Control-Right shortcut.
+Each step needs a regular desktop and a clear title bar.
+Background moves are unavailable.
+.Pp
+On earlier versions, adjacent moves skip full-screen Spaces.
 Follow the focused window, or stay on the current Space with
 .Fl id ,
 .Fl alias

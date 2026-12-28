@@ -150,7 +150,8 @@ func undoRequiresPositiveOverlapOnAnyDisplay(_ outside: CGPoint) throws {
     try change.checkFrame(from: frame, displays: [shifted], canSetFrame: true, canMove: true, canResize: true)
 }
 
-@Test func inaccessibleBackgroundWindowKeepsUndoUntilItsSpaceIsActive() throws {
+@Test(arguments: [WinchError.inaccessibleTarget, .desktopMoveBlocked("Shortcut unavailable")])
+func blockedWindowAccessKeepsUndoForRetry(_ error: WinchError) throws {
     let name = "/winch-test-\(UUID().uuidString.prefix(16))"
     defer { _ = shm_unlink(name) }
     let storage = try SharedWindowHistory(name: name)
@@ -158,7 +159,7 @@ func undoRequiresPositiveOverlapOnAnyDisplay(_ outside: CGPoint) throws {
     history.recordFrame(frame, for: first)
     try storage.save(history)
     #expect(throws: WinchError.self) {
-        try storage.undo(for: first, isCurrent: { true }, restore: { _ throws(WinchError) in throw .inaccessibleTarget })
+        try storage.undo(for: first, isCurrent: { true }, restore: { _ throws(WinchError) in throw error })
     }
     #expect(storage.load() == history)
 }

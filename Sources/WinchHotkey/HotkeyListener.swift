@@ -1,4 +1,5 @@
 @preconcurrency import ApplicationServices
+import CWinch
 import Carbon
 import Foundation
 import WinchOutput
@@ -48,6 +49,16 @@ struct HotkeyPresses {
         default: return nil
         }
         return bindings[Hotkey(keyCode: CGKeyCode(arrow), modifiers: key.modifiers)]
+    }
+
+    mutating func decision(for event: CGEvent, key: Hotkey, isRepeat: Bool) -> Decision {
+        // A synthetic arrow must not replace the physical press that triggered it.
+        if event.getIntegerValueField(.eventSourceUserData) == Int64(WINCH_DESKTOP_SHORTCUT) { return .pass }
+        switch event.type {
+        case .keyDown: return keyDown(key, isRepeat: isRepeat)
+        case .keyUp: return keyUp(key.keyCode)
+        default: return .pass
+        }
     }
 
     mutating func keyDown(_ key: Hotkey, isRepeat: Bool) -> Decision {
@@ -215,13 +226,7 @@ final class HotkeyListener {
             return consumed ? nil : Unmanaged.passUnretained(event)
         }
 
-        let decision: HotkeyPresses.Decision =
-            switch type {
-            case .keyDown: presses.keyDown(key, isRepeat: isRepeat)
-            case .keyUp: presses.keyUp(keyCode)
-            default: .pass
-            }
-        switch decision {
+        switch presses.decision(for: event, key: key, isRepeat: isRepeat) {
         case .pass: return Unmanaged.passUnretained(event)
         case .consume: return nil
         case .run(let command):

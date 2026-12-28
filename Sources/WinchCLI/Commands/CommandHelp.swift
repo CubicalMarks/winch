@@ -261,14 +261,16 @@ enum CommandHelp: String, CaseIterable {
         case .move:
             details = """
                 Move by 10 points by default. Use -force to go beyond the usable edge.
-                Move desktop follows the focused window. With -id, -alias or piped IDs,
-                it stays on the current Space. It does not take -smooth.
+                Move desktop follows the focused window and does not take -smooth.
+                On macOS 27.3+, it needs a clear title bar and Mission Control’s
+                Control–Arrow shortcuts. Earlier versions also accept -id, -alias
+                or piped IDs to move windows without following them.
 
                 \(Self.arrangement)
 
                 Examples
                   winch move display 2 -smooth
-                  winch find -app Terminal | winch move desktop 3
+                  winch move desktop next
                 """
         case .summon:
             details = "Center windows under the pointer.\n\n\(Self.arrangement)\n\nExample\n  winch list | fzf | cut -f1 | winch summon"
