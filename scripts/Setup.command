@@ -159,13 +159,50 @@ start_listener() {
     /bin/sh "$resources/install-agent.sh" "$HOME/.local" "$app"
 }
 
+show_permission_help() {
+    privacy=x-apple.systempreferences:com.apple.preference.security
+    open "$privacy?Privacy_Accessibility" 2>/dev/null || open "$privacy?Privacy" 2>/dev/null || true
+    echo "Waiting for shortcuts. Open System Settings → Privacy & Security"
+    if "$uses_override"; then
+        echo "→ $control_pane."
+        echo
+        echo "1. Click + and select Winch under Recently Requested."
+        echo "   If missing, use Choose App… and select $app."
+        echo "2. For control across all apps, select Override System Protections."
+        echo "3. Review each item. If you agree, click OK for each one, then"
+        echo "   Allow System & App Protection Override."
+        echo
+    else
+        echo "→ $control_pane and enable Winch."
+        echo "If Winch is missing, click + and select $app."
+    fi
+    echo "If window control is already enabled, check Privacy & Security"
+    echo "→ Input Monitoring and allow Winch if requested."
+}
+
 check_listener() {
-    remaining=60
     started=false
+    prompted=false
     while :; do
-        status=$("$tools/winch-hotkey" -status) || break
+        # Give launchd a moment to publish the new listener's status.
+        for attempt in 1 2 3 4; do
+            if [ "$attempt" -gt 1 ]; then sleep 1; fi
+            status=$("$tools/winch-hotkey" -status) || status=unknown
+            case "$status" in
+                starting|stopped) ;;
+                *) break ;;
+            esac
+        done
+        if [ "$status" = stopped ] && ! "$started"; then
+            started=true
+            launchctl kickstart "$service" || return 1
+            continue
+        fi
         if [ "$status" = active ]; then
-            echo "  ✓ Accessibility granted and keyboard shortcuts active."
+            echo "  ✓ Keyboard shortcuts active."
+            if "$uses_override"; then
+                echo "For a quieter menu bar, turn off Live Updates in the Winch indicator."
+            fi
             if select_config && cmp -s "$config" "$resources/hotkeys.conf"; then echo "Try ⌘ Tab to switch windows."; fi
             return 0
         fi
@@ -178,27 +215,21 @@ check_listener() {
             "$tools/winch-hotkey" -check-agent "$agent" || true
             return 0
         fi
-        if [ "$remaining" -eq 60 ]; then
-            echo "Waiting for shortcuts. Allow Winch under System Settings → Privacy & Security"
-            echo "→ Accessibility and, if requested, Input Monitoring."
-            echo "Setup continues automatically. Press Return to finish without waiting."
-        fi
-        # A permission change may terminate the job. A plain kickstart leaves
-        # an already running listener alone, even if it started since our check.
-        if [ "$remaining" -eq 0 ]; then break; fi
-        if [ "$status" = stopped ] && [ "$remaining" -le 58 ]; then
-            if "$started"; then break; fi
-            started=true
-            launchctl kickstart "$service" || break
-        fi
-        if IFS= read -r -t 1 answer <&3; then
-            remaining=0
+        if [ "$status" != waiting-permission ]; then break; fi
+        if "$prompted"; then
+            ask "Winch still needs permission. Press Return to retry or n to finish." '[Y/n]' || break
         else
-            remaining=$((remaining - 1))
+            prompted=true
+            show_permission_help
+            ask "After granting access, press Return to restart shortcuts or n to finish." '[Y/n]' || break
+        fi
+        if ! "$tools/winch-hotkey" -reload; then
+            echo "Couldn’t restart shortcuts. Check the error above." >&2
+            return 1
         fi
     done
     if [ "$status" = waiting-permission ]; then
-        echo "Winch will keep waiting for permission after setup closes."
+        echo "Shortcuts are waiting for permission. Choose Check permissions in Winch.app to retry."
     else
         echo "Setup couldn’t confirm shortcut status. If shortcuts work, you’re all set."
         echo "Otherwise, grant access and open Winch.app to reload shortcuts."
@@ -255,7 +286,7 @@ refresh_install() {
     fi
     if ! loaded || "$tools/winch-hotkey" -reload; then
         if [ -f "$state/setup" ]; then record_setup; fi
-        if "$restored" && loaded; then check_listener; fi
+        if "$restored" && loaded; then check_listener || return 0; fi
     else
         echo "Couldn’t reload shortcuts. Check the error above, then edit and reload them in Winch.app." >&2
         if ! "$interactive"; then return 1; fi
@@ -275,7 +306,11 @@ configure_shortcuts() {
         offer_shortcuts || return 0
     fi
     echo
-    echo "Winch runs commands from your config. Allow Accessibility when prompted."
+    echo "Winch listens for shortcuts, runs your commands locally and manages windows."
+    if "$uses_override"; then
+        echo "macOS lists everything this access allows, including control of other apps"
+        echo "and access to private data. Review each item before deciding."
+    fi
     echo "The switcher asks for Screen Recording for thumbnails on first use."
     if loaded; then
         "$tools/winch-hotkey" -reload || return 1
@@ -310,7 +345,7 @@ manage_startup() {
     elif loaded; then
         if ask "Stop shortcuts and remove the login agent?" '[y/N]'; then remove_agent; fi
     elif ask "Start the installed login agent now?" '[Y/n]'; then
-        if start_listener; then check_listener; fi
+        if start_listener; then check_listener || return 0; fi
     elif ask "Remove the unloaded login agent?" '[y/N]'; then
         remove_agent
     fi
@@ -359,11 +394,11 @@ manage() {
             1) select_config || continue
                if [ -f "$config" ]; then "$tools/winch-hotkey" -edit || continue; else configure_shortcuts || continue; fi ;;
             e|E) "$tools/winch-hotkey" -edit-cli <&3 || continue ;;
-            2) if "$tools/winch-hotkey" -reload; then check_listener; fi ;;
+            2) "$tools/winch-hotkey" -reload && check_listener || continue ;;
             3) manage_startup ;;
-            4) if loaded; then check_listener; else echo "Start shortcuts first to check listener permissions."; fi
+            4) if loaded; then check_listener || continue; else echo "Start shortcuts first to check listener permissions."; fi
                if "$tools/winch" -check-accessibility; then echo "Terminal has Accessibility access."
-               else echo "Terminal needs Accessibility for window commands."; fi ;;
+               else echo "For window commands, enable Terminal under Privacy & Security → $control_pane."; fi ;;
             5) if /bin/sh "$resources/update.sh"; then
                    finish "Winch updated."
                    exit 0
@@ -390,9 +425,16 @@ if [ "$app" = /Applications/Winch.app ] && [ -d "$HOME/Applications/Winch.app" ]
     exit 1
 fi
 
+uses_override=false
+case "$(sw_vers -productVersion)" in
+    26|26.*) control_pane="Accessibility" ;;
+    27|27.[012]|27.[012].*) control_pane="Device Control and Data Access" ;;
+    *) control_pane="System & App Protection Override"; uses_override=true ;;
+esac
+
 version=$("$tools/winch" -version)
 version=${version#winch }
-heading "Winch $version  ·  Keyboard-driven window management for macOS"
+heading "Winch $version  ·  Command-line window manager for macOS"
 if [ "$mode" = update ] || [ "$mode" = --no-setup ] || ! "$interactive"; then
     if needs_links; then link_tools; fi
     refresh_install
@@ -414,10 +456,10 @@ heading "Command-line tools"
 echo "The shortcuts work with or without terminal commands."
 if all_linked || { ask "Link winch, winch-switch, winch-hotkey and winch-manage in ~/.local/bin?" '[Y/n]' && link_tools; }; then
     configure_path
-    echo "When using window commands from Terminal, allow it Accessibility access if prompted."
+    echo "Terminal needs separate permission if you run window commands there."
 fi
 if ! configure_shortcuts; then
-    echo "Check the shortcut error above. You can edit the file and reload it here."
+    echo "Keyboard shortcut setup didn’t finish. See the error above."
     manage
     exit 1
 fi

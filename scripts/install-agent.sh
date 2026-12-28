@@ -29,7 +29,8 @@ if [ ! -e "$agent" ] && [ ! -L "$agent" ]; then
     temporary_agent=$(mktemp "$agent_dir/.$label.XXXXXX")
     trap 'rm -f "$temporary_agent"' EXIT
     trap 'exit 1' HUP INT TERM
-    cp "$template" "$temporary_agent"
+    # macOS 27 refuses to load quarantined plists. Copy only the template data.
+    cat "$template" > "$temporary_agent"
     plutil -replace ProgramArguments -array "$temporary_agent"
     plutil -insert ProgramArguments.0 -string "$binary" "$temporary_agent"
     plutil -replace EnvironmentVariables.PATH -string "$search_path:/opt/homebrew/bin:/opt/local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$temporary_agent"
@@ -63,7 +64,7 @@ elif [ "$plist" != "$agent" ]; then
     ln "$plist" "$agent"
 fi
 if ! launchctl bootstrap "$domain" "$agent"; then
-    echo "Couldn’t register the Winch login agent." >&2
+    echo "Couldn’t register the Winch login agent with macOS: $agent" >&2
     if [ "$plist" != "$agent" ] && [ "$plist" -ef "$agent" ]; then unlink "$agent"; fi
     if "$was_loaded" && [ -f "$agent" ]; then
         if launchctl bootstrap "$domain" "$agent"; then

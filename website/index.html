@@ -68,7 +68,7 @@
   <main>
     <div class="hero">
       <div class="wrap">
-        <p class="label">Window management for macOS</p>
+        <p class="label">Command-line window manager for macOS</p>
         <h1>Your desktop, <em>on command.</em></h1>
         <p class="intro">Name, move and snap windows from your terminal.<br> Pipe commands together or bind them to global shortcuts.</p>
         <div class="actions">
@@ -238,7 +238,7 @@
         </div>
         <div class="snippet">
           <button hidden aria-live="polite">Copy</button>
-          <code><span>winch find -app Safari</span> | <span>winch move desktop 2</span></code>
+          <code><span>winch find -app Safari</span> | <span>winch snap left</span></code>
         </div>
       </div>
     </section>
@@ -424,8 +424,8 @@ make install</code></pre>
         </details>
         <h3>Manage Winch</h3>
         <p>Open Winch.app or run <code>winch-manage</code> in Terminal to edit shortcuts, reload the listener or check for updates. Winch checks only when you ask. <a href="docs.html#manage-winch">App menu guide</a></p>
-        <h3>Allow Accessibility access</h3>
-        <p>Enable your terminal in System Settings → Privacy &amp; Security → Accessibility. Run <code>winch snap left</code> to snap it to the left half of your display.</p>
+        <h3>Allow window control</h3>
+        <p>Give your terminal <a href="docs.html#window-control">window control</a> in System Settings → Privacy &amp; Security. Run <code>winch snap left</code> to snap it to the left half of your display.</p>
         <h3>Set up shortcuts</h3>
         <p>Use <a href="docs.html#winch-hotkey">winch-hotkey</a> or your own shortcut runner. Bind <a href="docs.html#pick-a-window-visually">winch-switch</a> to search for windows across Spaces with <code>-desktop=all</code>.</p>
       </div>

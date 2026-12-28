@@ -44,7 +44,7 @@ mkdir -p "$config_dir"
 cp -n "$HOME/Downloads/hotkeys.conf" "$config_dir/hotkeys.conf"
 ```
 
-Check bindings and shell syntax, then start the listener from your desktop session. If prompted, grant Accessibility or Input Monitoring access and start it again.
+Check bindings and shell syntax, then start the listener from your desktop session. Allow [window control](../README.md#window-control) and, if requested, Input Monitoring. Then start the listener again.
 
 ```sh
 winch-hotkey -check
@@ -101,7 +101,7 @@ Press Escape to finish. Control–C also exits in terminal mode. Watch mode igno
 
 ## Start at login with launchd
 
-If you enabled startup during installation, skip manual setup. The installer checks bindings before loading the agent. Grant the listener its own permissions if prompted. Setup waits about a minute. Return finishes early without stopping the listener. If shortcuts work, ignore an unconfirmed status. Reopen Winch.app to manage startup or reload shortcuts. The agent is associated with Winch.app and searches its bundled tools first, even without command links.
+If you enabled startup during installation, skip manual setup. The installer checks bindings before loading the agent. If Winch needs access, setup opens System Settings. After granting access, press **Return** in Terminal to restart the listener and check its status. If access is still missing, press **Return** to retry or enter **n** to finish. You can retry later under **Check permissions** in Winch.app. The agent is associated with Winch.app and searches its bundled tools first, even without command links.
 
 The LaunchAgent starts at login with the `Interactive` process type for keyboard handling. With `KeepAlive`, launchd restarts it after any exit, including `pkill`, at most once every 10 seconds. Stop it with **Manage startup** in Winch.app or `launchctl bootout`. Setup preserves existing plists. To adopt these settings after updating an older installation, back up any custom plist, then remove and re-enable the agent in **Manage startup**.
 

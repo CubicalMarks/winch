@@ -26,7 +26,7 @@ Winch requires **Apple Silicon and macOS 26 or later**.
 
 - Optionally link `winch`, `winch-switch`, `winch-hotkey` and `winch-manage` into `~/.local/bin`. Setup can add it to your zsh or bash profile. Open a new terminal to use the commands.
 - [Keyboard shortcuts](docs/winch-hotkey.md) work without links. If you have no config, setup offers starter bindings. **Command–Tab** replaces the macOS app switcher with a window picker. **Fn–Control–Arrows** resize windows and override macOS tiling.
-- Choose whether to start shortcuts now and at login. Grant Accessibility and, if prompted, Input Monitoring. Setup waits about a minute for activation. Press Return to finish early. If needed, reopen Winch and choose **Reload shortcuts**. The switcher requests Screen Recording on first use of thumbnails.
+- Choose whether to start shortcuts now and at login. Give Winch [window control](#window-control) and, if requested, Input Monitoring. Return to Terminal and press **Return** to restart and verify shortcuts. Enter **n** to finish without granting access. The switcher requests Screen Recording on first use of thumbnails.
 
 After initial setup from Finder, Terminal stays open. Try `winch snap left` and `winch undo` or close the window. Commands work in that session even without permanent links.
 
@@ -75,9 +75,21 @@ For manual zsh setup, add this line to `~/.zshrc` (create the file if needed) an
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-## Use
+### Window control
 
-When macOS prompts for **Accessibility**, enable your terminal or hotkey runner under **System Settings → Privacy & Security → Accessibility**, then retry the command. [Apple’s guide](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)
+In **System Settings → Privacy & Security**, enable **Winch** for shortcuts. For commands run directly, enable your terminal or shortcut runner separately.
+
+- **macOS 26** — Accessibility
+- **macOS 27.0–27.2** — Device Control and Data Access
+- **macOS 27.3 and later** — System & App Protection Override
+
+If Winch is missing, click **+** and select the installed **Winch.app**.
+
+Winch listens for shortcuts, runs your configured commands locally and manages windows. On macOS 27.3 and later, the [full override dialog](https://support.apple.com/en-us/149699) lists everything that access permits, including reading private data and controlling other apps. Review each item before deciding.
+
+For a quieter menu bar, turn off **Live Updates** in the Winch indicator. This leaves permissions unchanged.
+
+## Use
 
 Use a single dash for options. Check versions with `winch -version`, `winch-switch -version` or `winch-hotkey -version`. `-help` also shows the version. All three tools also accept `--help` and `--version` without macOS permissions. [Changelog](https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md)
 
@@ -95,7 +107,7 @@ For shortcuts managed by Winch, use `winch` with the arguments below. Move and r
 winch list
 winch find -app Safari -title GitHub
 winch find -app Safari -title GitHub | winch snap left
-winch find -app Terminal -visible | winch move desktop 3
+winch find -app Terminal -visible | winch move right
 winch id | winch inspect
 ```
 
@@ -131,7 +143,7 @@ Winch searches active Spaces across displays, including hidden and minimized win
 
 **Pipelines**
 
-Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. With `-id`, `-alias` or piped IDs, `move desktop` sends windows without following them. Ordinary desktop moves still follow the focused window.
+Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. On macOS 27.3 and later, `move desktop` only works on the focused window.
 
 Winch reads pipes and stream sockets to EOF before acting. Supply one positive decimal ID per line. One malformed line rejects the batch. Duplicates run once in first-seen order. Empty pipes change nothing. Winch reports unavailable IDs on stderr and continues. Successful changes are silent.
 
@@ -339,7 +351,7 @@ After **A**, release the modifier and edit as in `winch alias -prompt`. Return s
 - `-style=thumbnails` is the default. `-style=icons` and `-style=list` skip capture and show a compact grid or single column. `-no-previews` shows compact labeled cards.
 - `-thumbnail-size` sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.
 - `-fade` takes 250 ms each way. Choose 0–500 ms, for example `-fade 180`. Focus starts on confirmation during fade-out. The panel opens and closes instantly by default, with `-fade 0` or under Reduce Motion.
-- **Accessibility** — Grant access when prompted, then reopen the picker.
+- **Accessibility** — Allow [window control](#window-control), then reopen the picker.
 - **Screen Recording** — `winch-switch` requests access before opening the first thumbnail picker. Grant it to the app macOS names, often your terminal or shortcut runner. If you released the modifier during the prompt, press the shortcut again. For the login agent, run `winch-hotkey -reload` after granting access. From Terminal, request access with `winch-switch -request-preview-access`. Without access, the picker shows icons and Zen restores and desktop moves skip snapshots. Neither operation prompts for access.
 
 **Preview cache**
@@ -424,11 +436,13 @@ winch summon
 - `move center` centers the window in the usable area.
 - `move edge left|right|up|down` aligns one edge and preserves the other axis.
 - `move display left|right|up|down|<number>` scales the window’s position and size proportionally between usable display areas. Winch prefers a display straight ahead and does nothing if there’s no display in that direction.
-- `move desktop prev|next|<number>` moves the focused window to another desktop on its display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop. With Screen Recording access, Winch briefly overlays a snapshot to reduce flicker.
-- `prev` and `next` skip full-screen Spaces and stop silently at the ends. Numbers use the same Mission Control order as `winch desktop`, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.
+- `move desktop prev|next|<number>` moves the focused window to another desktop on its display, follows it and keeps it focused. Undo follows it back. This uses private macOS Spaces APIs and requires a window on a single regular desktop.
+- `prev` and `next` stop silently at the ends. Numbers use the same Mission Control order as `winch desktop`, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.
 - `summon` centers the window under the pointer. macOS or the app may adjust placement near edges.
 
-To move between displays and then desktops, use the same window ID twice. Each move has its own undo step. If the second fails, the first still applies.
+**macOS 27.3 and later** — Winch briefly holds the focused window’s title bar and sends Control–Left or Control–Right. Keep those shortcuts enabled in **Keyboard → Keyboard Shortcuts → Mission Control**. The pointer may flash. Numbered moves proceed one desktop at a time and stop if a step fails. A clear title bar and an uninterrupted path of regular desktops are required. Background moves with `-id`, `-alias` or piped IDs are unavailable.
+
+**Earlier versions** — Desktop moves skip full-screen Spaces and can use a snapshot to reduce flicker. Explicit targets move without switching desktops. To move between displays and then desktops, use the same window ID twice. Each move has its own undo step. If the second fails, the first still applies.
 
 ```sh
 id=$(winch id) &&

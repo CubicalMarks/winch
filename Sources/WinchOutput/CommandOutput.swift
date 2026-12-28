@@ -1,6 +1,15 @@
 import Darwin
 import Foundation
 
+package var accessibilityPane: String {
+    if #available(macOS 27.3, *) { return "System & App Protection Override" }
+    if #available(macOS 27, *) { return "Device Control and Data Access" }
+    return "Accessibility"
+}
+
+package let windowControlHint =
+    "Allow your terminal or shortcut runner in System Settings → Privacy & Security → \(accessibilityPane). Use + if missing, then retry."
+
 package func diagnostic(
     _ message: String, environment: [String: String] = ProcessInfo.processInfo.environment,
     isTerminal: Bool = isatty(STDERR_FILENO) != 0

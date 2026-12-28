@@ -190,10 +190,17 @@ package final class Spaces {
             transfer()
         }
 
+        try confirmTransition(from: source, to: destination, moving: window, onMove: onMove)
+    }
+
+    func confirmTransition(
+        from source: UInt64, to destination: Destination, moving window: CGWindowID?,
+        timeout: Duration = .milliseconds(700), onMove: (UInt64) -> Void
+    ) throws(WinchError) {
         var moved = window == nil
         var recordedMove = false
         var arrived = false
-        _ = confirmAccessibilityChange(timeout: .milliseconds(700), interval: window == nil ? 0.02 : 0.001, processEvents: true) {
+        _ = confirmAccessibilityChange(timeout: timeout, interval: window == nil ? 0.02 : 0.001, processEvents: true) {
             if let window {
                 moved = desktopIDs(for: window) == [destination.id]
                 // Record undo once, even if a later membership read fails while waiting for the switch.
@@ -303,35 +310,49 @@ package final class Spaces {
     }
 }
 
-// Dock's horizontal swipe record follows the same Space switching path as the
-// trackpad. Protocol fields are documented by yabai's gesture implementation.
-private func postDesktopSwipes(steps: Int, movingWindow: Bool) -> Bool {
-    guard let event = CGEvent(source: nil),
-        let type = CGEventField(rawValue: 55),
-        let gesture = CGEventField(rawValue: 110),
-        let axis = CGEventField(rawValue: 123),
-        let progress = CGEventField(rawValue: 124),
-        let speed = CGEventField(rawValue: 129),
-        let phase = CGEventField(rawValue: 132)
-    else { return false }
-
-    let direction: Double = steps > 0 ? 1 : -1
-    event.flags = []
-    event.setIntegerValueField(type, value: 30)
-    event.setIntegerValueField(gesture, value: 23)
-    event.setIntegerValueField(axis, value: 1)
-    event.setDoubleValueField(progress, value: direction)
-    event.setDoubleValueField(speed, value: direction * 9_999)
-    let count = abs(steps)
-    for index in 0..<count {
-        event.setIntegerValueField(phase, value: 1)  // Began
-        event.post(tap: .cgSessionEventTap)
-        // Hold only the final swipe to reduce flashes of the original desktop.
-        if movingWindow && index == count - 1 { usleep(30_000) }
-        event.setIntegerValueField(phase, value: 4)  // Ended
-        event.post(tap: .cgSessionEventTap)
+extension Spaces {
+    private func postDesktopSwipes(steps: Int, movingWindow: Bool) -> Bool {
+        let events: (began: CGEvent, ended: CGEvent)?
+        if #available(macOS 27, *) {
+            let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
+            events = skyLight.hidSwipe(next: steps > 0, natural: natural)
+        } else {
+            events = Self.legacySwipe(next: steps > 0)
+        }
+        guard let events else { return false }
+        let count = abs(steps)
+        for index in 0..<count {
+            events.began.post(tap: .cgSessionEventTap)
+            // Hold only the final swipe to reduce flashes of the original desktop.
+            if movingWindow && index == count - 1 { usleep(30_000) }
+            events.ended.post(tap: .cgSessionEventTap)
+        }
+        return true
     }
-    return true
+
+    // macOS 26 reads the Dock swipe directly from CGEvent fields.
+    private static func legacySwipe(next: Bool) -> (CGEvent, CGEvent)? {
+        guard let event = CGEvent(source: nil),
+            let type = CGEventField(rawValue: 55),
+            let gesture = CGEventField(rawValue: 110),
+            let axis = CGEventField(rawValue: 123),
+            let progress = CGEventField(rawValue: 124),
+            let speed = CGEventField(rawValue: 129),
+            let phase = CGEventField(rawValue: 132)
+        else { return nil }
+
+        let direction: Double = next ? 1 : -1
+        event.flags = []
+        event.setIntegerValueField(type, value: 30)
+        event.setIntegerValueField(gesture, value: 23)
+        event.setIntegerValueField(axis, value: 1)
+        event.setDoubleValueField(progress, value: direction)
+        event.setDoubleValueField(speed, value: direction * 9_999)
+        event.setIntegerValueField(phase, value: 1)
+        guard let end = event.copy() else { return nil }
+        end.setIntegerValueField(phase, value: 4)
+        return (event, end)
+    }
 }
 
 extension Spaces {
@@ -402,10 +423,15 @@ extension Spaces {
         guard let source = desktopID(for: identity.id) else {
             throw WinchError("The window must belong to exactly one desktop.")
         }
-        let destination = try Self.moveDestination(target, from: source, in: displays(), requireActive: desktop.selection == nil)
+        let displays = displays()
+        let destination = try Self.moveDestination(target, from: source, in: displays, requireActive: desktop.selection == nil)
         guard destination.id != source else { return }
         // ID-directed transfers must leave the current Space in place for the next window.
         if desktop.selection != nil {
+            if #available(macOS 27.3, *) {
+                throw WinchError.desktopMoveBlocked(
+                    "On macOS 27.3 or later, move the focused window without -id, -alias or piped IDs.")
+            }
             let transfer = try prepareTransfer(identity.id, to: destination.id)
             guard desktop.targetIsCurrent(identity) else { throw WinchError.focusChangedBeforeMove }
             transfer()
@@ -420,20 +446,24 @@ extension Spaces {
             return
         }
         guard let window = desktop.focusedWindow else { throw WinchError("No focused window to move.") }
-        // Start capture before the event permission check. Keep the snapshot stationary
-        // across Spaces until the real window has moved and regained focus.
-        let snapshot = window.frame.flatMap { WindowSnapshot(bounds: $0) }
         var overlay: NSPanel?
         defer { overlay?.orderOut(nil) }
-        try transition(
-            from: source, to: destination, moving: identity.id,
-            beforeSwitch: { () throws(WinchError) in
-                overlay = snapshot?.show(over: identity, acrossSpaces: true)
-                // A displayed snapshot has already verified focus after capture.
-                if overlay == nil, Desktop()?.focusedWindowIdentity != identity {
-                    throw WinchError.focusChangedBeforeMove
-                }
-            }, onMove: onMove)
+        if #available(macOS 27.3, *) {
+            try moveWithShortcut(identity, window: window, from: source, to: destination, in: displays, skyLight: skyLight, onMove: onMove)
+        } else {
+            // Start capture before the event permission check. Keep the snapshot stationary
+            // across Spaces until the real window has moved and regained focus.
+            let snapshot = window.frame.flatMap { WindowSnapshot(bounds: $0) }
+            try transition(
+                from: source, to: destination, moving: identity.id,
+                beforeSwitch: { () throws(WinchError) in
+                    overlay = snapshot?.show(over: identity, acrossSpaces: true)
+                    // A displayed snapshot has already verified focus after capture.
+                    if overlay == nil, Desktop()?.focusedWindowIdentity != identity {
+                        throw WinchError.focusChangedBeforeMove
+                    }
+                }, onMove: onMove)
+        }
         guard desktop.focus(window, for: identity.pid, timeout: Desktop.directFocusTimeout, visibleTarget: identity) else {
             throw WinchError("The window moved, but macOS did not restore focus.")
         }

@@ -1,3 +1,5 @@
+import Carbon
+import CoreGraphics
 import Darwin
 import Dispatch
 import Foundation
@@ -5,6 +7,7 @@ import Testing
 
 @testable import Winch
 @testable import WinchCLI
+@testable import WinchHotkey
 
 @Test func desktopTransferWaitsOneSixthOfAFrame() {
     #expect(Spaces.transferDelayMicroseconds(refreshRate: 50) == 3_333)
@@ -122,6 +125,15 @@ import Testing
             "Spaces": order.map { ["id64": $0 as Any, "type": $0 == 99 ? 4 : 0] as [String: Any] },
         ]
     }
+    for (start, target, order) in [(10, 30, [20, 30]), (30, 10, [20, 10])] {
+        let source = UInt64(start)
+        let regular = [display(source, [10, 20, 30])]
+        let destination = try Spaces.moveDestination(.restore(UInt64(target)), from: source, in: regular)
+        #expect(try Spaces.shortcutRoute(from: source, to: destination, in: regular).map(\.id) == order.map(UInt64.init))
+        #expect(throws: WinchError.self) {
+            try Spaces.shortcutRoute(from: source, to: destination, in: [display(source, [10, 99, 30])])
+        }
+    }
     let displays = [display(1, [1, 2]), display(10, [10, 99, 20])]
     #expect(try Spaces.moveDestination(.selection(.next), from: 10, in: displays) == .init(id: 20, display: "second", steps: 2))
     #expect(try Spaces.moveDestination(.selection(.previous), from: 10, in: displays).steps == 0)
@@ -163,4 +175,57 @@ import Testing
     let reordered = display(99, [10, 99, 20, 30])
     #expect(Spaces.destination(for: .last, on: reordered, history: history.load()) == .init(id: 30, display: "A", steps: 2))
     #expect(history.load()["B"] == 20)
+}
+
+@Test func dockSwipeEncodesBothDirectionsWithoutPostingEvents() throws {
+    typealias CopyHID = @convention(c) (CGEvent) -> Unmanaged<CFTypeRef>?
+    typealias Phase = @convention(c) (CFTypeRef) -> UInt32
+    typealias Value = @convention(c) (CFTypeRef, UInt32) -> Double
+    let sky = try #require(SkyLight())
+    let copy = try #require(sky.symbol("CGEventCopyIOHIDEvent", CopyHID.self))
+    let phase = try #require(sky.symbol("IOHIDEventGetPhase", Phase.self))
+    let value = try #require(sky.symbol("IOHIDEventGetDoubleValue", Value.self))
+    for (next, natural, sign) in [(true, true, -1.0), (false, true, 1.0), (true, false, 1.0), (false, false, -1.0)] {
+        let (start, end) = try #require(sky.hidSwipe(next: next, natural: natural))
+        #expect(start.type.rawValue == 30 && end.type.rawValue == 30)
+        let began = try #require(copy(start)?.takeRetainedValue())
+        let ended = try #require(copy(end)?.takeRetainedValue())
+        #expect(phase(began) == 1 && phase(ended) == 4)
+        #expect(value(began, 23 << 16 | 2) == sign)
+        #expect(value(ended, 23 << 16 | 2) == sign)
+    }
+}
+
+@Test func desktopShortcutRequiresControlAndSendsArrowFlags() throws {
+    for next in [false, true] {
+        let shortcut = DesktopShortcut(next: next)
+        let code: CGKeyCode = next ? 124 : 123
+        #expect(shortcut.matches(key: code, flags: .maskControl))
+        #expect(!shortcut.matches(key: code, flags: [.maskControl, .maskShift]))
+        #expect(!shortcut.matches(key: 0, flags: .maskControl))
+        let events = try #require(shortcut.keys())
+        #expect(events.map(\.type) == [.keyDown, .keyUp])
+        #expect(events.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [Int64(code), Int64(code)])
+        let arrow: CGEventFlags = [.maskControl, .maskNumericPad, .maskSecondaryFn]
+        #expect(events.map(\.flags) == [arrow, arrow])
+    }
+}
+
+@Test func desktopMoveRestoresOnlyHeldModifiersOnRelease() {
+    let arrow: CGEventFlags = [.maskControl, .maskNumericPad, .maskSecondaryFn]
+    let held = [kVK_Control, kVK_RightOption, kVK_Command]
+    #expect(DesktopShortcut.releaseFlags(arrow, isDown: held.contains) == [.maskControl, .maskAlternate, .maskCommand])
+    #expect(DesktopShortcut.releaseFlags(arrow, isDown: { _ in false }).isEmpty)
+}
+
+@Test func desktopShortcutPassesThroughWithoutLosingHeldArrow() throws {
+    let held = Hotkey(keyCode: 124, modifiers: [.maskControl, .maskAlternate, .maskCommand])
+    let control = Hotkey(keyCode: 124, modifiers: .maskControl)
+    var presses = HotkeyPresses(bindings: [held: "move", control: "other"])
+    #expect(presses.keyDown(held, isRepeat: false) == .run("move"))
+    for event in try #require(DesktopShortcut(next: true).keys()) {
+        #expect(presses.decision(for: event, key: control, isRepeat: false) == .pass)
+    }
+    #expect(presses.keyDown(held, isRepeat: true) == .run("move"))
+    #expect(presses.keyUp(held.keyCode) == .consume)
 }

@@ -21,6 +21,7 @@ for key in ("ZDOTDIR", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_STATE_HOME"):
     os.environ.pop(key, None)
 
 for name, body in {
+    "sw_vers": 'echo "${test_macos:-27.3}"',
     "test-editor": 'test -t 0 && printf "%s\\n" "$@" > "$HOME/edited"',
     "open": 'printf "%s\\n" "$@" > "$HOME/opened"\ntest ! -f "$HOME/fail-open"',
     "launchctl": """echo "$@" >> "$HOME/launchctl"
@@ -29,7 +30,8 @@ case "$1" in
     bootstrap)
         if [ -f "$HOME/fail-bootstrap" ]; then unlink "$HOME/fail-bootstrap"; exit 1; fi
         cp "$3" "$HOME/registered.plist"
-        touch "$HOME/loaded"; echo 2147483646 > "$marker" ;;
+        touch "$HOME/loaded"; echo 2147483646 > "$marker"
+        if [ -f "$HOME/await-access" ]; then echo "2147483646 waiting-permission" > "$marker"; fi ;;
     bootout) test ! -f "$HOME/fail-bootout" && unlink "$HOME/loaded" ;;
     list)
         test -f "$HOME/loaded" || exit 0
@@ -42,6 +44,8 @@ case "$1" in
         if [ -f "$HOME/stopped" ]; then pid=-; fi
         echo "$pid 0 io.github.cubicalmarks.winch-hotkey" ;;
     print|kickstart)
+        if [ "$2" = -k ] && [ -f "$HOME/fail-restart" ] && [ -f "$HOME/opened" ]; then exit 1; fi
+        if [ "$2" = -k ] && [ -f "$HOME/await-access" ]; then echo 2147483646 > "$marker"; fi
         if [ -f "$HOME/stopped" ]; then
             if [ "$1" = kickstart ]; then
                 unlink "$HOME/stopped"
@@ -80,9 +84,6 @@ def install(mode="", answers=None, finder=False, manager=None):
                 break
             transcript += chunk
             pending += chunk
-            if b"Press Return to finish without waiting." in pending and (home / "no-marker").exists():
-                os.write(fd, b"\n")
-                pending = b""
             if finder and b"  winch -help" in pending:
                 os.write(fd, b"command -v winch; winch -help; exit\n")
                 pending = b""
@@ -108,7 +109,7 @@ def install(mode="", answers=None, finder=False, manager=None):
 
 log = install(answers={"Link winch": "n", "Create these": "n"})
 version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
-assert f"Winch {version}  ·" in log
+assert f"Winch {version}  ·  Command-line window manager for macOS" in log
 assert "Try a command" not in log
 assert not (home / ".local/bin").exists()
 assert not profile.exists() and not config.exists()
@@ -235,17 +236,29 @@ os.environ.update(HOME=str(home), SHELL="/bin/zsh")
 bundle = home / "Applications/Winch.app"
 shutil.copytree(stage / "expected/Winch.app", bundle)
 assert os.access(bundle / "Contents/Resources/Setup.command", os.X_OK)
-log = install(answers={"Link winch": "n", "Create these": "", "Start winch": ""}, finder=True)
+# macOS 27 rejects a LaunchAgent that inherits Safari's quarantine attribute.
+agent = home / "Library/LaunchAgents" / agent.name
+template = bundle / "Contents/Resources" / agent.name
+subprocess.run(["xattr", "-w", "com.apple.quarantine", "0183;6b329e02;Safari;", template], check=True)
+privacy = "x-apple.systempreferences:com.apple.preference.security?Privacy"
+(home / "await-access").touch()
+log = install(answers={"Link winch": "n", "Create these": "", "Start winch": "", "After granting": ""}, finder=True)
+calls = home / "launchctl"
+assert calls.read_text().count(restart) == 1
+assert (home / "opened").read_text().strip() == privacy + "_Accessibility"
+for name in ("opened", "await-access"):
+    (home / name).unlink()
+assert "com.apple.quarantine" not in subprocess.check_output(["xattr", agent], text=True)
 assert "Usage: winch" in log
+assert "Review each item" in log and "Live Updates" in log, log
 assert "shortcuts active" in log and not (home / ".local/bin").exists()
 assert "Winch setup complete." in log and "─" * 56 in log
 assert "Try a command" in log and str(bundle / "Contents/MacOS/winch") in log, log
 assert not (home / ".zshrc").exists()
 assert len((home / ".local/state/winch/setup").read_text().strip()) == 40
 log = install(answers={"Choose": "q"}, finder=True)
-assert "Manage startup" in log and f"Winch {version}  ·" in log
+assert "Manage startup" in log
 # Editing follows the agent, including malformed files that need repair.
-agent = home / "Library/LaunchAgents" / agent.name
 original = agent.read_bytes()
 plist = plistlib.loads(original)
 custom = home / "custom shortcuts.conf"
@@ -294,20 +307,36 @@ marker.write_text("4567")
 
 def check_permissions():
     choices = iter(["4", "q"])
-    return install(answers={"Choose": choices}, finder=True)
+    return install(answers={"Choose": choices, "After granting": "", "Press Return to retry": "n"}, finder=True)
 
 
 log = check_permissions()
-assert "continues automatically" in log and "shortcuts active" in log, log
+assert "shortcuts active" in log and "After granting" not in log, log
 (home / "delayed").unlink()
 marker.unlink()
-(home / "no-marker").touch()
 log = check_permissions()
-assert "couldn’t confirm" in log and "Retry after" not in log, log
-assert "kickstart" not in (home / "launchctl").read_text()
+assert "couldn’t confirm" in log, log
+assert calls.read_text().count(restart) == 1
+assert not (home / "opened").exists()
 marker.write_text("2147483646 waiting-permission")
-log = check_permissions()
-assert "keep waiting for permission" in log and "shortcuts active" not in log, log
+(home / "fail-restart").touch()
+log = install(answers={"Choose": iter(["6", "q"]), "Link winch": "n", "After granting": ""}, finder=True)
+assert "Couldn’t restart shortcuts" in log and "Winch setup complete" not in log, log
+(home / "fail-restart").unlink()
+(home / "opened").unlink()
+for system, pane in (("26.5.2", "Accessibility"), ("27.2", "Device Control and Data Access"),
+                     ("27.3", "System & App Protection Override")):
+    os.environ["test_macos"] = system
+    if system == "27.3":
+        (home / "fail-open").touch()
+    log = check_permissions()
+    assert (home / "opened").read_text().strip() == (privacy if system == "27.3" else privacy + "_Accessibility")
+    (home / "opened").unlink()
+    assert f"→ {pane}" in log and f"select {bundle}" in log, log
+    assert ("Override System Protections" in log) == (system == "27.3"), log
+    assert "Press Return to retry" in log and "shortcuts active" not in log, log
+del os.environ["test_macos"]
+(home / "fail-open").unlink()
 marker.write_text("2147483646 waiting-validator")
 log = check_permissions()
 assert "retry automatically" in log and "shortcuts active" not in log and "corrected config" not in log, log
@@ -315,16 +344,14 @@ marker.write_text("2147483646 waiting-config")
 log = check_permissions()
 assert "Save a corrected config" in log and "shortcuts active" not in log, log
 marker.unlink()
-(home / "no-marker").unlink()
 (home / "stopped").touch()
 log = check_permissions()
 assert "shortcuts active" in log
-starts = [line for line in (home / "launchctl").read_text().splitlines() if line.startswith("kickstart")]
+starts = [line for line in (home / "launchctl").read_text().splitlines() if line.startswith("kickstart gui/")]
 assert starts == [f"kickstart gui/{os.getuid()}/io.github.cubicalmarks.winch-hotkey"], starts
 # Replacing the app after deleting the config used to abort before the menu.
 config = home / ".config/winch/hotkeys.conf"
 stamp = home / ".local/state/winch/setup"
-calls = home / "launchctl"
 config.unlink()
 stamp.write_text("previous build")
 before = calls.read_text().count(restart)
