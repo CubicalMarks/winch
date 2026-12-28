@@ -7,6 +7,14 @@ import Testing
 private let directions: [Direction] = [.left, .right, .up, .down]
 
 extension Direction {
+    fileprivate func window(_ id: CGWindowID, _ frame: CGRect, pid: pid_t = 1) -> Window {
+        Window(pid: pid, frame: oriented(frame, toward: self), id: id)
+    }
+
+    fileprivate func window(_ id: CGWindowID, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> Window {
+        window(id, CGRect(x: x, y: y, width: width, height: height))
+    }
+
     fileprivate var opposite: Self {
         switch self {
         case .left: .right
@@ -84,9 +92,8 @@ private func walk(_ windows: [Window], toward direction: Direction, steps: Int, 
 func reachesAnOverlappingWindowWithNoDirectRoute(_ direction: Direction) {
     let reverse = direction.opposite
     // Transpose explorer layout 3 so .up restores the original arrangement.
-    func window(_ id: CGWindowID, _ x: Int, _ y: Int, _ width: Int, _ height: Int) -> Window {
-        let frame = CGRect(x: y, y: x, width: height, height: width)
-        return Window(pid: 1, frame: oriented(frame, toward: direction), id: id)
+    func window(_ id: CGWindowID, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> Window {
+        direction.window(id, y, x, height, width)
     }
     let windows = [
         window(3, 880, 242, 368, 261), window(5, 1279, 723, 810, 256), window(2, 1045, 795, 471, 253),
@@ -106,9 +113,7 @@ func reachesAnOverlappingWindowWithNoDirectRoute(_ direction: Direction) {
 
 @Test(arguments: directions)
 func entersTheStackThatActuallyReceivedFocus(_ direction: Direction) {
-    func tile(_ id: CGWindowID, _ x: Int) -> Window {
-        Window(pid: 1, frame: oriented(CGRect(x: -x, y: 0, width: 800, height: 600), toward: direction), id: id)
-    }
+    func tile(_ id: CGWindowID, _ x: CGFloat) -> Window { direction.window(id, -x, 0, 800, 600) }
     let source = tile(1, 0)
     let stack = [tile(4, 1100), tile(3, 1100), tile(2, 1100)]
     let windows = [source, tile(6, 100)] + stack + [tile(5, 2000)]
@@ -126,14 +131,10 @@ func entersTheStackThatActuallyReceivedFocus(_ direction: Direction) {
 @Test(arguments: directions)
 func finishesAnEnteredStackDespiteOverlappingNeighbours(_ direction: Direction) {
     let reverse = direction.opposite
-    func window(_ id: CGWindowID, _ x: Int, _ y: Int, _ width: Int, _ height: Int) -> Window {
-        let frame = CGRect(x: x, y: y, width: width, height: height)
-        return Window(pid: 1, frame: oriented(frame, toward: direction), id: id)
-    }
-    let stack = [window(1, 11, 41, 900, 700), window(2, 39, 10, 900, 700), window(3, 65, 43, 900, 700)]
-    let right = window(4, 586, 745, 829, 760)
-    let left = window(5, -20, 208, 741, 454)
-    let above = window(6, 800, -266, 643, 415)
+    let stack = [direction.window(1, 11, 41, 900, 700), direction.window(2, 39, 10, 900, 700), direction.window(3, 65, 43, 900, 700)]
+    let right = direction.window(4, 586, 745, 829, 760)
+    let left = direction.window(5, -20, 208, 741, 454)
+    let above = direction.window(6, 800, -266, 643, 415)
     #expect(walk([right] + stack + [left, above], toward: direction, steps: 2) == [1, 3])
     #expect(walk([left] + stack + [right, above], toward: reverse, steps: 2) == [1, 2])
 }
@@ -141,14 +142,10 @@ func finishesAnEnteredStackDespiteOverlappingNeighbours(_ direction: Direction) 
 @Test(arguments: directions)
 func entersTheVisibleNeighbourBeforeWindowsBehindIt(_ direction: Direction) {
     // Approximate frames in screen points from the four-terminal screenshot.
-    func terminal(_ id: CGWindowID, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> Window {
-        let frame = oriented(CGRect(x: x, y: y, width: w, height: h), toward: direction)
-        return Window(pid: 1, frame: frame, id: id)
-    }
-    let source = terminal(20, 904, 211, 891, 827)
-    let beside = terminal(19, 8, 211, 891, 827)
-    let middle = terminal(17, 118, 98, 891, 917)
-    let back = terminal(22, 282, 17, 688, 541)
+    let source = direction.window(20, 904, 211, 891, 827)
+    let beside = direction.window(19, 8, 211, 891, 827)
+    let middle = direction.window(17, 118, 98, 891, 917)
+    let back = direction.window(22, 282, 17, 688, 541)
     for front in [beside, middle, back] {
         let others = [beside, middle, back].filter { $0.id != front.id }
         let targets = rankedIDs(in: [source, front] + others, from: source, toward: direction)
@@ -161,8 +158,7 @@ func entersTheVisibleNeighbourBeforeWindowsBehindIt(_ direction: Direction) {
 @Test(arguments: directions)
 func cyclesOverlappingTilesAtTheEdge(_ direction: Direction) {
     func tile(_ id: CGWindowID, _ distance: CGFloat, _ cross: CGFloat = 0) -> Window {
-        let frame = oriented(CGRect(x: -distance, y: cross, width: 800, height: 800), toward: direction)
-        return Window(pid: 1, frame: frame, id: id)
+        direction.window(id, -distance, cross, 800, 800)
     }
     // A neighbouring row must not interrupt a cycle through slightly offset peers.
     let stack = [tile(1, 0), tile(5, 810, 810), tile(4, 810), tile(3, 806), tile(2, 802)]
@@ -171,7 +167,7 @@ func cyclesOverlappingTilesAtTheEdge(_ direction: Direction) {
     // Two adjacent tiles cover a third window across the seam.
     for (gap, extra, offset): (CGFloat, CGFloat, CGFloat) in [(8, 0, 0), (8, 5, 0), (0, 5, 0), (8, 5, 30)] {
         let middle = CGRect(x: -extra, y: 400 + gap / 2 + offset, width: 800 + 2 * extra, height: 800)
-        let tiles = [tile(1, 0), tile(3, 0, 800 + gap), Window(pid: 1, frame: oriented(middle, toward: direction), id: 2)]
+        let tiles = [tile(1, 0), tile(3, 0, 800 + gap), direction.window(2, middle)]
         #expect(walk(tiles, toward: direction, steps: 4) == [2, 3, 2, 1])
     }
 }
@@ -179,30 +175,26 @@ func cyclesOverlappingTilesAtTheEdge(_ direction: Direction) {
 @Test(arguments: directions)
 func visitsTheExposedTerminalBeforeItsEnclosingWindow(_ direction: Direction) {
     // Two 688 × 541 terminals staggered by 29 points inside a larger terminal.
-    let outer = Window(pid: 1, frame: oriented(CGRect(x: 8, y: 39, width: 891, height: 1126), toward: direction), id: 17)
+    let outer = direction.window(17, 8, 39, 891, 1126)
     let middleFrame = CGRect(x: 37, y: 68, width: 688, height: 541)
-    let middle = Window(pid: 1, frame: oriented(middleFrame, toward: direction), id: 19)
-    let front = Window(pid: 1, frame: oriented(middleFrame.offsetBy(dx: 29, dy: 29), toward: direction), id: 20)
+    let middle = direction.window(19, middleFrame)
+    let front = direction.window(20, middleFrame.offsetBy(dx: 29, dy: 29))
     #expect(walk([front, middle, outer], toward: direction, steps: 2) == [19, 17])
     // Once cycling, visit each terminal exactly once per lap.
     #expect(walk([outer, middle, front], toward: direction, steps: 4) == [19, 20, 17, 19])
 
     // A small misalignment should still behave like a single stack.
-    let inset = Window(pid: 1, frame: oriented(middleFrame.offsetBy(dx: 8, dy: 8), toward: direction), id: 21)
+    let inset = direction.window(21, middleFrame.offsetBy(dx: 8, dy: 8))
     #expect(walk([outer, middle, inset], toward: direction, steps: 3) == [19, 21, 17])
 }
 
 @Test(arguments: directions)
 func revealsCoveredTerminalsOnlyWhenThereIsNoNeighbour(_ direction: Direction) {
     // Mirror the terminals to the trailing side of the enclosing window.
-    func terminal(_ id: CGWindowID, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> Window {
-        let frame = oriented(CGRect(x: -x - w, y: y, width: w, height: h), toward: direction)
-        return Window(pid: 1, frame: frame, id: id)
-    }
-    let outer = terminal(17, 8, 39, 891, 1126)
-    let middle = terminal(19, 37, 68, 688, 541)
-    let back = terminal(20, 66, 97, 688, 541)
-    let neighbour = terminal(23, 533, 39, 891, 1126)
+    let outer = direction.opposite.window(17, 8, 39, 891, 1126)
+    let middle = direction.opposite.window(19, 37, 68, 688, 541)
+    let back = direction.opposite.window(20, 66, 97, 688, 541)
+    let neighbour = direction.opposite.window(23, 533, 39, 891, 1126)
     #expect(walk([outer, middle, back, neighbour], toward: direction, steps: 1) == [23])
     #expect(walk([outer, middle, back], toward: direction, steps: 3) == [19, 20, 17])
     #expect(walk([outer, back, middle], toward: direction, steps: 2) == [20, 19])
@@ -276,14 +268,12 @@ func keepsForwardPeersTogetherAcrossTheStackBoundary(_ direction: Direction) {
 
 @Test(arguments: directions, [false, true])
 func reachesAnOverlappingWindowThatExtendsPastBothSides(_ direction: Direction, _ largerOverhang: Bool) {
-    func orient(_ frame: CGRect) -> CGRect { oriented(frame, toward: direction) }
-
     let reverse = direction.opposite
     // Approximate the two screenshot layouts in screen points.
     let outer = largerOverhang ? CGRect(x: 0, y: 62, width: 1304, height: 662) : CGRect(x: 0, y: 29, width: 1695, height: 722)
     let inner = largerOverhang ? CGRect(x: 448, y: 0, width: 688, height: 542) : CGRect(x: 603, y: 0, width: 1024, height: 812)
-    let wide = Window(pid: 1, frame: orient(outer), id: 1)
-    let narrow = Window(pid: 1, frame: orient(inner), id: 2)
+    let wide = direction.window(1, outer)
+    let narrow = direction.window(2, inner)
 
     let outward = rankedIDs(in: [narrow, wide], from: narrow, toward: direction)
     let inward = rankedIDs(in: [wide, narrow], from: wide, toward: reverse)
@@ -292,7 +282,7 @@ func reachesAnOverlappingWindowThatExtendsPastBothSides(_ direction: Direction, 
     #expect(inward == [narrow.id])
 }
 
-@Test(arguments: [Direction.up, .down, .left, .right])
+@Test(arguments: directions)
 func reachesACenteredWindowThatExtendsPastTheFocusedEdge(_ direction: Direction) {
     func orient(_ frame: CGRect) -> CGRect {
         switch direction {
@@ -491,17 +481,12 @@ func prefersWindowsBesideTheFocusedWindowOnTheUpperDisplay(_ direction: Directio
     let upper = CGRect(x: -1000, y: -800, width: 2000, height: 800)
     let lower = upper.offsetBy(dx: 0, dy: 800)
 
-    func window(_ id: CGWindowID, x: CGFloat, y: CGFloat) -> Window {
-        let width: CGFloat = 180
-        let minX = direction == .right ? x : -x - width
-        return Window(pid: 1, frame: CGRect(x: minX, y: y, width: width, height: 200), id: id)
-    }
-
-    let focused = window(1, x: 0, y: -650)
-    let below = window(2, x: 200, y: -480)
-    let beside = window(3, x: 440, y: -630)
-    let farther = window(4, x: 690, y: -630)
-    let otherDisplay = window(5, x: 190, y: 170)
+    let layout = direction.opposite
+    let focused = layout.window(1, 0, -650, 180, 200)
+    let below = layout.window(2, 200, -480, 180, 200)
+    let beside = layout.window(3, 440, -630, 180, 200)
+    let farther = layout.window(4, 690, -630, 180, 200)
+    let otherDisplay = layout.window(5, 190, 170, 180, 200)
 
     let ranked = rankedIDs(
         in: [farther, otherDisplay, below, focused, beside], from: focused, toward: direction, displays: [lower, upper])
@@ -523,9 +508,7 @@ func entersAnExternalStackAtTheFrontmostWindow(_ offsetStack: Bool) {
 
 @Test(arguments: directions)
 func traversesAnEnteredStackThenExitsOnTheOtherSide(_ direction: Direction) {
-    func tile(_ id: CGWindowID, _ x: CGFloat) -> Window {
-        Window(pid: 1, frame: oriented(CGRect(x: x, y: 0, width: 800, height: 600), toward: direction), id: id)
-    }
+    func tile(_ id: CGWindowID, _ x: CGFloat) -> Window { direction.window(id, x, 0, 800, 600) }
     let windows = [tile(1, 810), tile(4, 0), tile(3, 0), tile(2, 0), tile(5, -810)]
     #expect(walk(windows, toward: direction, steps: 4) == [4, 2, 3, 5])
     #expect(walk(Array(windows.dropFirst()), toward: direction, steps: 1) == [5])
@@ -545,10 +528,10 @@ func traversesAnEnteredStackThenExitsOnTheOtherSide(_ direction: Direction) {
 @Test(arguments: directions)
 func entersOffsetStackAtTheFrontAcrossTheFocusedEdge(_ direction: Direction) {
     // One peer encloses the source. The other starts five points inside it.
-    let inner = Window(pid: 1, frame: oriented(CGRect(x: 0, y: 120, width: 250, height: 200), toward: direction), id: 2)
+    let inner = direction.window(2, 0, 120, 250, 200)
     let stack = CGRect(x: -645, y: 0, width: 900, height: 600)
-    let front = Window(pid: 1, frame: oriented(stack, toward: direction), id: 1)
-    let rear = Window(pid: 1, frame: oriented(stack.offsetBy(dx: -10, dy: 0), toward: direction), id: 3)
+    let front = direction.window(1, stack)
+    let rear = direction.window(3, stack.offsetBy(dx: -10, dy: 0))
     #expect(walk([inner, front, rear], toward: direction, steps: 3) == [1, 3, 2])
     #expect(walk([inner, rear, front], toward: direction, steps: 3) == [3, 1, 2])
 }
@@ -581,12 +564,10 @@ func finishesAnEnteredOffsetStackBeforeLeavingForAPartlyExposedWindow(_ directio
 func revealsTheCoveredWindowBeforeRepeatingAFilledStack(_ direction: Direction, _ inset: Bool) {
     let reverse = direction.opposite
     // Start with the measured leftward layout, then mirror or transpose the frames.
-    func orient(_ frame: CGRect) -> CGRect { oriented(frame, toward: direction) }
-
-    let codex = Window(pid: 1, frame: orient(CGRect(x: 2, y: 39, width: 1796, height: 1128)), id: 1)
-    let terminal = Window(pid: 2, frame: orient(CGRect(x: 2, y: 39, width: 1794, height: 1127)), id: 2)
+    let codex = direction.window(1, 2, 39, 1796, 1128)
+    let terminal = direction.window(2, CGRect(x: 2, y: 39, width: 1794, height: 1127), pid: 2)
     let browserFrame = CGRect(x: 605, y: inset ? 34 : 39, width: inset ? 1140 : 1185, height: 1120)
-    let browser = Window(pid: 3, frame: orient(browserFrame), id: 3)
+    let browser = direction.window(3, browserFrame, pid: 3)
 
     let entering = rankedIDs(in: [browser, codex, terminal], from: browser, toward: direction)
     let fromCodex = rankedIDs(
@@ -613,14 +594,12 @@ func revealsTheCoveredWindowBeforeRepeatingAFilledStack(_ direction: Direction, 
     #expect(targets.first == browser.id)
 }
 
-@Test(arguments: [Direction.right, .left, .down, .up], [false, true])
+@Test(arguments: directions, [false, true])
 func ranksNestedWindowsByDirectionalAdvanceThenDepth(_ direction: Direction, _ materiallyAhead: Bool) {
-    func orient(_ frame: CGRect) -> CGRect { oriented(frame, toward: direction.opposite) }
-
-    let front = Window(pid: 1, frame: orient(CGRect(x: 0, y: 47, width: 1796, height: 1128)), id: 1)
+    let front = direction.opposite.window(1, CGRect(x: 0, y: 47, width: 1796, height: 1128))
     let browserFrame = CGRect(x: materiallyAhead ? 604 : 340, y: 39, width: 1188, height: 1122)
-    let browser = Window(pid: 2, frame: orient(browserFrame), id: 2)
-    let rear = Window(pid: 3, frame: orient(CGRect(x: 0, y: 39, width: 1794, height: 1127)), id: 3)
+    let browser = direction.opposite.window(2, browserFrame, pid: 2)
+    let rear = direction.opposite.window(3, CGRect(x: 0, y: 39, width: 1794, height: 1127), pid: 3)
     let fromFront = focusPlan(
         in: [front, browser, rear], from: front.frame, toward: direction,
         focusedWindowID: front.id)
@@ -641,7 +620,7 @@ func ranksNestedWindowsByDirectionalAdvanceThenDepth(_ direction: Direction, _ m
     #expect(wrap.candidates.map(\.id) == [front.id, browser.id])
 
     // Moving out of the stack or losing its entry must restore normal priority.
-    let moved = Window(pid: browser.pid, frame: orient(CGRect(x: 1800, y: 40, width: 800, height: 900)), id: browser.id)
+    let moved = direction.opposite.window(browser.id, CGRect(x: 1800, y: 40, width: 800, height: 900), pid: browser.pid)
     for windows in [[rear, moved, front], [rear, moved], [rear, browser]] {
         let next = focusPlan(in: windows, from: rear.frame, toward: direction, focusedWindowID: rear.id, traversal: resumed)
         #expect(next.candidates.first?.id == browser.id)
@@ -653,9 +632,9 @@ func reachesCoveredWindowAfterCyclingPeers(_ direction: Direction) {
     let frame = oriented(CGRect(x: 0, y: 0, width: 1000, height: 600), toward: direction)
     let front = Window(pid: 1, frame: frame, id: 1)
     let rear = Window(pid: 1, frame: frame, id: 2)
-    let inner = Window(pid: 1, frame: oriented(CGRect(x: 600, y: 0, width: 300, height: 600), toward: direction), id: 3)
+    let inner = direction.window(3, 600, 0, 300, 600)
     #expect(walk([front, inner, rear], toward: direction, steps: 6) == [2, 3, 1, 2, 3, 1])
-    let ahead = Window(pid: 1, frame: oriented(CGRect(x: 100, y: 0, width: 300, height: 600), toward: direction), id: 3)
+    let ahead = direction.window(3, 100, 0, 300, 600)
     #expect(walk([front, ahead, rear], toward: direction, steps: 6) == [3, 2, 1, 3, 2, 1])
 
     // Both inner peers get a turn, then we resume the outer cycle.
@@ -665,13 +644,13 @@ func reachesCoveredWindowAfterCyclingPeers(_ direction: Direction) {
 
 @Test(arguments: directions)
 func cyclesStaggeredTerminalsInsideAnOuterWindow(_ direction: Direction) {
-    func terminal(_ id: CGWindowID, _ frame: CGRect) -> Window {
-        Window(pid: 1, frame: oriented(frame, toward: direction), id: id)
-    }
-    let outer = terminal(17, CGRect(x: 8, y: 39, width: 891, height: 1126))
+    let outer = direction.window(17, 8, 39, 891, 1126)
     let small = CGRect(x: 37, y: 68, width: 688, height: 541)
-    let stack = [terminal(19, small), terminal(20, small.offsetBy(dx: 29, dy: 29)), terminal(21, small.offsetBy(dx: 58, dy: 58)), outer]
-    let neighbour = terminal(0, CGRect(x: 533, y: 39, width: 688, height: 541))
+    let stack = [
+        direction.window(19, small), direction.window(20, small.offsetBy(dx: 29, dy: 29)),
+        direction.window(21, small.offsetBy(dx: 58, dy: 58)), outer,
+    ]
+    let neighbour = direction.window(0, 533, 39, 688, 541)
     let sequence = walk([neighbour] + stack, toward: direction, steps: 12)
     #expect(sequence == [19, 20, 21, 17, 19, 20, 21, 17, 19, 20, 21, 17])
 
@@ -692,7 +671,7 @@ func cyclesStaggeredTerminalsInsideAnOuterWindow(_ direction: Direction) {
 func prefersTheNextStackPeerOverADiagonalWindow(_ direction: Direction) {
     // Transpose the screenshot so the up case restores the original frames.
     func terminal(_ id: CGWindowID, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat = 688, _ height: CGFloat = 541) -> Window {
-        Window(pid: 1, frame: oriented(CGRect(x: y, y: x, width: height, height: width), toward: direction), id: id)
+        direction.window(id, y, x, height, width)
     }
     let windows = [
         terminal(20, 66, 97), terminal(19, 37, 68), terminal(21, 95, 126),
@@ -705,15 +684,12 @@ func prefersTheNextStackPeerOverADiagonalWindow(_ direction: Direction) {
 
 @Test(arguments: directions)
 func followsOverlappingWindowsOfDifferentSizes(_ direction: Direction) {
-    func window(_ id: CGWindowID, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> Window {
-        Window(pid: 1, frame: oriented(CGRect(x: x, y: y, width: width, height: height), toward: direction), id: id)
-    }
-    let first = window(1, 260, 100, 550, 500)
-    let second = window(2, 180, 170, 600, 410)
-    let third = window(3, 80, 90, 620, 480)
-    let outer = window(4, 0, 0, 900, 800)
-    let outside = window(5, -430, 120, 760, 500)
-    let farther = window(6, -1050, 100, 670, 500)
+    let first = direction.window(1, 260, 100, 550, 500)
+    let second = direction.window(2, 180, 170, 600, 410)
+    let third = direction.window(3, 80, 90, 620, 480)
+    let outer = direction.window(4, 0, 0, 900, 800)
+    let outside = direction.window(5, -430, 120, 760, 500)
+    let farther = direction.window(6, -1050, 100, 670, 500)
     #expect(walk([first, third, second, outer, outside], toward: direction, steps: 3) == [2, 3, 5])
     #expect(walk([first, third, second, outside, farther], toward: direction, steps: 4) == [2, 3, 5, 6])
     #expect(walk([first, second, outside, third, outer], toward: direction, steps: 3) == [2, 3, 5])

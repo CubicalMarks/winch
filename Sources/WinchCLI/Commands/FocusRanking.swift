@@ -3,18 +3,29 @@ import Winch
 
 private let margin: CGFloat = 16
 
-private func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
-    let area = max(a.width * a.height, b.width * b.height)
-    let shared = a.intersection(b)
-    return area > 0 ? shared.width * shared.height / area : 0
+private struct Overlap {
+    let area: CGFloat
+    private let fraction: CGFloat
+
+    init(_ a: CGRect, _ b: CGRect) {
+        let shared = a.intersection(b)
+        area = shared.width * shared.height
+        let larger = max(a.width * a.height, b.width * b.height)
+        fraction = larger > 0 ? area / larger : 0
+    }
+
+    var nearby: Bool { fraction >= 0.5 }
+    var sameStack: Bool { fraction >= 0.9 }
+
+    // Stack peers are never treated as nested windows.
+    func contains(_ inner: CGRect) -> Bool {
+        let innerArea = inner.width * inner.height
+        return innerArea > 0 && area >= 0.99 * innerArea && !sameStack
+    }
 }
 
-func windowsShareStack(_ a: CGRect, _ b: CGRect) -> Bool { overlap(a, b) >= 0.9 }
-
 private func contains(_ outer: CGRect, _ inner: CGRect) -> Bool {
-    let shared = inner.intersection(outer)
-    let area = inner.width * inner.height
-    return area > 0 && shared.width * shared.height >= 0.99 * area && !windowsShareStack(inner, outer)
+    Overlap(outer, inner).contains(inner)
 }
 
 private func frontmostStacks(in candidates: [Window], zOrder: [CGWindowID: Int]) -> [Window] {
@@ -22,7 +33,7 @@ private func frontmostStacks(in candidates: [Window], zOrder: [CGWindowID: Int])
     var grouped = Set<CGWindowID>()
     for (index, window) in candidates.enumerated() where !grouped.contains(window.id) {
         let slots = candidates.indices.dropFirst(index).filter {
-            !grouped.contains(candidates[$0].id) && windowsShareStack(window.frame, candidates[$0].frame)
+            !grouped.contains(candidates[$0].id) && Overlap(window.frame, candidates[$0].frame).sameStack
         }
         guard slots.count > 1 else { continue }
         let stack = slots.map { candidates[$0] }.sorted { zOrder[$0.id, default: .max] < zOrder[$1.id, default: .max] }
@@ -73,10 +84,11 @@ struct FocusPlan {
     func traversal(to target: Window) -> WindowHistory.FocusStackTraversal {
         // Accessibility may have skipped one or more candidates before reaching this target.
         var entryID = target.id
-        if let origin, overlap(origin.frame, target.frame) >= 0.5,
-            windowsShareStack(origin.frame, target.frame) || !hasPeer(target, in: origin.local)
-        {
-            entryID = origin.entryID
+        if let origin {
+            let overlap = Overlap(origin.frame, target.frame)
+            if overlap.nearby && (overlap.sameStack || !hasPeer(target, in: origin.local)) {
+                entryID = origin.entryID
+            }
         }
         let lap = cycle?.contains(target.id) == true ? cycle : nil
         return .init(direction: direction, entryID: entryID, focusedID: target.id, cycle: lap)
@@ -108,9 +120,9 @@ private func overlookedCandidate(
     guard let (frame, _, local) = plan.origin else { return nil }
     // Preserve the display boundary even when local fallbacks follow the other display.
     let ranked = across.isEmpty ? plan.candidates[...] : plan.candidates.prefix { w in !across.contains { $0.id == w.id } }
-    guard let winner = ranked.first,
-        overlap(frame, winner.frame) < 0.5, !contains(frame, winner.frame), !contains(winner.frame, frame)
-    else { return nil }
+    guard let winner = ranked.first else { return nil }
+    let overlap = Overlap(frame, winner.frame)
+    guard !overlap.nearby, !overlap.contains(winner.frame), !overlap.contains(frame) else { return nil }
 
     let direction = plan.direction
     let far = direction.farEdgePosition(of: frame)
@@ -118,9 +130,10 @@ private func overlookedCandidate(
         let candidate = ranked[index]
         let b = candidate.frame
         guard alignment(frame, b, toward: direction) > 0, direction.farEdgePosition(of: b) > far,
-            b.intersects(frame) || b.intersects(winner.frame), overlap(frame, b) < 0.5,
-            !contains(b, frame), !hasPeer(candidate, in: local)
+            b.intersects(frame) || b.intersects(winner.frame)
         else { continue }
+        let shared = Overlap(frame, b)
+        guard !shared.nearby, !shared.contains(frame), !hasPeer(candidate, in: local) else { continue }
 
         // Check just the first alternative. Keep the normal order if another move selects it.
         for source in local where source.id != candidate.id {
@@ -134,7 +147,7 @@ private func overlookedCandidate(
 }
 
 private func hasPeer(_ window: Window, in local: [Window]) -> Bool {
-    local.contains { $0.id != window.id && windowsShareStack($0.frame, window.frame) }
+    local.contains { $0.id != window.id && Overlap($0.frame, window.frame).sameStack }
 }
 
 private func directionalPlan(
@@ -148,11 +161,17 @@ private func directionalPlan(
     func edge(_ w: Window) -> CGFloat { direction.edgePosition(of: w.frame) }
     func end(_ w: Window) -> CGFloat { direction.farEdgePosition(of: w.frame) }
     func aligned(_ w: Window) -> Bool { alignment(frame, w.frame, toward: direction) >= 0.5 }
-    func nearby(_ w: Window) -> Bool { overlap(frame, w.frame) >= 0.5 }
+    func nearby(_ w: Window) -> Bool { Overlap(frame, w.frame).nearby }
     func crosses(_ w: Window) -> Bool { edge(w) <= far + margin && end(w) >= far + margin }
     func byEdge(_ a: Window, _ b: Window) -> Bool { (edge(a), a.id) < (edge(b), b.id) }
 
-    let peers = local.filter { windowsShareStack(frame, $0.frame) }.sorted(by: byEdge)
+    var peers: [Window] = []
+    var others: [(Window, Overlap)] = []
+    for window in local {
+        let overlap = Overlap(frame, window.frame)
+        if overlap.sameStack { peers.append(window) } else { others.append((window, overlap)) }
+    }
+    peers.sort(by: byEdge)
     let leading = peers.last.map(edge) ?? near
     let start = history?.cycle == nil ? peers.firstIndex { $0.id == history?.entryID } : nil
     let entry = start ?? 0
@@ -166,43 +185,47 @@ private func directionalPlan(
     let stay = continuing || front.map(nearby) == true
     let advance = (far - near) * 0.1
     func shift(_ w: Window) -> CGFloat { direction.centerPosition(of: w.frame) - center }
-    func priority(_ w: Window) -> (Int, CGFloat) {
-        if !aligned(w) { return (3, edge(w)) }
-        if !crosses(w) { return (2, edge(w)) }
-        if stay && nearby(w) { return (0, edge(w)) }
-        return (1, CGFloat(depth[w.id, default: 0]))
-    }
-    var ahead = [Window]()
+
+    var ahead = [(window: Window, priority: (Int, CGFloat))]()
     var enclosing = [Window]()
     var fallback = [(window: Window, distance: CGFloat)]()
     var flush = [Window]()
-    for w in local where !windowsShareStack(frame, w.frame) {
-        let overlaps = !frame.intersection(w.frame).isEmpty
+    for (w, overlap) in others {
+        let overlaps = overlap.area > 0
         if overlaps && abs(edge(w) - near) + abs(end(w) - far) < margin {
             flush.append(w)
         } else if edge(w) > near {
-            if contains(frame, w.frame) && shift(w) < 0 { continue }
+            if overlap.contains(w.frame) && shift(w) < 0 { continue }
+            let priority: (Int, CGFloat)
             if !aligned(w) {
                 guard edge(w) > leading else { continue }
                 if overlaps && peers.count > 1 {
                     enclosing.append(w)
                     continue
                 }
+                priority = (3, edge(w))
+            } else if !crosses(w) {
+                priority = (2, edge(w))
+            } else if stay && overlap.nearby {
+                priority = (0, edge(w))
+            } else {
+                priority = (1, CGFloat(depth[w.id, default: 0]))
             }
-            ahead.append(w)
-        } else if contains(w.frame, frame) {
+            ahead.append((w, priority))
+        } else if overlap.contains(frame) {
             if end(w) > far { enclosing.append(w) }
         } else if overlaps && aligned(w) && (shift(w) >= advance || (shift(w) > -advance && crosses(w))) {
             fallback.append((w, shift(w) >= advance ? shift(w) : .infinity))
         }
     }
-    ahead.sort { priority($0) < priority($1) }
+    ahead.sort { $0.priority < $1.priority }
     enclosing.sort { end($0) < end($1) }
-    let targets = frontmostStacks(in: ahead + enclosing, zOrder: depth)
+    let targets = frontmostStacks(in: ahead.map(\.window) + enclosing, zOrder: depth)
     // Finish an entered stack before leaving its region. Otherwise only
     // peers crossing the same edge compete with directional neighbours.
-    let finish = start != nil && ahead.first.map { nearby($0) && !crosses($0) } != true
-    let moving = stay && ahead.first.map { aligned($0) && crosses($0) } == true
+    let first = ahead.first?.window
+    let finish = start != nil && first.map { nearby($0) && !crosses($0) } != true
+    let moving = stay && first.map { aligned($0) && crosses($0) } == true
     func promote(_ w: Window) -> Bool { finish || (moving && edge(w) > near && crosses(w)) }
     var ranked = pending.filter(promote)
     var remaining = pending.filter { !promote($0) }[...]
@@ -234,7 +257,7 @@ private func cycleAtEdge(_ plan: FocusPlan, focus: Window, local: [Window], wrap
     func end(_ w: Window) -> CGFloat { direction.farEdgePosition(of: w.frame) }
     let outer =
         local.filter { contains($0.frame, frame) }.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height } ?? focus
-    let roots = local.filter { windowsShareStack(outer.frame, $0.frame) }
+    let roots = local.filter { Overlap(outer.frame, $0.frame).sameStack }
     let members = local.filter { w in roots.contains { $0.id == w.id || contains($0.frame, w.frame) } }
     guard members.count > 1 else { return plan }
     let ids = Set(members.map(\.id))
