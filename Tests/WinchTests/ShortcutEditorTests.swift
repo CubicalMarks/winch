@@ -65,7 +65,8 @@ import Testing
     #expect(!doc.changed)
     doc.lines[3].toggle()
     doc.append("shift - c : true")
-    try doc.save()
+    let saved = try doc.save()
+    #expect(try HotkeyConfiguration.load(explicitPath: file.path, expectedRevision: saved.revision).bindings == saved.bindings)
     #expect(!doc.changed)
     #expect(try link.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true)
     let expected = "# Keep\r\n\r\n  cmd - a   : echo 'å:b #1'  \r\nctrl - b : true\r\nshift - c : true\r\n"
@@ -365,4 +366,20 @@ import Testing
     #expect(try snapshot("") == initial)
     editor.document.lines[0].text = "cmd - a : echo updated"
     #expect(try snapshot("") != initial)
+}
+
+@MainActor @Test func editorOnlyConfirmsTheLatestReload() throws {
+    let editor = try ShortcutEditor(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    func reply(_ request: String, applied: Bool) {
+        editor.reloadFinished(Notification(name: HotkeyAgent.reply, object: request, userInfo: ["applied": applied]))
+    }
+    editor.awaitReload("first")
+    editor.awaitReload("second")
+    reply("first", applied: true)
+    #expect(editor.message == "Reloading…")
+    reply("second", applied: false)
+    #expect(editor.message == "Reload failed")
+    editor.awaitReload("third")
+    reply("third", applied: true)
+    #expect(editor.message == "Shortcuts reloaded")
 }

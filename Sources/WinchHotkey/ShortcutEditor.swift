@@ -74,6 +74,7 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     var document: ShortcutFile
     var message = ""
     var reloadAvailable = false
+    private var pendingReload: String?
     var query = "" {
         didSet { if query != oldValue { selection.id = nil } }
     }
@@ -211,6 +212,9 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     init(_ file: URL) throws {
         document = try ShortcutFile(file)
         super.init()
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(reloadFinished), name: HotkeyAgent.reply, object: nil,
+            suspensionBehavior: .deliverImmediately)
         search.searchField.delegate = self
         search.searchField.placeholderString = "Search shortcuts"
         search.preferredWidthForSearchField = 216
@@ -314,7 +318,7 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Discard Changes")
         switch alert.runModal() {
-        case .alertFirstButtonReturn: return save()
+        case .alertFirstButtonReturn: return save() != nil
         case .alertThirdButtonReturn: return true
         default: return false
         }
@@ -324,37 +328,63 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
 
     // Shell validation pumps the main run loop. SwiftUI can read the document
     // during validation, so publish only the completed mutation.
-    private func updateDocument(_ change: (inout ShortcutFile) throws -> Void) rethrows {
+    private func updateDocument<T>(_ change: (inout ShortcutFile) throws -> T) rethrows -> T {
         var updated = document
-        try change(&updated)
+        let result = try change(&updated)
         document = updated
+        return result
     }
 
     @objc func saveAndReload() {
-        guard draft == nil, reloadAvailable, save() else { return }
+        guard draft == nil, reloadAvailable, let config = save() else { return }
         do {
-            guard Self.canReload(document.file) else { throw HotkeyError("The login agent no longer uses this file.") }
-            try HotkeyAgent.reload()
-            message = "Reload requested"
+            guard Self.canReload(config.file) else { throw HotkeyError("The login agent no longer uses this file.") }
+            try HotkeyAgent.reload(validated: config, onRequest: awaitReload)
         } catch {
             NSAlert(error: error).runModal()
         }
     }
 
+    func awaitReload(_ request: String?) {
+        pendingReload = request
+        guard let request else {
+            message = "Restart requested"
+            return
+        }
+        message = "Reloading…"
+        Task { [weak self] in
+            try await Task.sleep(for: .seconds(5))
+            guard let self, pendingReload == request else { return }
+            pendingReload = nil
+            message = "Reload unconfirmed"
+        }
+    }
+
+    @objc func reloadFinished(_ notification: Notification) {
+        guard let request = notification.object as? String, request == pendingReload,
+            let applied = notification.userInfo?["applied"] as? Bool
+        else { return }
+        pendingReload = nil
+        message = applied ? "Shortcuts reloaded" : "Reload failed"
+    }
+
     @discardableResult
-    func save() -> Bool {
+    func save() -> HotkeyConfiguration? {
         do {
-            try updateDocument { try $0.save() }
+            let config = try updateDocument { try $0.save() }
+            pendingReload = nil
             message = "Saved"
-            return true
+            return config
         } catch {
             NSAlert(error: error).runModal()
-            return false
+            return nil
         }
     }
 }
 
 private struct ShortcutList: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let editor: ShortcutEditor
 
     var body: some View {
@@ -389,9 +419,22 @@ private struct ShortcutList: View {
         .disabled(editor.draft != nil)
         .accessibilityHidden(editor.draft != nil)
         .overlay {
-            if let draft = editor.draft {
-                ShortcutForm(draft: draft, editor: editor).id(draft.id)
+            ZStack {
+                if let draft = editor.draft {
+                    Color.black.opacity(scheme == .light ? 0.14 : 0.24).ignoresSafeArea().onTapGesture {}
+                        .transition(.opacity)
+                    ShortcutForm(draft: draft, editor: editor).id(draft.id)
+                        .zIndex(1)
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.combined(with: .offset(y: 8)),
+                                removal: .opacity.combined(with: .offset(y: 4))
+                            ))
+                }
             }
+            .animation(
+                reduceMotion ? nil : (editor.draft == nil ? .easeIn(duration: 0.10) : .easeOut(duration: 0.14)),
+                value: editor.draft != nil)
         }
         .task {
             let file = editor.document.file

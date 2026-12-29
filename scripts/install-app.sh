@@ -68,7 +68,9 @@ replace_app() {
             if [ -e "$app" ]; then mv "$app" "$stage/failed.app"; fi
             mv "$backup/Winch.app" "$app"
             if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
-                "$tools/winch-hotkey" -reload || echo "Check your shortcut configuration." >&2
+                # Releases before 0.6 used -reload for a full restart.
+                if "$tools/winch-hotkey" -help | grep -q -- '-restart'; then restart=-restart; else restart=-reload; fi
+                "$tools/winch-hotkey" "$restart" || echo "Check your shortcut configuration." >&2
             fi
         fi
         rmdir "$backup"

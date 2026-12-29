@@ -11,20 +11,24 @@ struct HotkeyPresses {
         case run(String)
     }
 
-    let bindings: [Hotkey: String]
-    let usesFn: Bool
+    var bindings: [Hotkey: String]
+    var paused = false {
+        didSet {
+            consumedKeys.removeAll()
+            fnDown = false
+        }
+    }
     private var fnDown = false
     private var consumedKeys: [CGKeyCode: (modifiers: CGEventFlags, command: String)] = [:]
 
     init(bindings: [Hotkey: String]) {
         self.bindings = bindings
-        usesFn = bindings.keys.contains { $0.modifiers.contains(.maskSecondaryFn) }
     }
 
     mutating func flagsChanged(keyCode: CGKeyCode, flags: CGEventFlags) {
         // Arrow and function keys can carry the function flag on their own.
         // Track the Fn key itself so Control–Arrow stays available to macOS.
-        if keyCode == CGKeyCode(kVK_Function) {
+        if !paused, keyCode == CGKeyCode(kVK_Function) {
             fnDown = flags.contains(.maskSecondaryFn)
         }
     }
@@ -62,9 +66,12 @@ struct HotkeyPresses {
     }
 
     mutating func keyDown(_ key: Hotkey, isRepeat: Bool) -> Decision {
+        guard !paused else { return .pass }
         if isRepeat {
             guard let original = consumedKeys[key.keyCode] else { return .pass }
-            return original.modifiers == key.modifiers ? .run(original.command) : .consume
+            // Keep the press captured through key-up, even if a reload changed its binding.
+            guard original.modifiers == key.modifiers, command(for: key) == original.command else { return .consume }
+            return .run(original.command)
         }
         guard let command = command(for: key) else {
             // A key release can be missed while the tap is disabled.
@@ -115,6 +122,15 @@ enum HotkeyPermission: String, LocalizedError {
 
 final class HotkeyListener {
     private var presses: HotkeyPresses
+    var paused: Bool {
+        get { presses.paused }
+        set { presses.paused = newValue }
+    }
+
+    func reload(_ bindings: [Hotkey: String]) {
+        presses.bindings = bindings
+    }
+
     private var tap: CFMachPort?
     private var interrupted: (@MainActor () -> Void)?
     private let watch: (@MainActor (CGEventType, Hotkey, Bool) -> Bool)?
@@ -155,7 +171,8 @@ final class HotkeyListener {
         guard HotkeyPermission.accessibility.granted else { throw HotkeyPermission.accessibility }
 
         var events: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
-        if presses.usesFn || watch != nil { events |= 1 << CGEventType.flagsChanged.rawValue }
+        // A live reload can add Fn bindings without replacing the tap.
+        events |= 1 << CGEventType.flagsChanged.rawValue
         if watch != nil { events |= 1 << CGEventType.leftMouseDown.rawValue }
         func makeTap() -> CFMachPort? {
             CGEvent.tapCreate(
@@ -184,22 +201,20 @@ final class HotkeyListener {
         CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
     }
 
-    func run(loop: () -> Void = CFRunLoopRun) throws {
+    func run(onInterrupt: @escaping @MainActor () -> Void = { CFRunLoopStop(CFRunLoopGetCurrent()) }, loop: () -> Void = CFRunLoopRun)
+        throws
+    {
         try installTap()
         defer { stop() }
         let runLoop = CFRunLoopGetCurrent()
         // Detach the active filter even if macOS stops sending events after revocation.
         let hadInputAccess = HotkeyPermission.inputMonitoring.granted
         let permissionCheck = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 1, 1, 0, 0) { _ in
-            if HotkeyPermission.missing(requiresInputMonitoring: hadInputAccess) != nil { CFRunLoopStop(CFRunLoopGetCurrent()) }
+            if HotkeyPermission.missing(requiresInputMonitoring: hadInputAccess) != nil { MainActor.assumeIsolated { onInterrupt() } }
         }
         CFRunLoopAddTimer(runLoop, permissionCheck, .commonModes)
         defer { CFRunLoopTimerInvalidate(permissionCheck) }
 
-        // Setup matches this PID against launchd before reporting that shortcuts work.
-        if watch == nil, let file = ProcessInfo.processInfo.environment["WINCH_READY_FILE"] {
-            try? String(getpid()).write(toFile: file, atomically: true, encoding: .utf8)
-        }
         loop()
         if let missing = HotkeyPermission.missing(requiresInputMonitoring: hadInputAccess) { throw missing }
     }

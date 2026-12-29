@@ -128,28 +128,25 @@ struct ShortcutForm: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(scheme == .light ? 0.14 : 0.24).ignoresSafeArea().onTapGesture {}
-            ScrollView {
-                content
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: {
-                        formHeight = $0
-                    }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(width: 480)
-            .frame(maxHeight: formHeight)
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .background {
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(scheme == .light ? Color.white : Color(nsColor: .windowBackgroundColor))
-                    .shadow(color: .black.opacity(0.22), radius: 24, y: 8)
-            }
-            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.1)) }
-            .padding(16)
+        ScrollView {
+            content
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    formHeight = $0
+                }
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 480)
+        .frame(maxHeight: formHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .background {
+            RoundedRectangle(cornerRadius: 20)
+                .fill(scheme == .light ? Color.white : Color(nsColor: .windowBackgroundColor))
+                .shadow(color: .black.opacity(0.22), radius: 24, y: 8)
+        }
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.1)) }
+        .padding(16)
     }
 
     private var content: some View {

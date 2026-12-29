@@ -116,7 +116,8 @@ struct ShortcutFile {
         lines[index].toggle()
     }
 
-    mutating func save() throws {
+    @discardableResult
+    mutating func save() throws -> HotkeyConfiguration {
         let source = source
         let config = try HotkeyConfiguration(file: file, source: source)
         guard !config.bindings.isEmpty else { throw HotkeyError("Keep at least one enabled shortcut for the listener.") }
@@ -124,10 +125,11 @@ struct ShortcutFile {
             throw HotkeyError("The file changed on disk. Reopen it before saving to avoid overwriting those edits.")
         }
         let data = Data(source.utf8)
-        guard data != original else { return }
+        guard data != original else { return config }
         try Self.prepare(target)
         try data.write(to: target, options: .atomic)
         original = data
+        return config
     }
 
     private static func prepare(_ file: URL) throws {

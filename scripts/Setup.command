@@ -217,6 +217,7 @@ check_listener() {
             launchctl kickstart "$service" || return 1
             continue
         fi
+        if [ "$status" = paused ]; then echo "  • Keyboard shortcuts paused."; return 0; fi
         if [ "$status" = active ]; then
             echo "  ✓ Keyboard shortcuts active."
             if "$uses_override"; then
@@ -242,7 +243,7 @@ check_listener() {
             show_permission_help
             ask "After granting access, press Return to restart shortcuts or n to finish." '[Y/n]' || break
         fi
-        if ! "$tools/winch-hotkey" -reload; then
+        if ! "$tools/winch-hotkey" -restart; then
             echo "Couldn’t restart shortcuts. Check the error above." >&2
             return 1
         fi
@@ -303,7 +304,7 @@ refresh_install() {
     elif [ "$mode" = finder ] && [ "$(cat "$state/setup")" = "$build" ]; then
         return 0
     fi
-    if ! loaded || "$tools/winch-hotkey" -reload; then
+    if ! loaded || "$tools/winch-hotkey" -restart; then
         if [ -f "$state/setup" ]; then record_setup; fi
         if "$restored" && loaded; then check_listener || return 0; fi
     else
@@ -332,9 +333,23 @@ configure_shortcuts() {
     fi
     echo "The switcher asks for Screen Recording for thumbnails on first use."
     if loaded; then
-        "$tools/winch-hotkey" -reload || return 1
+        "$tools/winch-hotkey" -restart || return 1
     elif ask "Start winch-hotkey now and at login?" '[Y/n]'; then
+        first_listener=false
+        if [ ! -e "$state/setup" ] && [ ! -e "$agent" ]; then first_listener=true; fi
         start_listener || return 1
+        if "$first_listener"; then
+            # A new agent inherits launchd's config home unless setup supplied one.
+            case "${XDG_CONFIG_HOME:-}" in
+                /*) directory=$XDG_CONFIG_HOME ;;
+                *) directory=$(launchctl getenv XDG_CONFIG_HOME || true) ;;
+            esac
+            case "$directory" in /*) ;; *) directory="$HOME/.config" ;; esac
+            preferences="$directory/winch/winch.conf"
+            if [ ! -e "$preferences" ] && [ ! -L "$preferences" ] && "$tools/winch-hotkey" -menu show; then
+                echo "Click the Winch hook in the menu bar for shortcuts and updates. Choose Hide Menu Bar Icon to hide it."
+            fi
+        fi
     else
         return 0
     fi
@@ -397,6 +412,7 @@ manage() {
         echo
         status=$("$tools/winch-hotkey" -status) || status=unknown
         case "$status" in
+            paused) echo "  • Keyboard shortcuts paused" ;;
             active) echo "  ✓ Keyboard shortcuts active" ;;
             waiting-config) echo "  • Waiting for a valid shortcut config" ;;
             waiting-validator) echo "  • Waiting for the shell validator" ;;
@@ -407,23 +423,34 @@ manage() {
         if [ -f "$agent" ]; then
             if loaded; then echo "  ✓ Login agent loaded"; else echo "  • Login agent installed but unloaded"; fi
         fi
-        printf '\n  1  Edit shortcuts\n  E  Edit shortcuts in text editor\n  2  Reload shortcuts\n  3  Manage startup\n  4  Check permissions\n  5  Check for updates\n  6  Run setup again\n  7  Uninstall\n  Q  Quit\n\nChoose an option: '
+        if [ "$("$tools/winch-hotkey" -menu)" = show ]; then
+            action=hide
+            title=Hide
+        else
+            action=show
+            title=Show
+        fi
+        printf '\n  1  Edit shortcuts\n  2  Edit shortcuts in text editor\n  3  Reload shortcuts\n'
+        printf '\n  4  %s menu bar icon\n  5  Manage startup\n  6  Check permissions\n' "$title"
+        printf '\n  7  Check for updates\n  8  Run setup again\n  9  Uninstall\n\n  Q  Quit\n\nChoose an option: '
         IFS= read -r choice <&3 || exit 0
         case "$choice" in
             1) select_config || continue
                if [ -f "$config" ]; then "$tools/winch-hotkey" -edit || continue; else configure_shortcuts || continue; fi ;;
-            e|E) "$tools/winch-hotkey" -edit-cli <&3 || continue ;;
-            2) "$tools/winch-hotkey" -reload && check_listener || continue ;;
-            3) manage_startup ;;
-            4) if loaded; then check_listener || continue; else echo "Start shortcuts first to check listener permissions."; fi
+            2) "$tools/winch-hotkey" -edit-cli <&3 || continue ;;
+            3) "$tools/winch-hotkey" -reload || continue ;;
+            4) "$tools/winch-hotkey" -menu "$action" || continue
+                 if ! loaded; then echo "Applies when shortcuts start. Choose Manage startup to start them."; fi ;;
+            5) manage_startup ;;
+            6) if loaded; then check_listener || continue; else echo "Start shortcuts first to check listener permissions."; fi
                if "$tools/winch" -check-accessibility; then echo "Terminal has Accessibility access."
                else echo "For window commands, enable Terminal under Privacy & Security → $control_pane."; fi ;;
-            5) if /bin/sh "$resources/update.sh"; then
+            7) if /bin/sh "$resources/update.sh"; then
                    finish "Winch updated."
                    exit 0
                fi ;;
-            6) return ;;
-            7) uninstall ;;
+            8) return ;;
+            9) uninstall ;;
             q|Q|'') finish "Winch menu closed."; exit 0 ;;
         esac
     done
@@ -456,14 +483,18 @@ case "$(sw_vers -productVersion)" in
     *) control_pane="System & App Protection Override"; uses_override=true ;;
 esac
 
+# Terminal prints a login banner and the command path when opening the app.
+if [ "$mode" = finder ] && "$interactive" && [ "${TERM:-dumb}" != dumb ]; then
+    printf '\033[H\033[2J'
+fi
 version=$("$tools/winch" -version)
 version=${version#winch }
 heading "Winch $version  ·  Command-line window manager for macOS"
 if [ "$mode" = development ]; then
     status=$("$tools/winch-hotkey" -status)
     if [ "$status" != unloaded ]; then
-        # -reload validates the agent's own config before restarting it.
-        "$tools/winch-hotkey" -reload
+        # -restart validates the agent's own config before restarting it.
+        "$tools/winch-hotkey" -restart
         # Allow for launchd throttling and validation of every binding.
         wait_for_listener 15
         if [ "$status" != active ]; then

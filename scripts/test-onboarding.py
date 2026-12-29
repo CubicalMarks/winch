@@ -67,6 +67,7 @@ esac""",
 def install(mode="", answers=None, finder=False, manager=None):
     pid, fd = pty.fork()
     if pid == 0:
+        os.environ["TERM"] = "xterm-256color"
         if manager is not None:
             os.execl(manager, "winch-manage")
         if finder:
@@ -106,6 +107,7 @@ def install(mode="", answers=None, finder=False, manager=None):
         os.close(fd)
         _, status = os.waitpid(pid, 0)
     assert status == 0, transcript.decode()
+    assert transcript.count(b"\x1b[H\x1b[2J") == int(finder), transcript.decode()
     return transcript.decode()
 
 
@@ -115,6 +117,7 @@ assert f"Winch {version}  ·  Command-line window manager for macOS" in log
 assert "Try a command" not in log
 assert not (home / ".local/bin").exists()
 assert not profile.exists() and not config.exists()
+assert not (home / ".config/winch/winch.conf").exists()
 assert not (home / "opened").exists()
 install()
 assert not (home / ".local/bin").exists()
@@ -172,8 +175,8 @@ assert calls.read_text().count(restart) == 2, calls.read_text()
 manager = home / ".local/bin/winch-manage"
 os.environ.update(EDITOR="test-editor --wait", VISUAL="false")
 assert manager.is_symlink()
-log = install(answers={"Choose": iter(["e", "q"])}, manager=manager)
-assert "Edit shortcuts in text editor" in log
+log = install(answers={"Choose": iter(["2", "q"])}, manager=manager)
+assert "2  Edit shortcuts in text editor" in log
 assert (home / "edited").read_text().splitlines() == ["--wait", str(config)]
 assert "Usage: winch-manage" in subprocess.check_output([manager, "-help"], text=True)
 assert subprocess.run([manager], capture_output=True).returncode != 0
@@ -197,6 +200,8 @@ assert plist["ProgramArguments"] == [str(bundle / "Contents/MacOS/winch-hotkey")
 assert plist["EnvironmentVariables"]["PATH"].split(":")[0] == str(bundle / "Contents/MacOS")
 plist["ProgramArguments"] += ["-config", str(config)]
 plist["EnvironmentVariables"]["CUSTOM"] = "preserved"
+marker = home / "custom listener.pid"
+plist["EnvironmentVariables"]["WINCH_READY_FILE"] = str(marker)
 agent.write_bytes(plistlib.dumps(plist))
 # Neither a failed unload nor a failed replacement should lose the working job.
 previous = agent.read_bytes()
@@ -218,7 +223,20 @@ for failure in ("fail-bootout", "fail-bootstrap"):
         assert (home / "registered.plist").read_bytes() == previous
     else:
         flag.unlink()
-# Updates reload the job in place and preserve user edits byte for byte.
+# Changes to the menu and shortcuts leave the running listener and its plist intact.
+marker.write_text("2147483646 paused")
+assert subprocess.check_output([listener, "-status"]).strip() == b"paused"
+preferences = home / ".config/winch/winch.conf"
+assert not preferences.exists() and subprocess.check_output([listener, "-menu"]).strip() == b"hide"
+preferences.write_text("# Winch\nother = value\n")
+log = install(answers={"Choose": iter(["4", "3", "q"])}, manager=manager)
+# The simulated listener cannot acknowledge a reload. Never report success on timeout.
+assert "Hide menu bar icon" in log and "Reload unconfirmed" in log, log
+assert preferences.read_text() == "# Winch\nother = value\nmenubar = true\n"
+subprocess.run([listener, "-menu", "hide"], check=True)
+assert preferences.read_text().endswith("menubar = false\n")
+assert calls.read_text().count(restart) == 2 and agent.read_bytes() == previous
+# Updates restart the job and preserve user edits byte for byte.
 before_update = calls.read_text()
 install()
 assert agent.read_bytes() == previous
@@ -229,6 +247,8 @@ config.write_text("invalid")
 assert subprocess.run([listener, "-reload"]).returncode != 0
 assert calls.read_text().count(restart) == 3
 (home / "loaded").unlink()
+for option in ("-pause", "-resume"):
+    assert subprocess.run([listener, option], capture_output=True).returncode != 0
 install()
 assert calls.read_text().count(restart) == 3
 
@@ -261,12 +281,16 @@ assert "com.apple.quarantine" not in subprocess.check_output(["xattr", agent], t
 assert "Usage: winch" in log
 assert "Review each item" in log and "Live Updates" in log, log
 assert "shortcuts active" in log and not (home / ".local/bin").exists()
+preferences = home / ".config/winch/winch.conf"
+assert "Hide Menu Bar Icon" in log and preferences.read_text() == "menubar = true\n"
+subprocess.run([bundle / "Contents/MacOS/winch-hotkey", "-menu", "hide"], check=True)
 assert "Winch setup complete." in log and "─" * 56 in log
 assert "Try a command" in log and str(bundle / "Contents/MacOS/winch") in log, log
 assert not (home / ".zshrc").exists()
 assert len((home / ".local/state/winch/setup").read_text().strip()) == 40
 log = install(answers={"Choose": "q"}, finder=True)
-assert "Manage startup" in log
+assert "Manage startup" in log and "Show menu bar icon" in log
+assert preferences.read_text() == "menubar = false\n"
 # Editing follows the agent, including malformed files that need repair.
 original = agent.read_bytes()
 plist = plistlib.loads(original)
@@ -276,7 +300,7 @@ plist["WorkingDirectory"] = str(home)
 for path in (str(custom), custom.name):
     plist["ProgramArguments"] = [str(bundle / "Contents/MacOS/winch-hotkey"), "-config", path]
     agent.write_bytes(plistlib.dumps(plist))
-    install(answers={"Choose": iter(["E", "q"])}, finder=True)
+    install(answers={"Choose": iter(["2", "q"])}, finder=True)
     assert (home / "edited").read_text().splitlines() == ["--wait", str(custom)]
     (home / "edited").unlink()
 plist = plistlib.loads(original)
@@ -288,7 +312,7 @@ for directory, search in ((xdg, str(home / "missing")), (home / "absent", f"rela
     plist["EnvironmentVariables"]["XDG_CONFIG_HOME"] = str(directory)
     plist["EnvironmentVariables"]["XDG_CONFIG_DIRS"] = search
     agent.write_bytes(plistlib.dumps(plist))
-    install(answers={"Choose": iter(["E", "q"])}, finder=True)
+    install(answers={"Choose": iter(["2", "q"])}, finder=True)
     assert (home / "edited").read_text().splitlines() == ["--wait", str(other)]
     (home / "edited").unlink()
 plist["ProgramArguments"].append("-config")
@@ -300,11 +324,11 @@ agent.write_bytes(original)
 # A failed start must leave the saved agent unloaded and available to retry.
 (home / "loaded").unlink()
 (home / "fail-bootstrap").touch()
-answers = {"Choose": iter(["3", "q"]), "Start the installed": ""}
+answers = {"Choose": iter(["5", "q"]), "Start the installed": ""}
 log = install(answers=answers, finder=True)
 assert "installed but unloaded" in log and "Couldn’t register" in log, log
 assert not (home / "loaded").exists() and agent.read_bytes() == original
-log = install(answers={"Choose": iter(["3", "q"]), "Start the installed": ""}, finder=True)
+log = install(answers={"Choose": iter(["5", "q"]), "Start the installed": ""}, finder=True)
 assert "shortcuts active" in log and (home / "loaded").exists(), log
 assert plistlib.loads(agent.read_bytes()) == plistlib.loads(original)
 # Check an already running job from the management menu. A stale PID
@@ -315,7 +339,7 @@ marker.write_text("4567")
 
 
 def check_permissions():
-    choices = iter(["4", "q"])
+    choices = iter(["6", "q"])
     return install(answers={"Choose": choices, "After granting": "", "Press Return to retry": "n"}, finder=True)
 
 
@@ -329,7 +353,7 @@ assert calls.read_text().count(restart) == 1
 assert not (home / "opened").exists()
 marker.write_text("2147483646 waiting-permission")
 (home / "fail-restart").touch()
-log = install(answers={"Choose": iter(["6", "q"]), "Link winch": "n", "After granting": ""}, finder=True)
+log = install(answers={"Choose": iter(["8", "q"]), "Link winch": "n", "After granting": ""}, finder=True)
 assert "Couldn’t restart shortcuts" in log and "Winch setup complete" not in log, log
 (home / "fail-restart").unlink()
 (home / "opened").unlink()
@@ -378,9 +402,9 @@ log = install(answers={"Choose": "q"}, finder=True)
 assert "Manage startup" in log and config.read_text() == "invalid", log
 assert calls.read_text().count(restart) == before + 1
 assert stamp.read_text() == "previous build"
-log = install(answers={"Choose": iter(["7", "q"]), "Remove": "n"}, finder=True)
+log = install(answers={"Choose": iter(["9", "q"]), "Remove": "n"}, finder=True)
 assert "Winch menu closed." in log and not (home / "opened").exists()
-log = install(answers={"Choose": "7", "Remove": "y"}, finder=True)
+log = install(answers={"Choose": "9", "Remove": "y"}, finder=True)
 assert (home / "opened").read_text().splitlines() == ["-R", str(bundle)]
 assert "Move the selected Winch.app" in log and "Winch cleanup complete." in log
 assert bundle.is_dir()
@@ -389,7 +413,7 @@ assert (home / ".config/winch/hotkeys.conf").is_file()
 # Finder may be unavailable. Still finish and show the exact app path.
 stamp.write_text("previous build")
 (home / "fail-open").touch()
-log = install(answers={"Choose": "7", "Remove": "y"}, finder=True)
+log = install(answers={"Choose": "9", "Remove": "y"}, finder=True)
 assert f"Move {bundle} to the Trash" in log and "Winch cleanup complete." in log
 print("Interactive onboarding tests passed")
 
@@ -511,7 +535,7 @@ signature.chmod(0o755)
 
 
 def update(*choices):
-    return install(answers={"Choose": iter(["5", *choices])}, manager=manager)
+    return install(answers={"Choose": iter(["7", *choices])}, manager=manager)
 
 
 os.environ["release_version"] = "1.2.3-beta"
@@ -519,6 +543,8 @@ assert "Could not identify" in update("q")
 os.environ["release_version"] = version
 os.environ["old_version"] = version
 assert "up to date" in update("q", "q")
+native = ["/bin/sh", bundle / "Contents/Resources/update.sh"]
+assert subprocess.check_output([*native, "check"], text=True) == f"{version}\t{version}\tWinch is up to date.\n"
 os.environ["old_version"] = version + "-dev+123"
 assert "Update Winch" not in update("q", "q")
 os.environ.update(old_version="0.1.0-dev+01add53", release_version="0.2.0")
@@ -533,6 +559,10 @@ os.environ.update(old_version="0.9.0", release_version="0.10.0")
 assert "Update Winch" in update("n", "q", "q")
 assert (home / "opened").read_text().strip().endswith("/tag/v0.10.0")
 os.environ.update(old_version="0.0.0", release_version=version)
+assert subprocess.check_output([*native, "check"], text=True) == f"0.0.0\t{version}\t\n"
+for previous, latest in [("0.0.0", "9.9.9"), ("0.0.1", version)]:
+    result = subprocess.run([*native, "install", previous, latest], capture_output=True, text=True)
+    assert result.returncode != 0 and "Versions changed" in result.stderr
 (home / "reject-signature").touch()
 assert "Winch updated." not in update("1", "q")
 assert "old_version" in binary.read_text()
@@ -540,7 +570,8 @@ assert "old_version" in binary.read_text()
 
 # Existing links and the previous bundle survive a failed in-app upgrade.
 agent.write_text("invalid")
-assert "Restoring Winch" in update("1", "q")
+failed = subprocess.run([*native, "install", "0.0.0", version], capture_output=True, text=True)
+assert failed.returncode != 0 and "Restoring Winch" in failed.stderr
 assert manager.is_symlink() and manual.is_symlink()
 assert "old_version" in binary.read_text()
 agent.unlink()
@@ -548,12 +579,12 @@ os.environ["old_version"] = "0.0.0-dev+123"
 assert "Winch updated." in update("1")
 assert subprocess.check_output([binary, "-version"], text=True).strip() == "winch " + version
 assert manager.is_symlink() and config.read_text() == "cmd - a : echo custom"
-install(answers={"Choose": "7", "Remove": "y"}, manager=manager)
+install(answers={"Choose": "9", "Remove": "y"}, manager=manager)
 assert not manager.is_symlink() and config.exists()
 manager.write_text("unrelated")
 for tool in ("winch", "winch-switch", "winch-hotkey"):
     (manager.parent / tool).symlink_to(binary.parent / tool)
 (home / ".local/state/winch/setup").touch()
-install(answers={"Choose": "7", "Remove": "y"}, finder=True)
+install(answers={"Choose": "9", "Remove": "y"}, finder=True)
 assert manager.read_text() == "unrelated"
 print("Manager and update tests passed")
