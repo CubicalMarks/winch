@@ -18,6 +18,8 @@ package struct WindowHistory: Codable, Equatable {
         let window: WindowIdentity
         let frame: CGRect
         let desktopID: UInt64?
+        var swapID: Int?
+        var applied: CGRect?
     }
 
     package struct FocusStackTraversal: Codable, Equatable {
@@ -76,11 +78,35 @@ package struct WindowHistory: Codable, Equatable {
 
     package mutating func recordFrame(_ frame: CGRect, desktopID: UInt64? = nil, for window: WindowIdentity) {
         clearSnapCycle(for: window)
-        appendFrame(frame, desktopID: desktopID, for: window)
+        append(FrameChange(window: window, frame: frame, desktopID: desktopID))
     }
 
-    private mutating func appendFrame(_ frame: CGRect, desktopID: UInt64?, for window: WindowIdentity) {
-        frameChanges.append(FrameChange(window: window, frame: frame, desktopID: desktopID))
+    mutating func recordSwap(
+        _ first: WindowIdentity, from a: CGRect, to appliedA: CGRect,
+        _ second: WindowIdentity, from b: CGRect, to appliedB: CGRect
+    ) {
+        guard a != appliedA || b != appliedB else { return }
+        focusStackTraversal = nil
+        // A fixed-size window may already be at its destination.
+        if a == appliedA { return recordFrame(b, for: second) }
+        if b == appliedB { return recordFrame(a, for: first) }
+        let id = (frameChanges.compactMap(\.swapID).max() ?? 0) &+ 1
+        clearSnapCycle(for: first)
+        clearSnapCycle(for: second)
+        append(FrameChange(window: first, frame: a, desktopID: nil, swapID: id, applied: appliedA))
+        append(FrameChange(window: second, frame: b, desktopID: nil, swapID: id, applied: appliedB))
+    }
+
+    // The requested half has already been popped. Never reach past a newer change.
+    func partner(of change: FrameChange) -> FrameChange? {
+        guard let id = change.swapID, let partner = frameChanges.last(where: { $0.swapID == id }),
+            frameChanges.last(where: { $0.window == partner.window }) == partner
+        else { return nil }
+        return partner
+    }
+
+    private mutating func append(_ change: FrameChange) {
+        frameChanges.append(change)
         if frameChanges.count > Self.frameLimit {
             frameChanges.removeFirst(frameChanges.count - Self.frameLimit)
         }
@@ -112,7 +138,7 @@ package struct WindowHistory: Codable, Equatable {
 
     package mutating func recordSnapCycle(_ progress: SnapCycleProgress, from original: CGRect? = nil) {
         if let original, original != progress.applied {
-            appendFrame(original, desktopID: nil, for: progress.window)
+            append(FrameChange(window: progress.window, frame: original, desktopID: nil))
         }
         // Only the latest entry for a window drives cycling. Keep its other sides for smart snaps.
         snapCycles.removeAll { $0.window == progress.window && $0.command.placement == progress.command.placement }

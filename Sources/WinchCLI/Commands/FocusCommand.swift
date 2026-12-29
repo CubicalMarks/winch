@@ -38,17 +38,8 @@ enum FocusCommand: Equatable {
     @MainActor
     private func focus(toward direction: Direction, from source: WindowIdentity?, in desktop: Desktop, history: inout WindowHistory) {
         let focused = desktop.focusedWindow
-        let focusedID = focused?.id
-        let pointerFrame = CGRect(origin: desktop.pointerLocation ?? .zero, size: .zero)
-        let windows = desktop.visibleWindows(forNavigation: true)
-        let plan = focusPlan(
-            in: windows,
-            from: pointerFrame,
-            toward: direction,
-            focusedWindowID: focusedID,
-            displays: desktop.activeDisplayBounds(),
-            traversal: history.focusStackTraversal
-        )
+        let plan = desktop.navigationPlan(
+            in: desktop.visibleWindows(forNavigation: true), toward: direction, focusedID: focused?.id, history: history)
 
         for candidate in plan.candidates {
             guard let window = desktop.findWindow(candidate) else { continue }
@@ -60,5 +51,37 @@ enum FocusCommand: Equatable {
             history.focusStackTraversal = plan.traversal(to: candidate)
             return
         }
+    }
+}
+
+extension Desktop {
+    fileprivate func navigationPlan(in windows: [Window], toward direction: Direction, focusedID: CGWindowID?, history: WindowHistory)
+        -> FocusPlan
+    {
+        focusPlan(
+            in: windows,
+            from: CGRect(origin: pointerLocation ?? .zero, size: .zero),
+            toward: direction, focusedWindowID: focusedID,
+            displays: activeDisplayBounds(), traversal: history.focusStackTraversal)
+    }
+
+    func swap(with target: FocusCommand) throws(WinchError) {
+        switch target {
+        case .direction(let direction):
+            try swapFocusedWindow { source, history, windows in
+                let plan = navigationPlan(in: windows, toward: direction, focusedID: source.id, history: history)
+                return plan.candidates.lazy.compactMap(identity(for:))
+            }
+        case .last:
+            try swapFocusedWindow(forNavigation: false) { source, history, windows in
+                history.previousWindows(from: source, visible: windows)
+            }
+        }
+    }
+}
+
+extension WindowHistory {
+    func previousWindows(from source: WindowIdentity, visible: [Window]) -> [WindowIdentity] {
+        recentWindows.filter { $0 != source && $0.isVisible(in: visible) }
     }
 }

@@ -143,7 +143,7 @@ Winch searches active Spaces across displays, including hidden and minimized win
 
 **Pipelines**
 
-Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `zen` and desktop navigation ignore stdin. On macOS 27.3 and later, `move desktop` only works on the focused window.
+Pipe IDs into `inspect`, `geometry`, `move`, `summon`, `grow`, `shrink`, `snap`, `undo` or any of the window and app actions below. Direct `focus` requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, `focus last`, `swap`, `zen` and desktop navigation ignore stdin. On macOS 27.3 and later, `move desktop` only works on the focused window.
 
 Winch reads pipes and stream sockets to EOF before acting. Supply one positive decimal ID per line. One malformed line rejects the batch. Duplicates run once in first-seen order. Empty pipes change nothing. Winch reports unavailable IDs on stderr and continues. Successful changes are silent.
 
@@ -295,6 +295,18 @@ If no visible window has focus, any direction selects the frontmost window on th
 - **Nested windows** have at least 99% of their area inside a larger stack member. Winch normally skips those centered behind the focused window. A center at least 10% of the focused width or height ahead can take priority over a peer. For smaller advances, the nested window must be in front of the next peer. When there’s nowhere else to go, Winch includes covered windows and repeats the same order, visiting each window once per lap. Changing direction, focusing another window or changing stack membership starts a new cycle.
 - **Fallback** — If focus fails, Winch tries overlapping windows on this display that share at least half the shorter span on the perpendicular axis. Centers at least 10% of the focused width or height ahead come first. Closer centers in either direction qualify if the window extends at least 16 points past the focused edge. Finally, Winch tries the backmost overlapping window whose two edge offsets along the direction of travel total less than 16 points.
 
+### Swap two windows
+
+```sh
+winch swap right -smooth
+winch swap last
+winch undo
+```
+
+Use `left`, `right`, `up` or `down` to exchange positions and sizes with the window `focus` would select. Use `last` for the most recent other window in Winch’s focus history that’s still on screen. Winch skips hidden and minimized windows without switching Spaces.
+
+Winch raises the original window if it still has focus. Apps may limit or round the new size. Only windows that change get an undo step. With no eligible window, nothing moves.
+
 ### Clear the current Space with Zen
 
 Run `winch zen` or press **Control–Option–Z** with the starter shortcuts to keep the focused window visible. If none has focus, Zen picks the frontmost visible window on the pointer’s display, then tries other displays. On the focused Space, Zen minimizes the app’s other windows and hides other apps with windows there. Hiding affects all Spaces. With separate Spaces, Zen uses the focused window’s display.
@@ -403,7 +415,7 @@ Winch sends a completed swipe to the Dock for a near-instant switch, then verifi
 
 ### Smooth window changes
 
-Changes are instant by default. `-smooth` animates geometry changes, moves, snaps, resizes, summons and undo over 80 ms. Specify 0–500 ms to adjust the duration. Zero disables animation. `move desktop` uses its own transition and rejects `-smooth`.
+Changes are instant by default. `-smooth` animates geometry changes, moves, swaps, snaps, resizes, summons and undo over 80 ms. Specify 0–500 ms to adjust the duration. Zero disables animation. `move desktop` uses its own transition and rejects `-smooth`.
 
 ```sh
 winch snap left -smooth
@@ -522,7 +534,9 @@ The same applies to up and down. Only the window taking the remaining space need
 winch undo
 ```
 
-Restore the focused window’s position and size before its last geometry change, move, summon, resize or snap. Desktop moves return to the original Space by ID, even after renumbering. Repeat to step back through that window’s history.
+Restore the focused window’s position and size before its last geometry change, move, swap, summon, resize or snap. Desktop moves return to the original Space by ID, even after renumbering. Repeat to step back through that window’s history.
+
+Undo a swap from either window to restore both. If either frame changed, the partner is unavailable or it has a newer change, only the requested window steps back. Piping both IDs into `undo` steps each window back once.
 
 A failed restore reports an error and clears only that window’s undo history. History stays intact if Winch can’t identify the focused window, acquire the lock or access history.
 

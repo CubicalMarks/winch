@@ -1,7 +1,7 @@
 import Winch
 
 enum CommandHelp: String, CaseIterable {
-    case geometry, displays, desktops, list, find, focused, inspect, focus, desktop, move, summon, snap, grow, shrink, undo, zen
+    case geometry, displays, desktops, list, find, focused, inspect, focus, swap, desktop, move, summon, snap, grow, shrink, undo, zen
 
     case alias, unalias, id
     case close, minimize, restore, raise, fullscreen, hide, unhide, quit
@@ -37,6 +37,7 @@ enum CommandHelp: String, CaseIterable {
         Arrange
           geometry    Read or set a window frame
           move        Move by points, to an edge, display or desktop
+          swap        Swap places by direction or focus history
           summon      Center under the pointer
           snap        Fit a window to part or all of a display
           grow        Make a window wider or taller
@@ -82,7 +83,8 @@ enum CommandHelp: String, CaseIterable {
         case .summon: "winch summon [-smooth [MS]]"
         case .snap: SnapCommand.usage
         case .grow, .shrink: "winch \(rawValue) horizontal|vertical [-step POINTS]\n       [-anchor ANCHOR] [-smooth [MS]]"
-        case .undo: UndoCommand.usage
+        case .undo: "winch undo [-smooth [MS]]"
+        case .swap: "winch swap left|right|up|down|last [-smooth [MS]]"
         case .close, .minimize, .restore, .raise, .fullscreen, .hide, .unhide, .quit:
             "winch \(rawValue) [-id ID | -alias NAME | -focused]"
         case .zen: "winch zen"
@@ -109,12 +111,12 @@ enum CommandHelp: String, CaseIterable {
         An empty pipe does nothing.
         """
 
-    private static let arrangement = """
+    private static let animation = """
         -smooth [MS] animates for \(WindowMotion.defaultMilliseconds) ms by default. Choose 0 to 500 ms.
         Reduce Motion and held-key repeats in winch-hotkey skip animation.
-
-        \(targets)
         """
+
+    private static let arrangement = "\(animation)\n\n\(targets)"
 
     var text: String {
         func action(_ description: String, filter: String = "-app Safari") -> String {
@@ -310,9 +312,23 @@ enum CommandHelp: String, CaseIterable {
                 Example
                   winch \(rawValue) horizontal -step 40 -anchor left
                 """
+        case .swap:
+            details = """
+                Swap positions and sizes using the same order as directional focus.
+                Use last for the most recent other window still on screen.
+                Skip hidden and minimized windows without switching Spaces.
+                Keep keyboard focus. Apps may constrain the size.
+                Uses the focused window only and ignores stdin.
+
+                \(Self.animation)
+
+                Example
+                  winch swap right -smooth
+                """
         case .undo:
             details = """
-                Restore the last move, resize, snap or summon for each window.
+                Restore the previous frame for each window. Undo a swap from
+                either window to restore both if neither has changed since.
                 Repeat to step back through its history.
 
                 \(Self.arrangement)

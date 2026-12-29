@@ -57,6 +57,7 @@
 <a href="#query-displays-and-desktops" class="level-3">Query displays and desktops</a>
 <a href="#manage-windows-and-apps" class="level-3">Manage windows and apps</a>
 <a href="#focus-a-window" class="level-3">Focus a window</a>
+<a href="#swap-two-windows" class="level-3">Swap two windows</a>
 <a href="#clear-the-current-space-with-zen" class="level-3">Clear the current Space with Zen</a>
 <a href="#pick-a-window-visually" class="level-3">Pick a window visually</a>
 <a href="#switch-desktops-instantly" class="level-3">Switch desktops instantly</a>
@@ -191,7 +192,7 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 <p>If macOS Space information is unavailable, queries with <code>-desktop</code> fail.</p>
 <p>Winch searches active Spaces across displays, including hidden and minimized windows reported by regular apps. Results start with the focused window, then on-screen windows front to back, then the rest by ID. Slow apps may give incomplete results. On inactive Spaces, macOS may withhold titles or Accessibility controls. If needed, <code>focus</code> the window before changing its geometry.</p>
 <p><strong>Pipelines</strong></p>
-<p>Pipe IDs into <code>inspect</code>, <code>geometry</code>, <code>move</code>, <code>summon</code>, <code>grow</code>, <code>shrink</code>, <code>snap</code>, <code>undo</code> or any of the window and app actions below. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>zen</code> and desktop navigation ignore stdin. On macOS 27.3 and later, <code>move desktop</code> only works on the focused window.</p>
+<p>Pipe IDs into <code>inspect</code>, <code>geometry</code>, <code>move</code>, <code>summon</code>, <code>grow</code>, <code>shrink</code>, <code>snap</code>, <code>undo</code> or any of the window and app actions below. Direct <code>focus</code> requires exactly one distinct ID and can restore a minimized or hidden window. Directional focus, <code>focus last</code>, <code>swap</code>, <code>zen</code> and desktop navigation ignore stdin. On macOS 27.3 and later, <code>move desktop</code> only works on the focused window.</p>
 <p>Winch reads pipes and stream sockets to EOF before acting. Supply one positive decimal ID per line. One malformed line rejects the batch. Duplicates run once in first-seen order. Empty pipes change nothing. Winch reports unavailable IDs on stderr and continues. Successful changes are silent.</p>
 <p>A terminal or <code>/dev/null</code> targets the focused window. Use <code>-focused</code> to ignore an inherited pipe, or <code>-id ID</code> or <code>-alias NAME</code> to select a window. For files, use <code>cat ids | winch inspect</code>. Winch rejects direct file redirection to avoid acting on the focused window.</p>
 <p><code>find</code> exits 0 when windows match, 1 when none match and 2 on error. Other commands exit 0 on success and 1 on error, including partial failure. An empty <code>list</code> succeeds. An empty pipe succeeds except for direct <code>focus</code> and <code>alias NAME</code>. Shells usually report the last command’s status.</p>
@@ -332,6 +333,12 @@ winch focus last</code></pre></div>
 <li><strong>Nested windows</strong> have at least 99% of their area inside a larger stack member. Winch normally skips those centered behind the focused window. A center at least 10% of the focused width or height ahead can take priority over a peer. For smaller advances, the nested window must be in front of the next peer. When there’s nowhere else to go, Winch includes covered windows and repeats the same order, visiting each window once per lap. Changing direction, focusing another window or changing stack membership starts a new cycle.</li>
 <li><strong>Fallback</strong> — If focus fails, Winch tries overlapping windows on this display that share at least half the shorter span on the perpendicular axis. Centers at least 10% of the focused width or height ahead come first. Closer centers in either direction qualify if the window extends at least 16 points past the focused edge. Finally, Winch tries the backmost overlapping window whose two edge offsets along the direction of travel total less than 16 points.</li>
 </ul>
+<h3 id="swap-two-windows"><a href="#swap-two-windows">Swap two windows</a></h3>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch swap right -smooth
+winch swap last
+winch undo</code></pre></div>
+<p>Use <code>left</code>, <code>right</code>, <code>up</code> or <code>down</code> to exchange positions and sizes with the window <code>focus</code> would select. Use <code>last</code> for the most recent other window in Winch’s focus history that’s still on screen. Winch skips hidden and minimized windows without switching Spaces.</p>
+<p>Winch raises the original window if it still has focus. Apps may limit or round the new size. Only windows that change get an undo step. With no eligible window, nothing moves.</p>
 <h3 id="clear-the-current-space-with-zen"><a href="#clear-the-current-space-with-zen">Clear the current Space with Zen</a></h3>
 <p>Run <code>winch zen</code> or press <strong>Control–Option–Z</strong> with the starter shortcuts to keep the focused window visible. If none has focus, Zen picks the frontmost visible window on the pointer’s display, then tries other displays. On the focused Space, Zen minimizes the app’s other windows and hides other apps with windows there. Hiding affects all Spaces. With separate Spaces, Zen uses the focused window’s display.</p>
 <p>Run it again from any Space to restore the windows, keeping your current focus. Winch tries to restore visible windows’ stacking order, skips closed or restored items and retries unreadable windows or unconfirmed hides on the next press.</p>
@@ -427,7 +434,7 @@ winch desktop 3 -display 2</code></pre></div>
 <p>Numbers start at 1 and follow Mission Control’s left-to-right order, including full-screen Spaces. Recent-use sorting can change them. <a href="https://support.apple.com/guide/mac-help/work-in-multiple-spaces-mh14112/mac">Apple’s Spaces guide</a></p>
 <p>Winch sends a completed swipe to the Dock for a near-instant switch, then verifies arrival. <code>winch-switch -desktop=all</code> uses the same gesture. Each command waits for the last switch before choosing its destination, so two quick presses can move two desktops.</p>
 <h3 id="smooth-window-changes"><a href="#smooth-window-changes">Smooth window changes</a></h3>
-<p>Changes are instant by default. <code>-smooth</code> animates geometry changes, moves, snaps, resizes, summons and undo over 80 ms. Specify 0–500 ms to adjust the duration. Zero disables animation. <code>move desktop</code> uses its own transition and rejects <code>-smooth</code>.</p>
+<p>Changes are instant by default. <code>-smooth</code> animates geometry changes, moves, swaps, snaps, resizes, summons and undo over 80 ms. Specify 0–500 ms to adjust the duration. Zero disables animation. <code>move desktop</code> uses its own transition and rejects <code>-smooth</code>.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch snap left -smooth
 winch move center -smooth 120
 winch grow horizontal -step 100 -anchor left -smooth
@@ -506,7 +513,8 @@ winch snap right -smart</code></pre></div>
 <p><code>-gap</code> sets spacing in whole points (default 0). <code>-gap 12</code> leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For <code>up</code> and <code>down</code>, gaps apply only vertically unless <code>-fill</code> adds side margins.</p>
 <h3 id="undo-a-window-change"><a href="#undo-a-window-change">Undo a window change</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch undo</code></pre></div>
-<p>Restore the focused window’s position and size before its last geometry change, move, summon, resize or snap. Desktop moves return to the original Space by ID, even after renumbering. Repeat to step back through that window’s history.</p>
+<p>Restore the focused window’s position and size before its last geometry change, move, swap, summon, resize or snap. Desktop moves return to the original Space by ID, even after renumbering. Repeat to step back through that window’s history.</p>
+<p>Undo a swap from either window to restore both. If either frame changed, the partner is unavailable or it has a newer change, only the requested window steps back. Piping both IDs into <code>undo</code> steps each window back once.</p>
 <p>A failed restore reports an error and clears only that window’s undo history. History stays intact if Winch can’t identify the focused window, acquire the lock or access history.</p>
 <p>Shared memory holds the last 50 frame and desktop changes across windows and up to 32 recently focused windows without a background helper. Winch matches windows by macOS window ID, process ID and app launch time. History starts empty at login. macOS releases the memory at reboot.</p>
 <h2 id="global-hotkeys"><a href="#global-hotkeys">Global hotkeys</a></h2>

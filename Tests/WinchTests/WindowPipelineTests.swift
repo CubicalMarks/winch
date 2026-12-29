@@ -389,3 +389,55 @@ func closeSkipsOnlyExplicitlyDisabledButtons(_ enabled: Bool?) {
     chips.move(1)
     #expect(chips.selected == "work")
 }
+
+@Test(arguments: [Direction.left, .right, .up, .down])
+func swapUsesDirectionalFocusAndExchangesUnequalFrames(_ direction: Direction) throws {
+    let input = try pipeline(["swap", direction.rawValue, "-smooth", "120"], "bad")
+    guard case .command(.swap(.direction(let parsed))) = input.action else {
+        Issue.record("Expected swap")
+        return
+    }
+    #expect(input.usesFocus && input.smoothMilliseconds == 120)
+    let start = CGRect(x: 500, y: 500, width: 300, height: 250)
+    let target = CGRect(
+        x: direction == .left ? 0 : direction == .right ? 850 : 500,
+        y: direction == .up ? 0 : direction == .down ? 850 : 500, width: 400, height: 350)
+    let windows = [Window(pid: 1, frame: start, id: 1), Window(pid: 2, frame: target, id: 2)]
+    let plan = focusPlan(in: windows, from: start, toward: parsed, focusedWindowID: 1)
+    let neighbor = try #require(plan.candidates.first)
+    let a = SwapFrame(from: start, to: neighbor.frame)
+    let b = SwapFrame(from: neighbor.frame, to: start, resizable: false)
+    #expect(a.target == target)
+    #expect(b.target == CGRect(origin: start.origin, size: target.size))
+    #expect(a.accepts(CGRect(origin: target.origin, size: start.size)))
+    #expect(!a.accepts(CGRect(origin: start.origin, size: target.size)))
+}
+
+@Test func swapRejectsSelectorsAndInvalidDirections() {
+    for args in [["swap"], ["swap", "last", "left"], ["swap", "left", "-id", "7"], ["swap", "up", "-alias", "a"], ["undo", "left"]] {
+        #expect(throws: WinchError.self) { try pipeline(args, "") }
+    }
+}
+
+@Test func swapLastUsesVisibleFocusHistory() throws {
+    let input = try pipeline(["swap", "last", "-smooth"], "bad")
+    guard case .command(.swap(.last)) = input.action else {
+        Issue.record("Expected swap last")
+        return
+    }
+    #expect(input.usesFocus && input.smoothMilliseconds == 80)
+
+    let ids = (1...5).map { WindowIdentity(pid: 1, id: UInt32($0), launchedAt: .distantPast) }
+    var history = WindowHistory()
+    for id in ids { history.recordFocus(from: nil, to: id) }
+    let windows = [1, 2, 5].map { Window(pid: 1, frame: .zero, id: UInt32($0)) }
+    #expect(history.previousWindows(from: ids[4], visible: windows) == [ids[1], ids[0]])
+}
+
+@Test func swapRechecksVisibilityAfterCandidateSelection() {
+    let candidate = WindowIdentity(pid: 1, id: 2, launchedAt: .distantPast)
+    let visible = Window(pid: 1, frame: .zero, id: 2)
+    #expect(candidate.isVisible(in: [visible]))
+    #expect(!candidate.isVisible(in: []))
+    #expect(!candidate.isVisible(in: [Window(pid: 3, frame: .zero, id: 2)]))
+}

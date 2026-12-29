@@ -163,3 +163,65 @@ func blockedWindowAccessKeepsUndoForRetry(_ error: WinchError) throws {
     }
     #expect(storage.load() == history)
 }
+
+@Test(arguments: [first, other])
+func swapUndoRestoresBothOnceEvenWhenPiped(requested: WindowIdentity) throws {
+    let name = "/winch-test-\(UUID().uuidString.prefix(16))"
+    defer { _ = shm_unlink(name) }
+    let storage = try SharedWindowHistory(name: name)
+    var history = WindowHistory()
+    history.recordFrame(frame, for: first)
+    history.recordFrame(screen, for: other)
+    let before = history
+    let rounded = screen.insetBy(dx: 0, dy: 3)
+    history.recordSwap(first, from: frame, to: rounded, other, from: screen, to: frame)
+    try storage.save(history)
+    var undone = Set<WindowIdentity>()
+    for id in [requested, requested == first ? other : first] {
+        undone = try storage.undo(
+            for: id, undone: undone, isCurrent: { true },
+            restorePair: { a, b in
+                #expect(a.window == requested)
+                #expect(a.frame == (requested == first ? frame : screen))
+                #expect(b.applied == (requested == first ? frame : rounded))
+                return true
+            }, restore: { _ in Issue.record("Unexpected single undo") })
+    }
+    #expect(undone == [first, other])
+    #expect(storage.load() == before)
+}
+
+@Test(arguments: [true, false])
+func swapUndoLeavesUnavailableOrChangedPartnerAlone(newer: Bool) throws {
+    let name = "/winch-test-\(UUID().uuidString.prefix(16))"
+    defer { _ = shm_unlink(name) }
+    let storage = try SharedWindowHistory(name: name)
+    var history = WindowHistory()
+    history.recordSwap(first, from: frame, to: screen, other, from: screen, to: frame)
+    if newer { history.recordFrame(frame, for: other) }
+    try storage.save(history)
+    let undone = try storage.undo(
+        for: first, isCurrent: { true },
+        restorePair: { _, _ in
+            #expect(!newer)
+            return false
+        }, restore: { #expect($0.frame == frame) })
+    #expect(undone == [first])
+    var saved = storage.load()
+    if newer { #expect(saved.popChange(for: other)?.frame == frame) }
+    #expect(saved.popChange(for: other)?.frame == screen)
+    #expect(saved.popChange(for: first) == nil)
+}
+
+@Test func fixedWindowAtSwapDestinationKeepsItsPreviousUndo() {
+    let larger = CGRect(origin: frame.origin, size: screen.size)
+    let fixed = SwapFrame(from: larger, to: frame, resizable: false)
+    #expect(fixed.accepts(larger))
+    #expect(!SwapFrame(from: frame, to: larger).accepts(frame))
+
+    var history = WindowHistory()
+    history.recordFrame(screen, for: other)
+    history.recordSwap(first, from: frame, to: larger, other, from: larger, to: larger)
+    #expect(history.popChange(for: first) == WindowHistory.FrameChange(window: first, frame: frame, desktopID: nil))
+    #expect(history.popChange(for: other)?.frame == screen)
+}
