@@ -109,12 +109,22 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
         fadeDuration > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
+    private static let logTiming = ProcessInfo.processInfo.environment["WINCH_SWITCH_DISCOVERY_TIMING"] == "1"
+
+    private func trace(_ event: String) {
+        guard Self.logTiming else { return }
+        let visible = model.previewViewport.visible
+        let ready = visible.filter { model.previews[$0] != nil }.count
+        FileHandle.standardError.write(Data("winch-panel \(event) visible=\(visible.count) ready=\(ready)\n".utf8))
+    }
+
     private func presentPanel() {
         let fadesIn = shouldFade
         if fadesIn { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
         panel.makeKey()
         if model.mode == .explicit { focusSearchField(reveal: false) }
+        trace("ordered")
         if fadesIn {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = fadeDuration
@@ -307,8 +317,9 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             previewSession.update(requests: requests, visible: visible, prefetch: nearby, selected: selected)
             return
         }
-        let session = SwitchPreviewSession(requests: requests, visible: visible, prefetch: nearby, selected: selected) { [weak model] in
-            model?.previews = $0
+        let session = SwitchPreviewSession(requests: requests, visible: visible, prefetch: nearby, selected: selected) { [weak self] in
+            self?.model.previews = $0
+            self?.trace("published")
         }
         previewSession = session
         if !session.openingPreviews.isEmpty { model.previews = session.openingPreviews }
@@ -411,6 +422,7 @@ final class SwitchPanel: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
             if !model.displayedIndices.isEmpty { finish(model.selected) }
         case kVK_Tab:
             model.advance(shiftHeld ? -1 : 1)
+            trace("tab")
         case kVK_LeftArrow, kVK_RightArrow:
             model.advance(key == kVK_LeftArrow ? -1 : 1)
         case kVK_UpArrow: model.moveRow(-1)
