@@ -116,6 +116,12 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     try check([], output: ["[]"], status: 0)
 }
 
+@Test func appReadsKeepEmptyResultsInRequestOrder() {
+    let pids = [42, 17, 91, 8, 24, 76]
+    let windows = readApps(pids) { pid in pid == 17 ? [] : [pid] }
+    #expect(windows == [[42], [], [91], [8], [24], [76]])
+}
+
 @Test func applicationFiltersMatchBeforeReadingWindows() throws {
     let query = try #require(WindowQuery(arguments: ["find", "-app", "Editor", "-bundle", "org.editor", "-title", "Document"]))
     #expect(query.matchesApplication(name: "EDITOR", bundleID: "org.editor"))
