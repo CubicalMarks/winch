@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WinchAliases
 
 struct ShortcutDraft: Identifiable {
     let id = UUID()
@@ -121,6 +122,9 @@ struct ShortcutForm: View {
             return "Already assigned on line \(index + 1) · \(existing.summary)"
         }
         if !draft.action.valid {
+            if draft.action.kind == .focusAlias {
+                return draft.action.aliasName.isEmpty ? "" : AliasName.guidance
+            }
             return draft.action.kind == .shell
                 ? "Enter a single command line." : "Use whole points. Step must be positive and gap at least zero."
         }
@@ -204,8 +208,12 @@ struct ShortcutForm: View {
 
     @ViewBuilder private var options: some View {
         let action = draft.action
-        if action.kind == .focus || action.kind == .move {
+        if [.focus, .move, .swap].contains(action.kind) {
             DirectionPicker(kind: action.kind, choice: $draft.action.choice)
+        } else if action.kind == .focusAlias {
+            setting("Alias") {
+                TextField("editor", text: $draft.action.aliasName).frame(width: 200).accessibilityLabel("Window alias")
+            }
         } else if action.kind == .snap {
             SnapPicker(selection: $draft.action.choice)
         } else if !action.kind.choices.isEmpty {

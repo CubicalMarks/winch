@@ -1,5 +1,4 @@
 import AppKit
-import WinchVersion
 
 extension NSMenu {
     @discardableResult
@@ -17,7 +16,7 @@ extension ShortcutEditor: NSMenuItemValidation {
             return menu
         }
         let app = menu("Winch Shortcuts")
-        app.add("About Winch Shortcuts", #selector(about)).target = self
+        app.add("About Winch", #selector(about)).target = self
         app.addItem(.separator())
         app.add("Hide Winch Shortcuts", #selector(NSApplication.hide(_:)), "h")
         app.add("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h")
@@ -69,11 +68,7 @@ extension ShortcutEditor: NSMenuItemValidation {
         }
     }
 
-    @objc private func about() {
-        NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationName: "Winch Shortcuts", .applicationVersion: WinchVersion.banner("Winch"), .version: "",
-        ])
-    }
+    @objc private func about() { HotkeyMenu.showAbout() }
 
     @objc private func saveFile() { save() }
     @objc private func reveal() { NSWorkspace.shared.activateFileViewerSelecting([document.file]) }

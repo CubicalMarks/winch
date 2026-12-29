@@ -1,4 +1,5 @@
 import Winch
+import WinchAliases
 
 enum CommandHelp: String, CaseIterable {
     case geometry, displays, desktops, list, find, focused, inspect, focus, swap, desktop, move, summon, snap, grow, shrink, undo, zen
@@ -213,7 +214,7 @@ enum CommandHelp: String, CaseIterable {
                 Escape clears the selection or closes the editor.
                 Press Return again to confirm reassignment.
                 winch alias NAME saves the focused window or one piped ID.
-                Use letters, numbers, dots, underscores or hyphens. No leading hyphen.
+                \(AliasName.guidance)
                 Reuse a name to replace it. Aliases last for this login session.
 
                 winch alias lists names, IDs, apps and titles as tab-separated rows.

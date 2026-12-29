@@ -1,4 +1,5 @@
 import Winch
+import WinchAliases
 import WinchOutput
 import WinchVersion
 
@@ -58,7 +59,7 @@ enum WinchEntryPoint {
                 return 0
             }
             if arguments.first == "unalias" || arguments.first == "id" {
-                guard arguments.count == 2, AliasEdit.valid(arguments[1]) else {
+                guard arguments.count == 2, AliasName.valid(arguments[1]) else {
                     throw WinchError(CommandHelp.usageError(arguments.first))
                 }
                 let name = arguments[1]

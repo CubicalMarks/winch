@@ -15,13 +15,15 @@ let package = Package(
         .target(name: "WinchVersion", plugins: ["VersionPlugin"]),
         .target(name: "WinchOutput"),
         .target(name: "CWinch"),
-        .target(name: "Winch", dependencies: ["CWinch"]),
+        .target(name: "WinchAliases"),
+        .target(name: "Winch", dependencies: ["CWinch", "WinchAliases"]),
         .target(name: "WinchSwitcher", dependencies: ["Winch", "WinchOutput", "WinchVersion"]),
-        .executableTarget(name: "WinchCLI", dependencies: ["Winch", "WinchOutput", "WinchVersion"]),
+        .executableTarget(name: "WinchCLI", dependencies: ["Winch", "WinchAliases", "WinchOutput", "WinchVersion"]),
         .executableTarget(name: "WinchSwitch", dependencies: ["WinchSwitcher"]),
         .executableTarget(
-            name: "WinchHotkey", dependencies: ["CWinch", "WinchOutput", "WinchVersion"], resources: [.embedInCode("mark.png")]),
-        .executableTarget(name: "WinchLauncher"),
+            name: "WinchHotkey", dependencies: ["CWinch", "WinchAliases", "WinchOutput", "WinchVersion"],
+            resources: [.embedInCode("mark.png")]),
+        .executableTarget(name: "WinchLauncher", dependencies: ["WinchVersion"]),
         .testTarget(name: "WinchTests", dependencies: ["Winch", "WinchCLI", "WinchSwitcher", "WinchHotkey", "WinchOutput"]),
     ]
 )

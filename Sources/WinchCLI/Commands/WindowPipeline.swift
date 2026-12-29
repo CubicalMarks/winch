@@ -1,5 +1,6 @@
 import AppKit
 import Winch
+import WinchAliases
 import WinchOutput
 
 enum WindowInput: Equatable {
@@ -85,7 +86,7 @@ struct WindowPipeline {
                     args.removeFirst()
                 }
             case "-alias":
-                guard input == .automatic, let name = args.popFirst(), AliasEdit.valid(name) else {
+                guard input == .automatic, let name = args.popFirst(), AliasName.valid(name) else {
                     throw WinchError("Expected one window name after -alias.")
                 }
                 input = .alias(name)
@@ -106,7 +107,7 @@ struct WindowPipeline {
             action = .inspect(json: command.count == 2)
         } else if command.first == "geometry", let geometry = GeometryCommand(command.dropFirst()), !geometry.query || smooth == nil {
             action = .geometry(geometry)
-        } else if command.count == 2, command[0] == "alias", AliasEdit.valid(command[1]) {
+        } else if command.count == 2, command[0] == "alias", AliasName.valid(command[1]) {
             action = .alias(command[1])
         } else if command == ["undo"] {
             action = .undo

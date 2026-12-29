@@ -1,13 +1,16 @@
 import Foundation
+import WinchAliases
 
 struct ShortcutAction {
     enum Kind: String, CaseIterable {
-        case focus, move, snap, grow, shrink, summon, undo, zen, desktop, switcher
+        case focus, focusAlias, alias, swap, move, snap, grow, shrink, summon, undo, zen, desktop, switcher
         case close, minimize, restore, raise, fullscreen, hide, unhide, quit
         case shell
 
         var title: String {
             switch self {
+            case .focusAlias: "Focus alias"
+            case .alias: "Edit aliases"
             case .switcher: "Switch windows"
             case .desktop: "Switch desktop"
             case .shell: "Shell command"
@@ -19,7 +22,7 @@ struct ShortcutAction {
 
         var choices: [String] {
             switch self {
-            case .focus: directions + ["last"]
+            case .focus, .swap: directions + ["last"]
             case .move:
                 MoveDestination.allCases.flatMap(\.choices)
             case .snap: directions + ["center", "topLeft", "topRight", "bottomLeft", "bottomRight", "fill"]
@@ -38,6 +41,7 @@ struct ShortcutAction {
     private var holdFirst = false
     var kind: Kind
     var choice: String
+    var aliasName = ""
     var step = ""
     var anchor = ""
     var gap = ""
@@ -51,12 +55,13 @@ struct ShortcutAction {
 
     var resize: Bool { kind == .grow || kind == .shrink }
     var usesStep: Bool { resize || (kind == .move && Self.directions.contains(choice)) }
-    var usesSmooth: Bool { resize || [.move, .snap, .summon, .undo].contains(kind) && !choice.hasPrefix("desktop ") }
+    var usesSmooth: Bool { resize || [.move, .swap, .snap, .summon, .undo].contains(kind) && !choice.hasPrefix("desktop ") }
     var usesSmart: Bool { kind == .snap && Self.directions.contains(choice) }
     var usesCycle: Bool { usesSmart || (kind == .snap && choice == "center") }
 
     var valid: Bool {
         if kind == .shell { return !shell.trimmingCharacters(in: .whitespaces).isEmpty && !shell.contains(where: \.isNewline) }
+        if kind == .focusAlias { return AliasName.valid(aliasName) }
         let choices = kind.choices
         if !choices.isEmpty && !choices.contains(choice) { return false }
         if resize && !anchor.isEmpty && !Self.anchors.contains(anchor) { return false }
@@ -67,6 +72,8 @@ struct ShortcutAction {
 
     var command: String {
         if kind == .shell { return shell }
+        if kind == .alias { return directory + "winch alias -prompt" }
+        if kind == .focusAlias { return directory + "winch focus -alias " + aliasName }
         var words = [directory + "winch", resizeAlias ?? kind.rawValue]
         if kind == .switcher {
             words = [directory + "winch-switch"]
@@ -110,6 +117,10 @@ struct ShortcutAction {
         } else {
             guard let verb = words.popFirst() else { return }
             switch verb {
+            case "focus" where words.first == "-alias":
+                kind = .focusAlias
+                words.removeFirst()
+                aliasName = words.popFirst() ?? ""
             case "increase", "decrease":
                 kind = verb == "increase" ? .grow : .shrink
                 resizeAlias = verb
@@ -178,6 +189,7 @@ func friendly(_ value: String) -> String {
 extension ShortcutAction {
     var title: String {
         if kind == .shell { return shell }
+        if kind == .focusAlias { return "Focus · " + aliasName }
         return kind.title + (choice.isEmpty ? "" : " · " + friendly(choice))
     }
 
@@ -207,6 +219,9 @@ extension ShortcutAction.Kind {
     var symbol: String {
         switch self {
         case .focus: "scope"
+        case .focusAlias: "tag"
+        case .alias: "tag.fill"
+        case .swap: "arrow.left.arrow.right"
         case .move: "arrow.up.and.down.and.arrow.left.and.right"
         case .snap: "rectangle.split.2x1"
         case .grow: "arrow.up.left.and.arrow.down.right"

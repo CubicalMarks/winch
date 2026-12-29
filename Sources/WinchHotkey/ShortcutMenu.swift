@@ -5,9 +5,9 @@ struct ShortcutMenu: View {
 
     var body: some View {
         Menu {
-            group("Navigate", [.focus, .switcher, .desktop])
-            group("Arrange", [.move, .snap, .grow, .shrink, .summon, .zen, .undo])
-            group("Window", [.close, .minimize, .restore, .raise, .fullscreen])
+            group("Navigate", [.focus, .focusAlias, .switcher, .desktop])
+            group("Arrange", [.move, .swap, .snap, .grow, .shrink, .summon, .zen, .undo])
+            group("Window", [.alias, .close, .minimize, .restore, .raise, .fullscreen])
             group("Application", [.hide, .unhide, .quit])
         } label: {
             Label(action.kind.title, systemImage: action.kind.symbol)

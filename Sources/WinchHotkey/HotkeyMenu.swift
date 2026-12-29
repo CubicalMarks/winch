@@ -1,4 +1,5 @@
 import AppKit
+import WinchVersion
 
 @MainActor
 final class HotkeyMenu: NSObject {
@@ -106,11 +107,22 @@ final class HotkeyMenu: NSObject {
         }
     }
 
-    private func menuItem(_ title: String, _ symbol: String, _ action: Selector) -> NSMenuItem {
+    private func menuItem(_ title: String, _ symbol: String?, _ action: Selector) -> NSMenuItem {
         let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
         entry.target = self
-        entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        if let symbol { entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
         return entry
+    }
+
+    private func headerItem() -> NSMenuItem {
+        let header = menuItem(WinchVersion.banner("Winch"), nil, #selector(about))
+        let title = NSMutableAttributedString(
+            string: header.title, attributes: [.font: NSFont.menuFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])
+        title.addAttribute(
+            .font, value: NSFont.systemFont(ofSize: 12, weight: .semibold), range: (header.title as NSString).range(of: "Winch"))
+        header.attributedTitle = title
+        header.toolTip = "About Winch"
+        return header
     }
 
     @objc private func refresh(_ notification: Notification? = nil) {
@@ -129,17 +141,18 @@ final class HotkeyMenu: NSObject {
                 status.button?.image = .winchHook()
                 let menu = NSMenu()
                 menu.autoenablesItems = false
-                menu.addItem(.sectionHeader(title: "Winch"))
+                menu.addItem(headerItem())
+                menu.addItem(.separator())
                 menu.addItem(menuItem("Edit Shortcuts…", "keyboard", #selector(edit)))
                 menu.addItem(reloadItem)
                 menu.addItem(.separator())
                 menu.addItem(pause)
-                menu.addItem(.separator())
-                if resources != nil {
+                if Self.resources != nil {
+                    menu.addItem(.separator())
                     menu.addItem(menuItem("Check for Updates…", "arrow.down.circle", #selector(update)))
                     menu.addItem(menuItem("Manage Winch…", "gearshape", #selector(manage)))
-                    menu.addItem(.separator())
                 }
+                menu.addItem(.separator())
                 menu.addItem(menuItem("Hide Menu Bar Icon", "eye.slash", #selector(hide)))
                 menu.addItem(menuItem("Quit Winch", "power", #selector(quit)))
                 status.menu = menu
@@ -204,16 +217,16 @@ final class HotkeyMenu: NSObject {
         updateStatus()
     }
 
-    private var resources: URL? {
+    private static var resources: URL? {
         guard let binary = Bundle.main.executableURL, binary.deletingLastPathComponent().lastPathComponent == "MacOS" else { return nil }
         return binary.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources")
     }
 
-    private func performAction(_ action: () throws -> Void) {
+    private static func performAction(_ action: () throws -> Void) {
         do { try action() } catch { NSAlert(error: error).runModal() }
     }
 
-    private func start(_ executable: URL, _ arguments: [String]) {
+    private static func start(_ executable: URL, _ arguments: [String]) {
         performAction {
             let task = Process()
             task.executableURL = executable
@@ -224,27 +237,39 @@ final class HotkeyMenu: NSObject {
     }
 
     @objc private func edit() {
-        if let executable = Bundle.main.executableURL { start(executable, ["-edit"]) }
+        if let executable = Bundle.main.executableURL { Self.start(executable, ["-edit"]) }
     }
 
     @objc private func reload() { loadBindings(showError: true) }
 
+    @objc private func about() { Self.showAbout() }
+
     @objc private func manage() {
-        guard let resources else { return }
-        start(URL(fileURLWithPath: "/usr/bin/open"), ["-b", "com.apple.Terminal", resources.appending(path: "Setup.command").path])
+        guard let resources = Self.resources else { return }
+        Self.start(URL(fileURLWithPath: "/usr/bin/open"), ["-b", "com.apple.Terminal", resources.appending(path: "Setup.command").path])
     }
 
-    @objc private func update() {
-        guard let resources else { return }
+    @objc private func update() { Self.showAbout(check: true) }
+
+    static func showAbout(check: Bool = false) {
+        guard let resources else {
+            // Standalone builds have no app bundle or updater.
+            NSApp.activate()
+            NSApp.orderFrontStandardAboutPanel(options: [
+                .applicationName: "Winch", .applicationVersion: WinchVersion.current, .version: "",
+                .applicationIcon: NSImage(data: Data(PackageResources.mark_png))!,
+            ])
+            return
+        }
         // LaunchServices keeps the updater alive when the installer restarts this agent.
         let app = resources.deletingLastPathComponent().deletingLastPathComponent()
-        start(URL(fileURLWithPath: "/usr/bin/open"), ["-n", app.path, "--args", "-check-updates"])
+        start(URL(fileURLWithPath: "/usr/bin/open"), ["-n", app.path, "--args", check ? "-check-updates" : "-about"])
     }
 
-    @objc private func hide() { performAction { try preferences.setVisible(false) } }
+    @objc private func hide() { Self.performAction { try preferences.setVisible(false) } }
 
     @objc private func quit() {
         // KeepAlive would immediately relaunch us on a normal exit.
-        start(URL(fileURLWithPath: "/bin/launchctl"), ["bootout", "gui/\(getuid())/\(HotkeyAgent.label)"])
+        Self.start(URL(fileURLWithPath: "/bin/launchctl"), ["bootout", "gui/\(getuid())/\(HotkeyAgent.label)"])
     }
 }

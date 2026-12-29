@@ -36,9 +36,9 @@ Open **Winch.app** or run `winch-manage` in an interactive terminal to edit or r
 
 Starting shortcuts during first setup shows the [menu bar hook](docs/winch-hotkey.md#menu-bar). Use option **4** to show or hide it. It lets you pause shortcuts, open the editor, check for updates or quit the listener for this session.
 
-**Edit shortcuts** (`winch-hotkey -edit`) lets you record shortcuts, configure actions and enter shell commands. Reopening a config brings its editor forward. **Edit shortcuts in text editor** (`winch-hotkey -edit-cli`) opens the [same file](docs/winch-hotkey.md#edit-shortcuts) in `$EDITOR`. Both accept `-config PATH`.
+**Edit shortcuts** (`winch-hotkey -edit`) lets you record shortcuts, configure actions such as **Swap**, **Edit aliases** and **Focus alias**, or enter shell commands. Reopening a config brings its editor forward. **Edit shortcuts in text editor** (`winch-hotkey -edit-cli`) opens the [same file](docs/winch-hotkey.md#edit-shortcuts) in `$EDITOR`. Both accept `-config PATH`.
 
-**Check for updates** opens a native dialog from the hook or stays in Terminal from `winch-manage`. Winch checks GitHub’s latest stable release only when asked. View the release notes or choose **Update Winch** if a newer version is available. This also applies to development builds.
+Click the version at the top of the hook menu to open **About Winch**. **Check for Updates…** opens the same window and checks GitHub’s latest stable release. You can read the release notes and install a newer version. Checks run only on request, including in development builds. `winch-manage` keeps updates in Terminal.
 
 Winch verifies the archive checksum and Developer ID signatures, replaces the app in place and restarts the listener if loaded. If setup fails, it restores the previous app. You can also replace Winch.app from the disk image and reopen it.
 
