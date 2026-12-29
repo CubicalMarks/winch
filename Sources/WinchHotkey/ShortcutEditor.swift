@@ -74,6 +74,7 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     var document: ShortcutFile
     var message = ""
     var reloadAvailable = false
+    private var pendingReload: String?
     var query = "" {
         didSet { if query != oldValue { selection.id = nil } }
     }
@@ -211,6 +212,9 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     init(_ file: URL) throws {
         document = try ShortcutFile(file)
         super.init()
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(reloadFinished), name: HotkeyAgent.reply, object: nil,
+            suspensionBehavior: .deliverImmediately)
         search.searchField.delegate = self
         search.searchField.placeholderString = "Search shortcuts"
         search.preferredWidthForSearchField = 216
@@ -334,17 +338,40 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         guard draft == nil, reloadAvailable, save() else { return }
         do {
             guard Self.canReload(document.file) else { throw HotkeyError("The login agent no longer uses this file.") }
-            try HotkeyAgent.reload()
-            message = "Reload requested"
+            try HotkeyAgent.reload(onRequest: awaitReload)
         } catch {
             NSAlert(error: error).runModal()
         }
+    }
+
+    func awaitReload(_ request: String?) {
+        pendingReload = request
+        guard let request else {
+            message = "Restart requested"
+            return
+        }
+        message = "Reloading…"
+        Task { [weak self] in
+            try await Task.sleep(for: .seconds(5))
+            guard let self, pendingReload == request else { return }
+            pendingReload = nil
+            message = "Reload unconfirmed"
+        }
+    }
+
+    @objc func reloadFinished(_ notification: Notification) {
+        guard let request = notification.object as? String, request == pendingReload,
+            let applied = notification.userInfo?["applied"] as? Bool
+        else { return }
+        pendingReload = nil
+        message = applied ? "Shortcuts reloaded" : "Reload failed"
     }
 
     @discardableResult
     func save() -> Bool {
         do {
             try updateDocument { try $0.save() }
+            pendingReload = nil
             message = "Saved"
             return true
         } catch {

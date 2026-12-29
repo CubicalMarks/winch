@@ -19,6 +19,18 @@ func launch() async {
         return
     }
 
+    if CommandLine.arguments.dropFirst() == ["-check-updates"] {
+        let delegate = UpdateDelegate { Task { await openSetup() } }
+        NSApplication.shared.delegate = delegate
+        withExtendedLifetime(delegate) { UpdateDialog.run() }
+        return
+    }
+
+    await openSetup()
+}
+
+@MainActor
+func openSetup() async {
     let workspace = NSWorkspace.shared
     guard let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal"),
         let setup = Bundle.main.url(forResource: "Setup", withExtension: "command")

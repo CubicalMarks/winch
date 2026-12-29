@@ -98,6 +98,23 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     #expect(presses.keyUp(bound.keyCode) == .pass)
 }
 
+@Test func pausingPassesKeysThroughAndForgetsHeldShortcuts() {
+    let key = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: .maskAlternate)
+    var presses = HotkeyPresses(bindings: [key: "switch"])
+    #expect(presses.keyDown(key, isRepeat: false) == .run("switch"))
+    presses.bindings = [key: "new"]
+    #expect(presses.keyDown(key, isRepeat: true) == .pass)
+    #expect(presses.keyDown(key, isRepeat: false) == .run("new"))
+    presses.paused = true
+    presses.bindings = [key: "switch"]
+    #expect(presses.keyDown(key, isRepeat: true) == .pass)
+    #expect(presses.keyDown(key, isRepeat: false) == .pass)
+    #expect(presses.keyUp(key.keyCode) == .pass)
+    presses.paused = false
+    #expect(presses.keyDown(key, isRepeat: true) == .pass)
+    #expect(presses.keyDown(key, isRepeat: false) == .run("switch"))
+}
+
 @Test func hotkeyConfigRejectsInvalidShellSyntaxWithBindingLocation() {
     #expect(throws: HotkeyError.self) {
         do {
@@ -237,6 +254,7 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
 }
 
 @Test func listenerStatusRequiresTheExactJobAndItsLivePID() {
+    #expect(HotkeyAgent.listenerStatus(pid: 123, marker: "123 paused") == .paused)
     let label = HotkeyAgent.label
     let unrelated = "42\t0\t\(label)-other\n"
     #expect(HotkeyAgent.status(listing: unrelated, state: { _ in .active }) == .unloaded)
@@ -375,4 +393,17 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     let repeated = HotkeyListener.commandEnvironment(["WINCH_READY_FILE": "/test"], isRepeat: true)
     #expect(repeated == ["WINCH_HOTKEY_LOG": "1", "WINCH_HOTKEY_REPEAT": "1"])
     #expect(HotkeyListener.commandEnvironment(repeated, isRepeat: false)["WINCH_HOTKEY_REPEAT"] == nil)
+}
+
+@Test func reloadRequiresTheValidatedFileAndContents() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let source = "cmd - t : echo hello"
+    try source.write(to: file, atomically: true, encoding: .utf8)
+    let revision = try HotkeyConfiguration.load(explicitPath: file.path).revision
+    _ = try HotkeyConfiguration.load(explicitPath: file.path, expectedRevision: revision)
+    let other = try HotkeyConfiguration(file: configFile, source: source)
+    #expect(throws: HotkeyError.self) { try HotkeyConfiguration.load(explicitPath: file.path, expectedRevision: other.revision) }
+    try "cmd - t : echo changed".write(to: file, atomically: true, encoding: .utf8)
+    #expect(throws: HotkeyError.self) { try HotkeyConfiguration.load(explicitPath: file.path, expectedRevision: revision) }
 }

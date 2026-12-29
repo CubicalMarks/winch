@@ -22,6 +22,7 @@ let package = Package(
         .executableTarget(
             name: "WinchHotkey", dependencies: ["CWinch", "WinchOutput", "WinchVersion"], resources: [.embedInCode("mark.png")]),
         .executableTarget(name: "WinchLauncher"),
-        .testTarget(name: "WinchTests", dependencies: ["Winch", "WinchCLI", "WinchSwitcher", "WinchHotkey", "WinchOutput"]),
+        .testTarget(
+            name: "WinchTests", dependencies: ["Winch", "WinchCLI", "WinchSwitcher", "WinchHotkey", "WinchLauncher", "WinchOutput"]),
     ]
 )

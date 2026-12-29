@@ -57,7 +57,7 @@ private struct ShortcutRow: View, @MainActor Equatable {
         let background = selected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(showActions ? 0.065 : 0)
         HStack(spacing: 2) {
             Button {
-                editor.edit(line)
+                editor.selection.id = line.id
             } label: {
                 HStack(spacing: 10) {
                     Group {
@@ -80,8 +80,11 @@ private struct ShortcutRow: View, @MainActor Equatable {
                     }
                     Spacer(minLength: 0)
                 }.lineLimit(1).frame(height: 44).contentShape(Rectangle())
-            }.help(line.text).accessibilityLabel(line.shortcut + ", " + action.summary)
-                .opacity(line.disabled ? 0.55 : 1).padding(.trailing, 10)
+            }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { editor.edit(line) })
+            .accessibilityAction { editor.edit(line) }
+            .help(line.text).accessibilityLabel(line.shortcut + ", " + action.summary)
+            .opacity(line.disabled ? 0.55 : 1).padding(.trailing, 10)
             HStack(spacing: 2) {
                 Button {
                     editor.duplicate(line)

@@ -1,5 +1,6 @@
 import Carbon
 import CoreGraphics
+import CryptoKit
 import Foundation
 
 struct Hotkey: Hashable {
@@ -108,10 +109,15 @@ struct ShellValidatorUnavailable: LocalizedError {
 struct HotkeyConfiguration {
     static let shell = URL(fileURLWithPath: "/bin/sh")
     let file: URL
+    let revision: Data
     let bindings: [Hotkey: String]
 
+    static func configHome(environment: [String: String], home: String) -> String {
+        environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + "/.config"
+    }
+
     static func candidates(environment: [String: String], home: String) -> [URL] {
-        let configHome = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + "/.config"
+        let configHome = configHome(environment: environment, home: home)
         let configDirs = environment["XDG_CONFIG_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/etc/xdg"
         let directories = [configHome] + configDirs.split(separator: ":").filter { $0.hasPrefix("/") }.map(String.init)
         return directories.map {
@@ -119,8 +125,14 @@ struct HotkeyConfiguration {
         }
     }
 
-    static func load(explicitPath: String?, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Self {
-        try snapshot(explicitPath: explicitPath, environment: environment).validated()
+    static func load(
+        explicitPath: String?, expectedRevision: Data? = nil, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) throws -> Self {
+        let config = try snapshot(explicitPath: explicitPath, environment: environment).validated()
+        if let expectedRevision, config.revision != expectedRevision {
+            throw HotkeyError("Shortcut configuration differs from the reload request. Check the file or restart the listener.")
+        }
+        return config
     }
 
     // Compare the bytes we actually parsed, including across atomic editor saves.
@@ -164,6 +176,8 @@ struct HotkeyConfiguration {
 
     init(file: URL, source: String, validator: URL = HotkeyConfiguration.shell) throws {
         self.file = file
+        // Identify the exact file and contents without broadcasting shortcuts.
+        revision = Data(SHA256.hash(data: Data((file.resolvingSymlinksInPath().path + "\0" + source).utf8)))
         var bindings: [Hotkey: String] = [:]
         var lineNumbers: [Hotkey: Int] = [:]
         for (index, line) in source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {

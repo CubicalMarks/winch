@@ -19,17 +19,24 @@ enum HotkeyAgent {
         return HotkeyConfiguration.lookup(environment: ProcessInfo.processInfo.environment).file.path
     }
 
-    // Editing, installation and reload must all use the job's settings.
-    static func configPath(for file: URL, forEditing: Bool = false) throws -> String {
+    static func settings(for file: URL) throws -> (plist: [String: Any], environment: [String: String]) {
         guard let data = try? Data(contentsOf: file),
             let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-            plist["Label"] as? String == label,
-            let executable = Bundle.main.executableURL
+            plist["Label"] as? String == label
         else {
             throw HotkeyError("No Winch login agent found. For a foreground listener, stop it with Control-C and run it again.")
         }
+        guard let environment = (plist["EnvironmentVariables"] ?? [:]) as? [String: String] else {
+            throw HotkeyError("Check the environment in \(file.path).")
+        }
+        return (plist, environment)
+    }
+
+    // Editing, installation and reload must all use the job's settings.
+    static func configPath(for file: URL, forEditing: Bool = false) throws -> String {
+        let (plist, environment) = try settings(for: file)
         guard let arguments = (plist["ProgramArguments"] ?? []) as? [String],
-            let environment = (plist["EnvironmentVariables"] ?? [:]) as? [String: String]
+            let executable = Bundle.main.executableURL
         else { throw HotkeyError("Check the shortcut arguments and environment in \(file.path).") }
         guard let program = plist["Program"] as? String ?? arguments.first,
             URL(fileURLWithPath: program).resolvingSymlinksInPath() == executable.resolvingSymlinksInPath()
@@ -40,14 +47,7 @@ enum HotkeyAgent {
         let options = Array(arguments.dropFirst())
         switch options {
         case []:
-            var settings = ["HOME": home]
-            for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"] {
-                if let value = environment[key] {
-                    settings[key] = value
-                } else if let value = try launchctl(["getenv", key]), !value.isEmpty {
-                    settings[key] = value
-                }
-            }
+            let settings = try configEnvironment(environment)
             return HotkeyConfiguration.lookup(environment: settings).file.path
         case let args where args.count == 2 && args[0] == "-config" && !args[1].isEmpty && !args[1].hasPrefix("-"):
             let path = URL(fileURLWithPath: args[1], relativeTo: workingDirectory)
@@ -57,43 +57,113 @@ enum HotkeyAgent {
         }
     }
 
+    static func configEnvironment(_ environment: [String: String]) throws -> [String: String] {
+        var settings = ["HOME": home]
+        for key in ["HOME", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"] {
+            if let value = environment[key] {
+                settings[key] = value
+            } else if let value = try launchctl(["getenv", key]), !value.isEmpty {
+                settings[key] = value
+            }
+        }
+        return settings
+    }
+
     static func validate(_ file: URL) throws -> HotkeyConfiguration {
         let config = try HotkeyConfiguration.load(explicitPath: configPath(for: file))
         guard !config.bindings.isEmpty else { throw HotkeyError("Add at least one key binding before reloading.") }
         return config
     }
 
-    static func reload() throws {
+    static let reloadRequested = Notification.Name(label + ".reload")
+    static let pauseRequested = Notification.Name(label + ".pause")
+    static let reply = Notification.Name(label + ".reply")
+
+    static func respond(to request: String?, applied: Bool) {
+        guard let request else { return }
+        DistributedNotificationCenter.default().postNotificationName(
+            reply, object: request, userInfo: ["applied": applied], deliverImmediately: true)
+    }
+
+    // CLI callers can wait on their run loop. The editor observes the same reply asynchronously.
+    private final class Response: NSObject {
+        var applied: Bool?
+        @objc func receive(_ note: Notification) { applied = note.userInfo?["applied"] as? Bool }
+    }
+
+    private static func request(
+        _ name: Notification.Name, paused: Bool? = nil, revision: Data? = nil, onRequest: ((String?) -> Void)? = nil
+    ) throws {
+        let center = DistributedNotificationCenter.default()
+        let id = UUID().uuidString
+        let response = Response()
+        if let onRequest {
+            onRequest(id)
+        } else {
+            center.addObserver(
+                response, selector: #selector(Response.receive), name: reply, object: id, suspensionBehavior: .deliverImmediately)
+        }
+        defer { center.removeObserver(response) }
+        var info: [String: Any] = ["request": id]
+        info["paused"] = paused
+        info["revision"] = revision
+        center.postNotificationName(name, object: home, userInfo: info, deliverImmediately: true)
+        guard onRequest == nil else { return }
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while response.applied == nil && Date() < deadline {
+            RunLoop.current.run(mode: .default, before: deadline)
+        }
+        let action = paused == nil ? "Reload" : "Shortcut change"
+        guard let applied = response.applied else { throw HotkeyError("\(action) unconfirmed. No reply from the listener.") }
+        guard applied else { throw HotkeyError("\(action) failed. Check the listener log.") }
+    }
+
+    static func setPaused(_ paused: Bool) throws {
+        guard [.active, .paused].contains(try status(acceptLegacy: false)) else {
+            throw HotkeyError("No compatible listener is running. Check startup in Winch.app.")
+        }
+        try request(pauseRequested, paused: paused)
+        print(paused ? "Shortcuts paused." : "Shortcuts resumed.")
+    }
+
+    static func reload(restart: Bool = false, onRequest: ((String?) -> Void)? = nil) throws {
         let config = try validate(file)
+        if !restart, [.active, .paused].contains(try status(acceptLegacy: false)) {
+            try request(reloadRequested, revision: config.revision, onRequest: onRequest)
+            if onRequest == nil { print("Reloaded \(config.bindings.count) shortcuts.") }
+            return
+        }
         guard try launchctl(["kickstart", "-k", "gui/\(getuid())/\(label)"]) != nil else {
             throw HotkeyError("Could not restart the login agent. Check that it is registered with launchd.")
         }
+        onRequest?(nil)
         print("Restart requested for winch-hotkey (\(config.bindings.count) bindings).")
     }
 
     enum Status: String {
-        case unloaded, stopped, starting, active
+        case unloaded, stopped, starting, active, paused
         case waitingForConfig = "waiting-config"
         case waitingForValidator = "waiting-validator"
         case waitingForPermission = "waiting-permission"
     }
 
-    static func status() throws -> Status {
+    static func status(acceptLegacy: Bool = true) throws -> Status {
         guard let listing = try launchctl(["list"]) else { throw HotkeyError("Could not query launchd.") }
         return status(listing: listing) { pid in
             let marker = "\(home)/.local/state/winch/listener.pid"
             let ready = try? String(contentsOfFile: marker, encoding: .utf8)
-            return listenerStatus(pid: pid, marker: ready)
+            return listenerStatus(pid: pid, marker: ready, acceptLegacy: acceptLegacy)
         }
     }
 
-    static func listenerStatus(pid: pid_t, marker: String?) -> Status {
+    static func listenerStatus(pid: pid_t, marker: String?, acceptLegacy: Bool = true) -> Status {
         let value = marker?.trimmingCharacters(in: .newlines)
-        if value == String(pid) { return .active }
-        for state in [Status.waitingForConfig, .waitingForValidator, .waitingForPermission] {
+        for state in [Status.active, .paused, .waitingForConfig, .waitingForValidator, .waitingForPermission] {
             if value == "\(pid) \(state.rawValue)" { return state }
         }
-        return hasKeyboardTap(pid: pid) ? .active : .starting
+        // Older listeners reported a bare PID or only a tap. They need a restart.
+        guard acceptLegacy else { return .starting }
+        return value == String(pid) || hasKeyboardTap(pid: pid) ? .active : .starting
     }
 
     static func status(listing: String, state: (pid_t) -> Status) -> Status {

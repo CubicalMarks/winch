@@ -366,3 +366,19 @@ import Testing
     editor.document.lines[0].text = "cmd - a : echo updated"
     #expect(try snapshot("") != initial)
 }
+
+@MainActor @Test func editorOnlyConfirmsTheLatestReload() throws {
+    let editor = try ShortcutEditor(FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    func reply(_ request: String, applied: Bool) {
+        editor.reloadFinished(Notification(name: HotkeyAgent.reply, object: request, userInfo: ["applied": applied]))
+    }
+    editor.awaitReload("first")
+    editor.awaitReload("second")
+    reply("first", applied: true)
+    #expect(editor.message == "Reloading…")
+    reply("second", applied: false)
+    #expect(editor.message == "Reload failed")
+    editor.awaitReload("third")
+    reply("third", applied: true)
+    #expect(editor.message == "Shortcuts reloaded")
+}

@@ -12,7 +12,7 @@
 
 Winch is deliberately non-tiling. Move, resize or snap windows whenever you like, or let them overlap.
 
-Winch adds nothing to your menu bar. The switcher appears when you call it and disappears when you’re done.
+Winch stays out of your menu bar unless you invite it in. The switcher appears when you call it and disappears when you’re done.
 
 In the Unix tradition, Winch’s small tools work together. Run a command, pipe its output into another or bind it to a key.
 
@@ -34,11 +34,13 @@ After initial setup from Finder, Terminal stays open. Try `winch snap left` and 
 
 Open **Winch.app** or run `winch-manage` in an interactive terminal to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.
 
-**Edit shortcuts** (`winch-hotkey -edit`) lets you record shortcuts, configure actions and enter shell commands. Reopening a config brings its editor forward. **E — Edit shortcuts in text editor** (`winch-hotkey -edit-cli`) opens the [same file](docs/winch-hotkey.md#edit-shortcuts) in `$EDITOR`. Both accept `-config PATH`.
+Use option **4** to show or hide the optional [menu bar hook](docs/winch-hotkey.md#menu-bar). It lets you pause shortcuts, open the editor, check for updates or quit the listener for this session.
 
-**Check for updates** compares your version with GitHub’s latest stable release only when asked. View the release notes or choose **Update Winch** if a newer version is available. This also applies to development builds.
+**Edit shortcuts** (`winch-hotkey -edit`) lets you record shortcuts, configure actions and enter shell commands. Reopening a config brings its editor forward. **Edit shortcuts in text editor** (`winch-hotkey -edit-cli`) opens the [same file](docs/winch-hotkey.md#edit-shortcuts) in `$EDITOR`. Both accept `-config PATH`.
 
-Winch verifies the archive checksum and Developer ID signatures, replaces the app in place and reloads the listener if loaded. If setup fails, it restores the previous app. You can also replace Winch.app from the disk image and reopen it.
+**Check for updates** opens a native dialog from the hook or stays in Terminal from `winch-manage`. Winch checks GitHub’s latest stable release only when asked. View the release notes or choose **Update Winch** if a newer version is available. This also applies to development builds.
+
+Winch verifies the archive checksum and Developer ID signatures, replaces the app in place and restarts the listener if loaded. If setup fails, it restores the previous app. You can also replace Winch.app from the disk image and reopen it.
 
 **Uninstall** keeps your shortcut config and shell profile and reveals Winch.app in Finder. Move the selected app to the Trash to finish.
 
@@ -366,7 +368,7 @@ After **A**, release the modifier and edit as in `winch alias -prompt`. Return s
 - `-thumbnail-size` sets maximum width in points (128–640, default 280). Previews keep their proportions. Winch balances centered rows and shortens the layout to avoid scrolling when possible.
 - `-fade` takes 250 ms each way. Choose 0–500 ms, for example `-fade 180`. Focus starts on confirmation during fade-out. The panel opens and closes instantly by default, with `-fade 0` or under Reduce Motion.
 - **Accessibility** — Allow [window control](#window-control), then reopen the picker.
-- **Screen Recording** — `winch-switch` requests access before opening the first thumbnail picker. Grant it to the app macOS names, often your terminal or shortcut runner. If you released the modifier during the prompt, press the shortcut again. For the login agent, run `winch-hotkey -reload` after granting access. From Terminal, request access with `winch-switch -request-preview-access`. Without access, the picker shows icons and Zen restores and desktop moves skip snapshots. Neither operation prompts for access.
+- **Screen Recording** — `winch-switch` requests access before opening the first thumbnail picker. Grant it to the app macOS names, often your terminal or shortcut runner. If you released the modifier during the prompt, press the shortcut again. For the login agent, run `winch-hotkey -restart` after granting access. From Terminal, request access with `winch-switch -request-preview-access`. Without access, the picker shows icons and Zen restores and desktop moves skip snapshots. Neither operation prompts for access.
 
 **Preview cache**
 
@@ -550,9 +552,13 @@ New login agents restart automatically after exit and wait for missing permissio
 
 [Identify a shortcut](docs/winch-hotkey.md#identify-a-shortcut) with `winch-hotkey -watch` in the key inspector or `winch-hotkey -watch-cli` in Terminal. Both intercept shortcuts while focused and print the key code and binding. Escape exits either mode. Control–C also exits terminal mode.
 
+Run `winch-hotkey -check` to validate the default shortcuts or `winch-hotkey -check PATH` to check another file.
+
 Use `winch-hotkey -status` to check the login listener and `winch-hotkey -config-path` to find its shortcuts. To validate a LaunchAgent before registering it, run `winch-hotkey -check-agent PLIST`.
 
-`winch-hotkey -reload` validates the login agent’s config and restarts it. For a foreground listener, stop it with Control–C and start it again.
+Use `winch-hotkey -pause` and `winch-hotkey -resume` to suspend and resume shortcuts, even without the hook.
+
+`winch-hotkey -reload` validates bindings and waits for the listener to confirm the change. Use `winch-hotkey -restart` for a full restart. For a foreground listener, stop it with Control–C and start it again.
 
 `winch-hotkey` takes inspiration from skhd and uses its syntax for ordinary key bindings to shell commands. [Setup guide](docs/winch-hotkey.md) · [Default shortcuts](docs/examples/hotkeys.conf)
 

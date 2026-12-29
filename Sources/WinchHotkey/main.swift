@@ -3,15 +3,18 @@ import Foundation
 import WinchVersion
 
 let usage = """
-    Usage: winch-hotkey [-config PATH] [-check]
+    Usage: winch-hotkey [-config PATH]
+           winch-hotkey -check [PATH]
            winch-hotkey (-edit | -edit-cli) [-config PATH]
            winch-hotkey -watch | -watch-cli
-           winch-hotkey -reload | -status | -config-path | -check-agent PLIST
+           winch-hotkey -menu [show|hide]
+           winch-hotkey -reload | -restart | -pause | -resume | -status
+           winch-hotkey -config-path | -check-agent PLIST
            winch-hotkey -help | -version
 
     Listener
       -config PATH        Read bindings from PATH instead of searching.
-      -check              Validate bindings and shell syntax without starting.
+      -check [PATH]       Validate bindings and shell syntax without starting.
       -edit               Open or focus the graphical editor for this config.
       -edit-cli           Edit shortcuts with $EDITOR, $VISUAL or vi.
       -watch              Test shortcuts in the key inspector.
@@ -22,7 +25,11 @@ let usage = """
     Control–C exits only in terminal mode.
 
     Login agent
-      -reload             Check bindings and restart the listener.
+      -menu [show|hide]   Print or change the menu bar preference.
+      -reload             Check and reload bindings in place.
+      -restart            Check bindings and restart the login listener.
+      -pause              Pass shortcuts through until resumed or restarted.
+      -resume             Resume handling shortcuts.
       -status             Show the listener state.
       -config-path        Print the agent’s config path or the shell default.
       -check-agent PLIST  Validate the agent and its bindings without starting.
@@ -41,7 +48,13 @@ func run(arguments: [String]) throws {
     switch arguments {
     case ["-watch"]: return try HotkeyWatch.run()
     case ["-watch-cli"]: return try HotkeyWatch.runInTerminal()
+    case ["-menu"]: return print(try WinchPreferences.forAgent().visible() ? "show" : "hide")
+    case ["-menu", "show"], ["-menu", "hide"]:
+        return try WinchPreferences.forAgent().setVisible(arguments[1] == "show")
+    case ["-restart"]: return try HotkeyAgent.reload(restart: true)
     case ["-reload"]: return try HotkeyAgent.reload()
+    case ["-pause"]: return try HotkeyAgent.setPaused(true)
+    case ["-resume"]: return try HotkeyAgent.setPaused(false)
     case ["-status"]: return print(try HotkeyAgent.status().rawValue)
     case ["-config-path"]: return print(try HotkeyAgent.configPath())
     case let args where args.count == 2 && args[0] == "-check-agent":
@@ -66,6 +79,8 @@ func run(arguments: [String]) throws {
             editor = argument
         case "-check":
             check = true
+        case let path where check && configPath == nil && !path.isEmpty && !path.hasPrefix("-"):
+            configPath = path
         default:
             throw HotkeyError("Unknown argument '\(argument)'. See -help.")
         }
@@ -82,14 +97,22 @@ func run(arguments: [String]) throws {
     let marker = check ? nil : ProcessInfo.processInfo.environment["WINCH_READY_FILE"]
     let logTimer = marker == nil ? nil : HotkeyLog.start()
     defer { logTimer?.cancel() }
-    try HotkeySession(marker: marker).run(
+    let menu = marker.map { HotkeyMenu(marker: $0, configPath: configPath) }
+    var session = HotkeySession(marker: marker)
+    if let menu { session.pause = { menu.wait() } }
+    try session.run(
         snapshot: { HotkeyConfiguration.snapshot(explicitPath: configPath) },
         listen: { config in
             if check {
                 print("\(config.file.path): \(config.bindings.count) bindings")
                 return
             }
-            try HotkeyListener(bindings: config.bindings).run()
+            let listener = HotkeyListener(bindings: config.bindings)
+            if let menu {
+                try listener.run(onInterrupt: { menu.interrupt() }) { menu.run(listener) }
+            } else {
+                try listener.run()
+            }
         })
 }
 
