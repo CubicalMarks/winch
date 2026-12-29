@@ -1,6 +1,5 @@
 import AppKit
 import CoreGraphics
-import Synchronization
 import Winch
 
 struct SwitchCandidate {
@@ -158,25 +157,6 @@ func includesUnverifiedOtherDesktopWindow(appHidden: Bool, orderedIn: @autoclosu
     appHidden || orderedIn() != false
 }
 
-// Start a WindowServer or Accessibility read while the main thread does
-// independent AppKit work. No main-thread callbacks are needed to finish it.
-final class SwitchRead<Value: Sendable>: Sendable {
-    private let group = DispatchGroup()
-    private let result = Mutex<Value?>(nil)
-
-    init(_ read: @escaping @Sendable () -> Value) {
-        DispatchQueue.global(qos: .userInitiated).async(group: group) { [self] in
-            let value = read()
-            result.withLock { $0 = value }
-        }
-    }
-
-    func wait() -> Value {
-        group.wait()
-        return result.withLock { $0! }
-    }
-}
-
 struct SwitchWindowList: Sendable {
     let visible: [Window]
     let all: [Window]
@@ -237,7 +217,7 @@ struct SwitchAppRequest: Sendable {
 func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
     _ requests: [SwitchAppRequest], budgetExpired: @Sendable () -> Bool, windowsForApp: @Sendable (pid_t) -> [Accessible]?
 ) -> [pid_t: SwitchAppSnapshot] {
-    let identified = readSwitchApps(requests) { request in
+    let identified = readApps(requests) { request in
         var snapshot = SwitchAppSnapshot()
         var titleWindows: [(CGWindowID, Accessible)] = []
         let windows = budgetExpired() ? nil : windowsForApp(request.pid)
@@ -281,7 +261,7 @@ func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
         return (request.pid, snapshot, titleWindows)
     }
     // Optional labels can use the remaining budget once every worker has finished identifying windows.
-    let snapshots = readSwitchApps(identified) { pid, discovered, titleWindows in
+    let snapshots = readApps(identified) { pid, discovered, titleWindows in
         var snapshot = discovered
         for (id, window) in titleWindows {
             if budgetExpired() { break }
@@ -290,26 +270,6 @@ func readSwitchAppSnapshots<Accessible: SwitchDiscoveryWindow>(
         return (pid, snapshot)
     }
     return Dictionary(uniqueKeysWithValues: snapshots)
-}
-
-private func readSwitchApps<Input: Sendable, Output: Sendable>(
-    _ inputs: [Input], read: @Sendable (Input) -> Output
-) -> [Output] {
-    let next = Mutex(0)
-    let results = Mutex([Output?](repeating: nil, count: inputs.count))
-    // Workers claim requests in display priority order.
-    DispatchQueue.concurrentPerform(iterations: min(4, inputs.count)) { _ in
-        while true {
-            let index = next.withLock { index in
-                defer { index += 1 }
-                return index
-            }
-            guard inputs.indices.contains(index) else { return }
-            let result = read(inputs[index])
-            results.withLock { $0[index] = result }
-        }
-    }
-    return results.withLock { $0.compactMap { $0 } }
 }
 
 private func readSwitchAppSnapshots(_ requests: [SwitchAppRequest], budget: AccessibilityReadBudget) -> [pid_t: SwitchAppSnapshot] {
@@ -371,7 +331,7 @@ extension Desktop {
         timing?.mark("app_plan")
         let snapshots: [pid_t: SwitchAppSnapshot]
         if let whileReadingApps {
-            let reads = SwitchRead { readSwitchAppSnapshots(requests, budget: budget) }
+            let reads = WindowRead { readSwitchAppSnapshots(requests, budget: budget) }
             whileReadingApps()
             snapshots = reads.wait()
             timing?.mark("app_reads_and_display")

@@ -131,7 +131,7 @@ struct SwitchCommand: Equatable {
     @MainActor
     func run(cycles: SwitchCycleSocket?) throws(WinchError) {
         let timing = ProcessInfo.processInfo.environment["WINCH_SWITCH_DISCOVERY_TIMING"] == "1" ? SwitchDiscoveryTiming() : nil
-        let windowRead = SwitchRead { SwitchWindowList(scope: desktopScope) }
+        let windowRead = WindowRead { SwitchWindowList(scope: desktopScope) }
         let startingApplication = NSWorkspace.shared.frontmostApplication
         var discoveryBudget = AccessibilityReadBudget(duration: Self.discoveryTimeout)
         guard let desktop = Desktop(budget: discoveryBudget) else { throw WinchError("Could not read the active desktop.") }

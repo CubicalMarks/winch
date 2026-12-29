@@ -20,6 +20,22 @@ package struct WindowInfo: Encodable {
     package let fullscreen: Bool?
 }
 
+private struct AppInfo {
+    let pid: pid_t
+    let name: String
+    let bundle: String?
+    let hidden: Bool
+}
+
+private struct WindowDetails {
+    let id: CGWindowID
+    let requiresInactiveSpace: Bool
+    let minimized: Bool?
+    let frame: CGRect?
+    let title: String?
+    let fullscreen: Bool?
+}
+
 extension Desktop {
     // Capture identities once per batch. Re-resolve the AX element before each write.
     package func windowIdentities(for ids: Set<CGWindowID>) -> [CGWindowID: WindowIdentity] {
@@ -48,52 +64,68 @@ extension Desktop {
 
     package func windowInfo(
         ids: Set<CGWindowID>? = nil, spaces: Spaces? = Spaces(), includeInactive: Bool = false, pid: pid_t? = nil,
-        matchesApplication: (String, String?) -> Bool = { _, _ in true }
+        visible: [Window]? = nil, matchesApplication: (String, String?) -> Bool = { _, _ in true }
     ) -> [WindowInfo] {
         let focused = focusedWindow?.id
         let displays = activeDisplayBounds()
-        let visible = visibleWindows()
+        let visible = visible ?? visibleWindows()
         let order = Dictionary(uniqueKeysWithValues: visible.enumerated().map { ($1.id, $0) })
         let includeOtherSpaces = includeInactive || ids != nil
         let all = includeOtherSpaces ? allWindows() : []
         let owners = ids.map { Set(windowIdentities(for: $0, in: all).values.map(\.pid)) }
         let offscreen = Dictionary(grouping: all.filter { order[$0.id] == nil }, by: \.pid)
-        var rows: [WindowInfo] = []
-        var seen = Set<CGWindowID>()
-        for app in NSWorkspace.shared.runningApplications {
+        let apps = NSWorkspace.shared.runningApplications.compactMap { app -> AppInfo? in
             let owner = app.processIdentifier
-            guard pid == nil || pid == owner, owners?.contains(owner) ?? (app.activationPolicy == .regular) else { continue }
+            guard pid == nil || pid == owner, owners?.contains(owner) ?? (app.activationPolicy == .regular) else { return nil }
             let name = app.localizedName ?? ""
             let bundle = app.bundleIdentifier
-            guard matchesApplication(name, bundle) else { continue }
+            guard matchesApplication(name, bundle) else { return nil }
+            return AppInfo(pid: owner, name: name, bundle: bundle, hidden: app.isHidden)
+        }
 
-            func append(_ id: CGWindowID, _ window: AccessibleWindow?, fallback: Window? = nil) {
+        // Finish each app's AX reads within its own budget. Only values leave the worker.
+        let snapshots = readApps(apps) { app -> [WindowDetails] in
+            let budget = AccessibilityReadBudget(duration: .milliseconds(150))
+            let windows = Self.readAccessibleWindows(for: app.pid, budget: budget, retryCannotComplete: true) ?? []
+            return windows.compactMap { window in
+                guard let id = window.id, id != 0, ids?.contains(id) != false else { return nil }
+                let minimized = window.minimizedState
+                let requiresInactiveSpace = order[id] == nil && !app.hidden && minimized != true && id != focused && ids == nil
+                guard !requiresInactiveSpace || includeInactive else { return nil }
+                return WindowDetails(
+                    id: id, requiresInactiveSpace: requiresInactiveSpace, minimized: minimized, frame: window.frame,
+                    title: window.title, fullscreen: window.fullscreenState)
+            }
+        }
+
+        var rows: [WindowInfo] = []
+        var seen = Set<CGWindowID>()
+        for (app, windows) in zip(apps, snapshots) {
+            func append(_ id: CGWindowID, _ window: WindowDetails?, fallback: Window? = nil) {
                 guard id != 0, ids?.contains(id) != false, seen.insert(id).inserted else { return }
-                let minimized = window?.minimizedState
+                let minimized = window?.minimized
                 let onScreen = order[id] != nil
                 let location = spaces?.location(of: id)
                 let other = !onScreen && location?.inactive == true
-                if window == nil {
+                if let window {
+                    guard other ? includeOtherSpaces : !window.requiresInactiveSpace else { return }
+                } else {
                     guard other else { return }
-                    if !app.isHidden, spaces?.isWindowOrderedIn(id) == false { return }
+                    if !app.hidden, spaces?.isWindowOrderedIn(id) == false { return }
                 }
-                guard !other || includeOtherSpaces else { return }
-                guard onScreen || app.isHidden || minimized == true || other || id == focused || ids != nil else { return }
                 let frame = window?.frame ?? fallback?.frame
                 rows.append(
                     WindowInfo(
-                        id: id, pid: owner, app: name, bundle: bundle,
+                        id: id, pid: app.pid, app: app.name, bundle: app.bundle,
                         title: window?.title ?? fallback?.title,
                         frame: frame.map(WindowInfo.Frame.init),
                         display: frame.flatMap { displayIndex(for: $0, in: displays) }.map { $0 + 1 },
                         desktop: location?.number, focused: id == focused,
-                        visible: onScreen && !app.isHidden && minimized != true,
-                        hidden: app.isHidden, minimized: minimized, fullscreen: window?.fullscreenState))
+                        visible: onScreen && !app.hidden && minimized != true,
+                        hidden: app.hidden, minimized: minimized, fullscreen: window?.fullscreen))
             }
-            for window in accessibleWindows(for: owner, budget: .init(duration: .milliseconds(150))) {
-                if let id = window.id { append(id, window) }
-            }
-            for window in offscreen[owner] ?? [] {
+            for window in windows { append(window.id, window) }
+            for window in offscreen[app.pid] ?? [] {
                 append(window.id, nil, fallback: window)
             }
         }
