@@ -70,7 +70,7 @@
       <div class="wrap">
         <p class="label">Command-line window manager for macOS</p>
         <h1>Your desktop, <em>on command.</em></h1>
-        <p class="intro">Name, move and snap windows from your terminal.<br> Pipe commands together or bind them to global shortcuts.</p>
+        <p class="intro">Name, snap and swap windows from your terminal.<br> Pipe commands together or bind them to global shortcuts.</p>
         <div class="actions">
           <a class="button" href="#install"><span aria-hidden="true">&gt;_</span> Install Winch</a>
           <a class="button secondary" href="#commands">See commands <span aria-hidden="true">↓</span></a>
@@ -359,6 +359,7 @@
             <dt>winch displays -header</dt><dd>List display numbers and usable areas, including displays with no windows.</dd>
             <dt>winch desktops -display 2 -json</dt><dd>List Spaces on display 2, including empty ones. Omit <code>-display 2</code> to query all displays.</dd>
             <dt>winch desktop 3 -display 2</dt><dd>Switch to the third Space on display 2.</dd>
+            <dt>winch move desktop next</dt><dd>Move the focused window to the next Space and follow it. On macOS 27.3 and later, only the focused window can move between Spaces. <a href="docs.html#move-the-focused-window">Requirements</a></dd>
             <dt>winch desktop last</dt><dd>Return to the Space Winch last left on the display under the pointer.</dd>
             <dt>winch desktop 2</dt><dd>Jump to the second Space on the display under the pointer. Use <code>prev</code> or <code>next</code> for adjacent Spaces.</dd>
           </dl>
@@ -421,7 +422,7 @@
 cd winch
 make install</code></pre>
             </div>
-            <p>See the <a href="https://github.com/CubicalMarks/winch/blob/main/developer/building.md">developer guide</a> for custom paths, signing and tests.</p>
+            <p>To replace Winch.app with a signed local build, see <a href="https://github.com/CubicalMarks/winch/blob/main/developer/building.md#test-the-app-bundle-locally"><code>make install-app</code></a>.</p>
           </div>
         </details>
         <h3>Manage Winch</h3>

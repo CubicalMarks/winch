@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-29
+
 ### Added
 
 - Use `winch swap left|right|up|down` to exchange positions and sizes with the window directional focus would select. Use `winch swap last` for the most recent other window still on screen. Both keep focus and support `-smooth`.

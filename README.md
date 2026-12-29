@@ -91,7 +91,9 @@ For a quieter menu bar, turn off **Live Updates** in the Winch indicator. This l
 
 ## Use
 
-Use a single dash for options. Check versions with `winch -version`, `winch-switch -version` or `winch-hotkey -version`. `-help` also shows the version. All three tools also accept `--help` and `--version` without macOS permissions. [Changelog](https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md)
+Use a single dash for options. If you’re upgrading, change double-dash options in scripts and shortcuts, for example `--hold=cmd` to `-hold=cmd`. The exceptions are `--help` and `--version`.
+
+Check versions with `winch -version`, `winch-switch -version` or `winch-hotkey -version`. Help and version checks work without macOS permissions. `-help` also shows the version. [Changelog](https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md)
 
 Try `winch -help` for an overview or `winch find -help` for options and examples. After linking commands or running `make install`, use `man winch` for the manual. From a checkout, use `man ./docs/winch.1`.
 
