@@ -1,11 +1,12 @@
 SWIFT ?= swift
+APP_DIR ?= /Applications
 PREFIX ?= $(HOME)/.local
 RELEASE_TAG ?= v$(shell cat VERSION)-local
 export RELEASE_TAG
 export CODESIGN_IDENTITY
 SWIFT_FORMAT_PATHS := Package.swift Plugins Sources Tests scripts/DiskImage.swift scripts/BenchmarkWindows.swift
 
-.PHONY: build clean test test-switcher lint format install install-agent release test-release dmg-tools dmg-preview sign-release site-docs check-site-docs
+.PHONY: build clean test test-switcher lint format install install-app install-agent release test-release dmg-tools dmg-preview sign-release site-docs check-site-docs
 
 build:
 	$(SWIFT) build -c release
@@ -50,6 +51,10 @@ install: build
 	    /bin/sh scripts/install-binaries.sh "$$bin_dir" "$(PREFIX)/bin"
 	install -d "$(PREFIX)/share/man/man1"
 	install -C -m 644 docs/winch.1 "$(PREFIX)/share/man/man1/winch.1"
+
+install-app: build
+	bin_dir="$$($(SWIFT) build -c release --show-bin-path)" && \
+	    /bin/sh scripts/package-release.sh "$$bin_dir" --install-app "$(APP_DIR)"
 
 install-agent: install
 	/bin/sh scripts/install-agent.sh "$(PREFIX)"

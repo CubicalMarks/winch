@@ -116,6 +116,13 @@ assert not profile.exists() and not config.exists()
 assert not (home / "opened").exists()
 install()
 assert not (home / ".local/bin").exists()
+# Preflight must reject a second copy before a fresh system install moves it into place.
+setup = home / "Applications/Winch.app/Contents/Resources/Setup.command"
+duplicate = subprocess.run(
+    ["/bin/sh", setup, "development", "--preflight", "/Applications/Winch.app/Contents/MacOS"],
+    capture_output=True, text=True, timeout=10)
+assert duplicate.returncode != 0 and "already have Winch in ~/Applications" in duplicate.stdout, duplicate
+
 # Keeping a single existing command does not opt into the other links.
 commands = home / ".local/bin"
 commands.mkdir(parents=True)
@@ -431,6 +438,47 @@ assert not manager.is_symlink() and not manual.is_symlink()
 agent.unlink()
 install()
 assert manager.is_symlink() and manual.is_symlink()
+
+# Exercise the developer install with the verified test bundle and fake launchd.
+def install_local(success=True):
+    staging = home / "staging"
+    shutil.copytree(bundle, staging / "bin/Winch.app")
+    result = subprocess.run(
+        ["/bin/sh", "-ec", '. "$1/Contents/Resources/install-app.sh"; replace_app "$1" development test "$2"',
+         "test", bundle, staging], capture_output=True, text=True, timeout=30)
+    assert (result.returncode == 0) == success, result
+    return result.stdout + result.stderr
+
+
+original = bundle.stat().st_ino
+manager.unlink()
+manager.write_text("unrelated")
+assert "Keeping" in install_local(False)
+assert manager.read_text() == "unrelated" and bundle.stat().st_ino == original
+manager.unlink()
+calls = home / "launchctl"
+before = calls.read_text().count(restart)
+assert "winch-hotkey: unloaded" in install_local() and manager.is_symlink()
+assert calls.read_text().count(restart) == before
+agent.write_bytes(plistlib.dumps({
+    "Label": agent.stem,
+    "ProgramArguments": [str(bundle / "Contents/MacOS/winch-hotkey"), "-config", str(config)],
+}))
+(home / "loaded").touch()
+marker = home / ".local/state/winch/listener.pid"
+marker.parent.mkdir(parents=True, exist_ok=True)
+marker.write_text("2147483646")
+assert "winch-hotkey: active" in install_local()
+assert calls.read_text().count(restart) == before + 1
+assert config.read_text() == "cmd - a : echo custom"
+original = bundle.stat().st_ino
+config.write_text("invalid")
+assert "Restoring Winch" in install_local(False) and bundle.stat().st_ino == original
+config.write_text("cmd - a : echo custom")
+marker.write_text("2147483646 waiting-permission")
+assert "waiting-permission" in install_local(False) and bundle.stat().st_ino == original
+(home / "loaded").unlink()
+agent.unlink()
 
 binary = bundle / "Contents/MacOS/winch"
 binary.write_text('#!/bin/sh\necho "winch $old_version"\n')
