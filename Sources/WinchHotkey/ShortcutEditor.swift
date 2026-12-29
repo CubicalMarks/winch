@@ -382,6 +382,8 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
 }
 
 private struct ShortcutList: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let editor: ShortcutEditor
 
     var body: some View {
@@ -416,9 +418,22 @@ private struct ShortcutList: View {
         .disabled(editor.draft != nil)
         .accessibilityHidden(editor.draft != nil)
         .overlay {
-            if let draft = editor.draft {
-                ShortcutForm(draft: draft, editor: editor).id(draft.id)
+            ZStack {
+                if let draft = editor.draft {
+                    Color.black.opacity(scheme == .light ? 0.14 : 0.24).ignoresSafeArea().onTapGesture {}
+                        .transition(.opacity)
+                    ShortcutForm(draft: draft, editor: editor).id(draft.id)
+                        .zIndex(1)
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.combined(with: .offset(y: 8)),
+                                removal: .opacity.combined(with: .offset(y: 4))
+                            ))
+                }
             }
+            .animation(
+                reduceMotion ? nil : (editor.draft == nil ? .easeIn(duration: 0.10) : .easeOut(duration: 0.14)),
+                value: editor.draft != nil)
         }
         .task {
             let file = editor.document.file
