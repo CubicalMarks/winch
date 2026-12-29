@@ -29,10 +29,14 @@ record_setup() {
     printf '%s\n' "$build" > "$state/setup"
 }
 interactive=false
-if [ "$mode" != --no-setup ] && [ "$mode" != update ] && [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then
-    exec 3</dev/tty
-    interactive=true
-fi
+case "$mode" in
+    --no-setup|update|development) ;;
+    *)
+        if [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then
+            exec 3</dev/tty
+            interactive=true
+        fi ;;
+esac
 
 if [ "$mode" = manage ] && ! "$interactive"; then
     echo "Run winch-manage in an interactive terminal." >&2
@@ -117,11 +121,19 @@ all_linked() {
     for product in $products; do linked "$product" || return 1; done
 }
 
-link_optional() {
+check_link() {
     points_to "$1" "$2" && return 0
     if [ -e "$1" ] || [ -L "$1" ]; then
-        echo "Keeping existing file at $1." >&2
-    elif ! mkdir -p "${1%/*}" || ! ln -sh "$2" "$1"; then
+        echo "Keeping $1. Resolve the name conflict and run setup again." >&2
+        return 1
+    fi
+    return 0
+}
+
+link_optional() {
+    check_link "$1" "$2" || return 0
+    [ -L "$1" ] && return 0
+    if ! mkdir -p "${1%/*}" || ! ln -sh "$2" "$1"; then
         echo "Could not create link at $1." >&2
     fi
 }
@@ -134,13 +146,13 @@ link_extras() {
 
 check_links() {
     for product in $products; do
-        linked "$product" && continue
-        path="$dest/$product"
-        if [ -e "$path" ] || [ -L "$path" ]; then
-            echo "Keeping $path. Resolve the name conflict and run setup again." >&2
-            return 1
-        fi
+        check_link "$dest/$product" "$tools/$product" || return 1
     done
+    if [ "$mode" = development ]; then
+        target_resources="${tools%/*}/Resources"
+        check_link "$manager" "$target_resources/Setup.command" || return 1
+        check_link "$manual" "$target_resources/winch.1" || return 1
+    fi
 }
 
 link_tools() {
@@ -180,19 +192,26 @@ show_permission_help() {
     echo "→ Input Monitoring and allow Winch if requested."
 }
 
+wait_for_listener() {
+    # Give launchd a moment to publish the new listener's status.
+    remaining=${1:-3}
+    while :; do
+        status=$("$tools/winch-hotkey" -status) || status=unknown
+        case "$status" in
+            starting|stopped) ;;
+            *) break ;;
+        esac
+        if [ "$remaining" -eq 0 ]; then break; fi
+        sleep 1
+        remaining=$((remaining - 1))
+    done
+}
+
 check_listener() {
     started=false
     prompted=false
     while :; do
-        # Give launchd a moment to publish the new listener's status.
-        for attempt in 1 2 3 4; do
-            if [ "$attempt" -gt 1 ]; then sleep 1; fi
-            status=$("$tools/winch-hotkey" -status) || status=unknown
-            case "$status" in
-                starting|stopped) ;;
-                *) break ;;
-            esac
-        done
+        wait_for_listener
         if [ "$status" = stopped ] && ! "$started"; then
             started=true
             launchctl kickstart "$service" || return 1
@@ -414,15 +433,20 @@ needs_links() {
     [ "$mode" != update ] && ! "$interactive"
 }
 
+# During preflight the running script belongs to the staged copy.
 if [ "${2:-}" = --preflight ]; then
     tools=${3:?}
-    if needs_links; then check_links; fi
-    exit 0
+    app=${tools%/Contents/MacOS}
 fi
 
 if [ "$app" = /Applications/Winch.app ] && [ -d "$HOME/Applications/Winch.app" ]; then
     echo "You already have Winch in ~/Applications. Replace that copy with this one and open it there to keep your links and shortcuts."
     exit 1
+fi
+
+if [ "${2:-}" = --preflight ]; then
+    if needs_links; then check_links; fi
+    exit 0
 fi
 
 uses_override=false
@@ -435,7 +459,28 @@ esac
 version=$("$tools/winch" -version)
 version=${version#winch }
 heading "Winch $version  ·  Command-line window manager for macOS"
-if [ "$mode" = update ] || [ "$mode" = --no-setup ] || ! "$interactive"; then
+if [ "$mode" = development ]; then
+    status=$("$tools/winch-hotkey" -status)
+    if [ "$status" != unloaded ]; then
+        # -reload validates the agent's own config before restarting it.
+        "$tools/winch-hotkey" -reload
+        # Allow for launchd throttling and validation of every binding.
+        wait_for_listener 15
+        if [ "$status" != active ]; then
+            echo "Could not confirm the new listener is active ($status)." >&2
+            exit 1
+        fi
+    fi
+    echo "winch-hotkey: $status"
+    link_tools
+    link_extras
+    points_to "$manager" "$resources/Setup.command"
+    points_to "$manual" "$resources/winch.1"
+    if [ -f "$state/setup" ]; then record_setup; fi
+    exit 0
+fi
+
+if ! "$interactive"; then
     if needs_links; then link_tools; fi
     refresh_install
     link_extras

@@ -14,6 +14,20 @@ make install
 - **Build only** — `make build`. Remove SwiftPM artifacts with `make clean`.
 - **Updates** — rerun `make install`. A [consistent signing identity](#sign-local-builds) helps macOS recognize rebuilt binaries.
 
+## Test the app bundle locally
+
+If your shortcuts run from `/Applications/Winch.app`, use this target to update the app and its tools together. It replaces that copy, including a published release.
+
+```sh
+make install-app
+```
+
+Set `CODESIGN_IDENTITY` to a [signing identity](#sign-local-builds) in your keychain, or configure it once with `git config --local winch.signingIdentity "Apple Development: Your Name (TEAMID)"`. The environment variable takes precedence.
+
+The target builds with release optimizations, keeps the development version and Git revision, and signs and verifies the bundle locally. It skips publishing and notarization. It links the four commands and manual under `~/.local`. Resolve conflicting files or links yourself and rerun the target.
+
+For a loaded login agent, Winch validates the bindings, requests a restart and checks for active shortcuts. A failed replacement or reload restores the previous app. An unloaded agent stays unloaded. The target leaves your shortcut config and login preferences alone and prints the installed revision and listener status.
+
 ## Development checks
 
 ```sh

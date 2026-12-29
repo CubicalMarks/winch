@@ -1,4 +1,3 @@
-# Both callers use the same verified replacement and rollback path.
 install_app() (
     set -eu
     app=$1
@@ -21,7 +20,6 @@ install_app() (
     ditto -x -k "$stage/$archive" "$stage/bin"
 
     incoming="$stage/bin/Winch.app"
-    tools="$app/Contents/MacOS"
 
     codesign --verify --deep --strict "$incoming"
     for product in winch winch-switch winch-hotkey WinchLauncher; do
@@ -38,6 +36,21 @@ install_app() (
                 -R="anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\" and identifier \"$identifier\"" "$target"
         fi
     done
+
+    replace_app "$app" "$mode" "$tag" "$stage" "$installed"
+)
+
+# Downloads and local builds both stage a verified bundle beside the destination.
+replace_app() {
+    set -eu
+    app=$1
+    mode=$2
+    tag=$3
+    stage=$4
+    installed=${5:-}
+    incoming="$stage/bin/Winch.app"
+    tools="$app/Contents/MacOS"
+    label=io.github.cubicalmarks.winch-hotkey
 
     # Reserve the destination before inspecting it. Never take over an
     # interrupted install's backup, even when the app itself is absent.
@@ -96,4 +109,4 @@ install_app() (
     trap - EXIT HUP INT TERM
     rm -rf "$backup" "$stage"
     echo "Installed Winch $tag in $app."
-)
+}
