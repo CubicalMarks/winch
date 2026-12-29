@@ -1,0 +1,107 @@
+#compdef winch winch-hotkey winch-switch
+
+case ${words[1]:t} in
+  winch-hotkey)
+    if (( CURRENT == 2 )); then
+      compadd -- -config -check -edit -edit-cli -watch -watch-cli -menu -reload -restart \
+        -pause -resume -status -config-path -check-agent -help -version
+    else
+      case $words[2] in
+        -menu) (( CURRENT == 3 )) && compadd -- show hide ;;
+        -check|-check-agent) (( CURRENT == 3 )) && _files ;;
+        -config|-edit|-edit-cli) _arguments '-config:config file:_files' '(-edit-cli)-edit' '(-edit)-edit-cli' ;;
+      esac
+    fi
+    return ;;
+  winch-switch)
+    local -a standalone
+    (( CURRENT == 2 )) && standalone=(-help -version -request-preview-access)
+    _arguments $standalone \
+      -app -reverse -no-previews '-desktop=-:scope:(current screen all)' '-hold=-:modifier:(cmd option)' \
+      '-style=-:style:(thumbnails icons list)' '-thumbnail-size:points:' '-fade::milliseconds:'
+    return ;;
+esac
+
+if (( CURRENT == 2 )); then
+  compadd -- list find id focused inspect focus alias unalias displays desktops desktop \
+    close minimize restore raise fullscreen hide unhide quit geometry move swap summon \
+    snap grow shrink zen undo -help -version -check-accessibility
+  return
+fi
+
+shift words
+(( CURRENT-- ))
+local -a specs targets
+local state
+local directions='left right up down'
+targets=('(-id -alias -focused)-id:window ID:' '(-id -alias -focused)-alias:window alias:->aliases'
+         '(-id -alias -focused)-focused')
+(( CURRENT == 2 )) && specs+=(-help)
+
+case $words[1] in
+  focus)
+    specs+=("1:direction:($directions last)" '(-alias 1)-id:window ID:' '(-id 1)-alias:window alias:->aliases')
+    (( CURRENT > 2 )) && [[ $words[2] != -* ]] && return 1 ;;
+  swap)
+    specs+=("1:direction:($directions last)")
+    (( CURRENT > 2 )) && specs+=('-smooth::milliseconds:') ;;
+  snap)
+    specs+=('1:position:(left center right up down fill topLeft topRight bottomLeft bottomRight)')
+    if (( CURRENT > 2 )); then
+      specs+=($targets '-gap:points:' '-smooth::milliseconds:')
+      [[ $words[2] == (up|down) ]] && specs+=(-fill)
+      [[ $words[2] == (left|right|up|down) ]] && specs+=(-smart)
+      [[ $words[2] == (left|right|up|down|center) ]] && specs+=('-cycle::preset:(all thirds fourths)')
+    fi ;;
+  move)
+    specs+=("1:destination:($directions center edge display desktop)")
+    case $words[2] in
+      edge|display) specs+=("2:direction or display:($directions)") ;;
+      desktop) specs+=('2:desktop:(prev next)') ;;
+      left|right|up|down) specs+=('-step:points:' -force) ;;
+    esac
+    if (( CURRENT > 2 )) && [[ $words[2] != (edge|display|desktop) || CURRENT -gt 3 ]]; then
+      specs+=($targets)
+      [[ $words[2] != desktop ]] && specs+=('-smooth::milliseconds:')
+    fi ;;
+  grow|shrink)
+    specs+=('1:axis:(horizontal vertical)')
+    (( CURRENT > 2 )) && specs+=($targets '-smooth::milliseconds:' '-step:points:'
+      '-anchor:anchor:(topLeft top topRight left center right bottomLeft bottom bottomRight)') ;;
+  summon|undo) specs+=($targets '-smooth::milliseconds:') ;;
+  geometry)
+    specs+=($targets '(-right)-x:offset:' '(-x)-right:offset:' '(-bottom)-y:offset:' '(-y)-bottom:offset:'
+      '-w:width:' '-h:height:' '(-header -json)-print' '(-print -json)-header' '(-print -header)-json')
+    (( ${words[(I)(-x|-right|-y|-bottom|-w|-h)]} )) && specs+=(-force '-smooth::milliseconds:') ;;
+  list|find)
+    specs+=('-app:name:' '-bundle:bundle ID:' '-title:text:' '-pid:process ID:'
+      '-display:display number:' '-desktop:desktop:(all)' -visible -hidden -minimized)
+    [[ $words[1] == list ]] && specs+=(-json) ;;
+  desktop)
+    specs+=('1:desktop:(prev next last)')
+    (( CURRENT > 2 )) && specs+=('-display:display number:') ;;
+  displays|desktops)
+    specs+=('(-json)-header' '(-header)-json')
+    [[ $words[1] == desktops ]] && specs+=('-display:display number:') ;;
+  id|unalias) specs+=('1:window alias:->aliases') ;;
+  alias)
+    specs+=('1:new alias:')
+    if (( CURRENT == 2 )); then
+      specs+=(-prompt)
+    elif [[ $words[2] != -prompt ]]; then
+      specs+=($targets)
+    fi ;;
+  inspect|close|minimize|restore|raise|fullscreen|hide|unhide|quit)
+    specs+=($targets)
+    [[ $words[1] == inspect ]] && specs+=(-json) ;;
+esac
+
+(( $#specs )) || return 1
+_arguments "$@" $specs && return 0
+if [[ $state == aliases ]]; then
+  # Only query live windows when completing a name, without prompting for access.
+  command winch -check-accessibility 2>/dev/null || return 1
+  local -a names
+  names=("${(@f)$(command winch alias 2>/dev/null | cut -f1)}")
+  compadd -- $names
+fi

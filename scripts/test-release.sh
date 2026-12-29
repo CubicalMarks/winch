@@ -23,6 +23,26 @@ ditto -x -k "$archive" "$stage/expected"
 
 # Check the actual standalone tools before creating any config or login job.
 contents="$stage/expected/Winch.app/Contents"
+# Reinstall managed completions, but preserve local replacements.
+prefix="$stage/source install"
+link="$prefix/share/zsh/site-functions/_winch"
+install_tools() { /bin/sh "$scripts/install-binaries.sh" "$contents/MacOS" "$prefix"; }
+mkdir -p "${link%/*}"
+chmod 700 "${link%/*}"
+install_tools
+test "$(stat -f %Lp "${link%/*}")" = 700
+echo stale > "$link"
+install_tools
+cmp "$scripts/../completions/_winch" "$link"
+unlink "$link"
+echo custom > "$link"
+install_tools
+grep -qx custom "$link"
+unlink "$link"
+ln -s missing "$link"
+install_tools
+test "$(readlink "$link")" = missing
+
 for key in CFBundleVersion CFBundleShortVersionString; do
     test "$(plutil -extract "$key" raw "$contents/Info.plist")" = "$version"
 done
@@ -104,6 +124,10 @@ check_install() {
     done
     test -L "$HOME/.local/share/man/man1/winch.1"
     cmp "$scripts/../docs/winch.1" "$HOME/.local/share/man/man1/winch.1"
+    completion="$HOME/.local/share/zsh/site-functions/_winch"
+    test -L "$completion"
+    cmp "$scripts/../completions/_winch" "$completion"
+    /bin/zsh -fn "$completion"
     test -f "$HOME/registered"
     codesign --verify --deep --strict "$HOME/Applications/Winch.app"
     "$dest/winch" -help >/dev/null

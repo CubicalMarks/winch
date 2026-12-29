@@ -31,7 +31,7 @@ Winch requires **Apple Silicon and macOS 26 or later**.
 
 [Download Winch for Mac](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg), open the disk image and drag **Winch.app** into **Applications**. Open the installed app to start setup in Terminal.
 
-- Optionally link `winch`, `winch-switch`, `winch-hotkey` and `winch-manage` into `~/.local/bin`. Setup can add it to your zsh or bash profile. Open a new terminal to use the commands.
+- Optionally link `winch`, `winch-switch`, `winch-hotkey` and `winch-manage` into `~/.local/bin`. Setup appends it to your zsh or bash PATH only if you answer **y**. Open a new terminal to use the commands.
 - [Keyboard shortcuts](docs/winch-hotkey.md) work without links. If you have no config, setup offers starter bindings. **Command–Tab** replaces the macOS app switcher with a window picker. **Fn–Control–Arrows** resize windows and override macOS tiling.
 - Choose whether to start shortcuts now and at login. Give Winch [window control](#window-control) and, if requested, Input Monitoring. Return to Terminal and press **Return** to restart and verify shortcuts. Enter **n** to finish without granting access. The switcher requests Screen Recording on first use of thumbnails.
 
@@ -81,8 +81,22 @@ This installs the three standalone tools in `~/.local/bin`. The `winch-manage` m
 For manual zsh setup, add this line to `~/.zshrc` (create the file if needed) and open a new terminal.
 
 ```sh
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$PATH:$HOME/.local/bin"
 ```
+
+### Zsh completion
+
+Setup offers Tab completion for `winch`, `winch-hotkey` and `winch-switch` when you link the commands. It leaves symlinked profiles alone.
+
+For manual setup or `make install`, add these lines to `~/.zshrc`. If your shell already runs `compinit`, add only the first line before it.
+
+```zsh
+fpath+=("$HOME/.local/share/zsh/site-functions")
+autoload -Uz compinit
+compinit
+```
+
+Open a new terminal and press **Tab** after `winch snap `, `winch focus ` or `winch swap `. Try `winch-hotkey -menu ` or `winch-switch -style=` for option values. With [window control](#window-control), zsh also suggests window names after `-alias`, `winch id` and `winch unalias`.
 
 ### Window control
 

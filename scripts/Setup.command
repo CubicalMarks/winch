@@ -6,6 +6,7 @@ tools="$app/Contents/MacOS"
 dest="${HOME:?}/.local/bin"
 manager="$dest/winch-manage"
 manual="$HOME/.local/share/man/man1/winch.1"
+completion="$HOME/.local/share/zsh/site-functions/_winch"
 label=io.github.cubicalmarks.winch-hotkey
 agent="$HOME/Library/LaunchAgents/$label.plist"
 service="gui/$(id -u)/$label"
@@ -72,28 +73,48 @@ ask() {
     done
 }
 
-configure_path() {
-    case ":${PATH}:" in *":$dest:"*) return ;; esac
-    line='export PATH="$HOME/.local/bin:$PATH"'
+# Inspect common startup files without running user shell code.
+profile_has() {
+    for file in "$profile" "$login_profile"; do
+        if [ -f "$file" ] && grep -Eq "$1" "$file"; then return 0; fi
+    done
+    return 1
+}
+
+can_append() {
+    [ -n "$profile" ] && [ ! -L "$profile" ] && { [ ! -e "$profile" ] || [ -f "$profile" ]; }
+}
+
+configure_shell() {
     profile=''
+    login_profile=''
     case "${SHELL:-}" in
-        */zsh) profile="${ZDOTDIR:-$HOME}/.zshrc" ;;
+        */zsh)
+            profile="${ZDOTDIR:-$HOME}/.zshrc"
+            login_profile="${ZDOTDIR:-$HOME}/.zprofile" ;;
         */bash)
             profile="$HOME/.bash_profile"
             for file in .bash_profile .bash_login .profile; do
                 if [ -f "$HOME/$file" ]; then profile="$HOME/$file"; break; fi
             done ;;
     esac
+    configure_path
+    configure_completion
+}
+
+configure_path() {
+    line='export PATH="$PATH:$HOME/.local/bin"'
+    case ":${PATH}:" in *":$dest:"*) return ;; esac
     echo
     echo "Your shell needs ~/.local/bin on PATH to find Winch."
-    if [ -n "$profile" ] && [ -f "$profile" ] && grep -Fqx "$line" "$profile"; then
+    if profile_has '^[[:space:]]*(export[[:space:]]+)?(PATH|path)\+?=[^#]*/\.local/bin/?([:"[:space:])]|$)'; then
         echo "Already configured. Open a new terminal to use winch."
         return
     fi
-    if [ -n "$profile" ] && [ ! -L "$profile" ] && [ ! -e "$profile" ]; then
+    if can_append && [ ! -e "$profile" ]; then
         echo "Winch can create $profile for you."
     fi
-    if [ -n "$profile" ] && [ ! -L "$profile" ] && ask "Add ~/.local/bin to PATH in $profile?" '[Y/n]'; then
+    if can_append && ask "Add ~/.local/bin to PATH in $profile?" '[y/N]'; then
         if printf '\n%s\n' "$line" >> "$profile"; then
             echo "Configured $profile. Open a new terminal to use winch."
             return
@@ -101,6 +122,37 @@ configure_path() {
     fi
     echo "For zsh or bash, run this in the current terminal:"
     echo "  $line"
+}
+
+configure_completion() {
+    case "${SHELL:-}" in */zsh) ;; *) return ;; esac
+    points_to "$completion" "$resources/_winch" || return 0
+    if profile_has '^[[:space:]]*[^#[:space:]][^#]*(\.local/share/zsh/site-functions|_winch[[:space:]]+winch)'; then
+        return
+    fi
+    if ! can_append; then
+        echo "For Winch completions, add this before compinit in $profile:"
+        echo '  fpath+=("$HOME/.local/share/zsh/site-functions")'
+        return
+    fi
+    ask "Enable Tab completion for Winch commands in $profile?" '[y/N]' || return 0
+    if cat >> "$profile" <<'EOF'
+
+# Winch completions
+if [[ -r "$HOME/.local/share/zsh/site-functions/_winch" ]]; then
+    fpath+=("$HOME/.local/share/zsh/site-functions")
+    if (( $+functions[compdef] )); then
+        autoload -Uz _winch && compdef _winch winch winch-hotkey winch-switch
+    else
+        autoload -Uz compinit && compinit
+    fi
+fi
+EOF
+    then
+        echo "Open a new terminal and try typing winch snap followed by a space and Tab."
+    else
+        echo "Could not configure completions in $profile." >&2
+    fi
 }
 
 select_config() {
@@ -142,6 +194,7 @@ link_extras() {
     all_linked || return 0
     link_optional "$manager" "$resources/Setup.command"
     link_optional "$manual" "$resources/winch.1"
+    link_optional "$completion" "$resources/_winch"
 }
 
 check_links() {
@@ -152,6 +205,7 @@ check_links() {
         target_resources="${tools%/*}/Resources"
         check_link "$manager" "$target_resources/Setup.command" || return 1
         check_link "$manual" "$target_resources/winch.1" || return 1
+        check_link "$completion" "$target_resources/_winch" || return 1
     fi
 }
 
@@ -396,6 +450,7 @@ uninstall() {
     done
     if points_to "$manager" "$resources/Setup.command"; then unlink "$manager"; fi
     if points_to "$manual" "$resources/winch.1"; then unlink "$manual"; fi
+    if points_to "$completion" "$resources/_winch"; then unlink "$completion"; fi
     if [ -f "$state/setup" ]; then unlink "$state/setup"; fi
     echo "  ✓ Kept your config and shell profile."
     if open -R "$app" 2>/dev/null; then
@@ -507,6 +562,7 @@ if [ "$mode" = development ]; then
     link_extras
     points_to "$manager" "$resources/Setup.command"
     points_to "$manual" "$resources/winch.1"
+    points_to "$completion" "$resources/_winch"
     if [ -f "$state/setup" ]; then record_setup; fi
     exit 0
 fi
@@ -531,7 +587,8 @@ echo "Press Return to accept a suggested answer."
 heading "Command-line tools"
 echo "The shortcuts work with or without terminal commands."
 if all_linked || { ask "Link winch, winch-switch, winch-hotkey and winch-manage in ~/.local/bin?" '[Y/n]' && link_tools; }; then
-    configure_path
+    link_extras
+    configure_shell
     echo "Terminal needs separate permission if you run window commands there."
 fi
 if ! configure_shortcuts; then
@@ -542,7 +599,6 @@ fi
 first_setup=false
 if [ ! -f "$state/setup" ]; then first_setup=true; fi
 record_setup
-link_extras
 printf '\nOpen Winch.app again to manage your installation.\n'
 echo "Documentation: https://winch.terminal.se/docs.html"
 finish "Winch setup complete."
