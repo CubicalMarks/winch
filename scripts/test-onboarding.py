@@ -21,6 +21,8 @@ for key in ("ZDOTDIR", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_STATE_HOME"):
     os.environ.pop(key, None)
 
 for name, body in {
+    # Fake launchctl advances on each poll, so retries need no wall-clock delay.
+    "sleep": 'test "$1" = 1',
     "sw_vers": 'echo "${test_macos:-27.3}"',
     "test-editor": 'test -t 0 && printf "%s\\n" "$@" > "$HOME/edited"',
     "open": 'printf "%s\\n" "$@" > "$HOME/opened"\ntest ! -f "$HOME/fail-open"',

@@ -6,10 +6,13 @@ export RELEASE_TAG
 export CODESIGN_IDENTITY
 SWIFT_FORMAT_PATHS := Package.swift Plugins Sources Tests scripts/DiskImage.swift scripts/BenchmarkWindows.swift
 
-.PHONY: build clean test test-switcher lint format install install-app install-agent release test-release dmg-tools dmg-preview sign-release site-docs check-site-docs
+.PHONY: build dev clean test test-switcher lint format install install-app install-agent release test-release dmg-tools dmg-preview sign-release site-docs check-site-docs
 
 build:
 	$(SWIFT) build -c release
+
+dev:
+	$(SWIFT) build
 
 release:
 	@/bin/sh scripts/version.sh >/dev/null

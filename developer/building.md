@@ -11,7 +11,7 @@ make install
 ```
 
 - **Custom location** — `make install PREFIX=/path/to/prefix` installs in the prefix’s `bin` directory.
-- **Build only** — `make build`. Remove SwiftPM artifacts with `make clean`.
+- **Build only** — Use `make dev` for incremental debug builds and run `.build/debug/winch` directly. Use `make build` for optimized binaries. Remove SwiftPM artifacts with `make clean`.
 - **Updates** — rerun `make install`. A [consistent signing identity](#sign-local-builds) helps macOS recognize rebuilt binaries.
 
 ## Test the app bundle locally

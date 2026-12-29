@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test-and-build:
     runs-on: macos-26
@@ -21,7 +25,5 @@ jobs:
         run: make check-site-docs
       - name: Run tests
         run: make test
-      - name: Build release
-        run: make build
-      - name: Test packaging and onboarding with ad-hoc signing
+      - name: Build release and test packaging and onboarding with ad-hoc signing
         run: make test-release
