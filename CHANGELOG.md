@@ -4,12 +4,24 @@
 
 ### Added
 
-- `winch swap left|right|up|down|last` exchanges positions and sizes by direction or visible focus history while keeping focus. Use `-smooth` to animate both windows and `undo` from either to restore the pair.
+- Use `winch swap left|right|up|down` to exchange positions and sizes with the window directional focus would select. Use `winch swap last` for the most recent other window still on screen. Both keep focus and support `-smooth`.
+- Undo a swap from either window to restore both. If the other window is unavailable or either window has changed since, only the requested window steps back.
+- Install a signed local build with [`make install-app`](developer/building.md#test-the-app-bundle-locally). It verifies the app and reloads active shortcuts without changing your bindings or login preferences.
 
 ### Changed
 
 - Command options now require a single dash. Update scripts and shortcuts that use `--step`, `--force`, `--anchor`, `--cycle`, `--smart`, `--gap` or any double-dash switcher option. For example, change `winch-switch --hold=cmd` to `winch-switch -hold=cmd`.
 - All three tools accept `--help` and now also `--version`.
+- On **macOS 27.3 and later**, `winch move desktop` works only on the focused window. Keep Control–Left and Control–Right enabled in Mission Control. Winch needs a clear title bar. Numbered moves cannot cross full-screen Spaces.
+- `winch list`, `find` and `inspect` read windows from several apps in parallel. See the [performance guide](docs/performance.md) to run the benchmarks locally.
+
+### Fixed
+
+- Restored shortcut setup and Space switching on macOS 27. Winch.app now points you to the right permission settings and checks that shortcuts are active.
+- Space commands stop waiting after two seconds if a previous transition is stuck.
+- The terminal installer and in-app updater prevent simultaneous replacements and restore the previous app if setup fails or you cancel during replacement.
+- Winch checks ownership and permissions before reading shared session data.
+- Winch no longer assumes a window closed when its app doesn’t support listing windows.
 
 ## 0.4.0 - 2026-12-27
 
