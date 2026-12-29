@@ -12,10 +12,14 @@ package enum WinchVersion {
     }
 
     package static func banner(_ tool: String) -> String {
+        "\(tool) \(current)"
+    }
+
+    package static var current: String {
         #if WINCH_RELEASE
-            return "\(tool) \(baseVersion)"
+            baseVersion
         #else
-            return "\(tool) \(developmentVersion)"
+            developmentVersion
         #endif
     }
 }

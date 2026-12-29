@@ -1,4 +1,5 @@
 import Foundation
+import WinchAliases
 
 extension Desktop {
     // Use a separate session record so aliases never displace undo history.
@@ -44,12 +45,8 @@ package struct AliasEdit {
 
     mutating func resetConfirmation() { confirmation = nil }
 
-    package static func valid(_ name: String) -> Bool {
-        !name.isEmpty && !name.hasPrefix("-") && name.allSatisfy { $0.isLetter || $0.isNumber || "._-".contains($0) }
-    }
-
     mutating func assign(_ name: String, in aliases: inout [String: WindowIdentity]) throws(WinchError) -> Bool {
-        guard Self.valid(name) else { throw WinchError("Use letters, numbers, dots, underscores or hyphens. No leading hyphen.") }
+        guard AliasName.valid(name) else { throw WinchError(AliasName.guidance) }
         if let owner = aliases[name], owner != target, confirmation?.name != name || confirmation?.owner != owner {
             confirmation = (name, owner)
             return false

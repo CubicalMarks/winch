@@ -19,10 +19,11 @@ func launch() async {
         return
     }
 
-    if CommandLine.arguments.dropFirst() == ["-check-updates"] {
+    let args = CommandLine.arguments.dropFirst()
+    if args == ["-about"] || args == ["-check-updates"] {
         let delegate = UpdateDelegate()
         NSApplication.shared.delegate = delegate
-        withExtendedLifetime(delegate) { UpdateDialog.run() }
+        withExtendedLifetime(delegate) { delegate.run(check: args == ["-check-updates"]) }
         return
     }
 

@@ -9,13 +9,14 @@ struct ShortcutGroup: Identifiable {
 
     static func title(for kind: ShortcutAction.Kind) -> String {
         switch kind {
-        case .focus, .move, .snap: kind.title
+        case .focus, .focusAlias: "Focus"
+        case .move, .swap, .snap: kind.title
         case .grow, .shrink: "Resize"
         case .desktop: "Desktops"
         case .switcher: "Switch Windows"
         case .hide, .unhide, .quit: "Applications"
         case .shell: "Shell Commands"
-        case .summon, .undo, .zen, .close, .minimize, .restore, .raise, .fullscreen: "Windows"
+        case .alias, .summon, .undo, .zen, .close, .minimize, .restore, .raise, .fullscreen: "Windows"
         }
     }
 }

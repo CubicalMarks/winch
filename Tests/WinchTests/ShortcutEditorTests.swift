@@ -16,6 +16,7 @@ import Testing
         "~/.local/bin/winch increase vertical -step 48 -anchor top -smooth",
         "/usr/local/bin/winch decrease horizontal -step 48",
         "~/.local/bin/winch-switch -hold=cmd -desktop=all -reverse",
+        "winch swap last -smooth", "winch alias -prompt", "~/.local/bin/winch focus -alias Work.2_a-b",
         "winch move edge left -smooth", "winch move display down", "winch move desktop prev",
     ]
     for command in bindings.map(\.command) + extra {
@@ -30,6 +31,8 @@ import Testing
         "winch snap", "winch move", "winch grow", "winch shrink", "winch desktop", "winch focus", "winch move edge",
         "open -a Terminal", "winch snap left -gap 8 | cat", "winch snap left -cycle thirds", "winch focus last && echo ok",
         "winch grow horizontal -anchor weird", "winch move right -step -4", "winch-switch -reverse -hold=cmd", "winch  zen",
+        "winch swap", "winch swap center", "winch alias", "winch alias editor", "winch focus -alias",
+        "winch focus -alias -oops", "winch focus -alias $HOME", "winch focus -alias my window",
         "winch snap fill -smart", "winch move up -step $(echo 9)", "winch zen # toggle",
     ] {
         let action = ShortcutAction(command: command)
@@ -219,7 +222,7 @@ import Testing
 }
 
 @Test func directionChoicesRoundTripThroughTheCLI() throws {
-    for kind in [ShortcutAction.Kind.focus, .move] {
+    for kind in [ShortcutAction.Kind.focus, .swap, .move] {
         for choice in kind.choices {
             var action = ShortcutAction(kind)
             action.choice = choice

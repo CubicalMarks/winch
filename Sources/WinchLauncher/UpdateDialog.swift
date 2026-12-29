@@ -1,24 +1,23 @@
 import SwiftUI
+import WinchVersion
 
 // Finder sends a reopen event when the updater already owns the app process.
+@MainActor @Observable
 final class UpdateDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         Task { await openSetup() }
         return false
     }
-}
 
-struct UpdateDialog: View {
-    @State private var title = "Checking for updates…"
-    @State private var detail = ""
-    @State private var busy = true
-    @State private var installed = ""
-    @State private var latest = ""
-    @State private var available = false
+    enum Phase { case about, checking, available, installing, finished, failed }
+    private(set) var phase = Phase.about
+    private(set) var installed = WinchVersion.current
+    private(set) var latest = ""
+    private(set) var message = ""
+    private weak var current: NSWindow?
+    private let updateHeight: CGFloat = 300
 
-    @MainActor private static weak var current: NSWindow?
-
-    private static func bringForward(highlight: Bool) {
+    private func bringForward(highlight: Bool) {
         guard let window = current else { return }
         if NSApp.isHidden { NSApp.unhide(nil) }
         window.makeKeyAndOrderFront(nil)
@@ -33,100 +32,92 @@ struct UpdateDialog: View {
         window.contentView?.layer?.add(flash, forKey: "highlight")
     }
 
-    static func run() {
+    func run(check: Bool) {
         // Claim the dialog before starting a check, even for simultaneous launches.
         let name = "io.github.cubicalmarks.winch.update.\(getuid()).\(Bundle.main.bundlePath)" as CFString
         guard
             let port = CFMessagePortCreateLocal(
                 nil, name,
-                { _, _, _, _ in
-                    MainActor.assumeIsolated { UpdateDialog.bringForward(highlight: true) }
+                { _, message, _, _ in
+                    MainActor.assumeIsolated {
+                        guard let delegate = NSApp.delegate as? UpdateDelegate else { return }
+                        delegate.bringForward(highlight: true)
+                        if message == 1 { delegate.checkForUpdates() }
+                    }
                     return nil
                 }, nil, nil)
         else {
             guard let existing = CFMessagePortCreateRemote(nil, name),
-                CFMessagePortSendRequest(existing, 0, nil, 1, 0, nil, nil) == kCFMessagePortSuccess
+                CFMessagePortSendRequest(existing, check ? 1 : 0, nil, 1, 0, nil, nil) == kCFMessagePortSuccess
             else {
-                WinchLauncher.alert("Couldn’t open the updater", "Try checking for updates again.")
+                WinchLauncher.alert("Couldn’t open About Winch", "Try again.")
                 return
             }
             return
         }
         defer { CFMessagePortInvalidate(port) }
         let app = NSApplication.shared
-        let host = NSHostingController(rootView: Self())
+        let host = NSHostingController(rootView: UpdateDialog(model: self))
         host.sizingOptions = []
         let window = NSWindow(contentViewController: host)
         window.styleMask = [.titled, .fullSizeContentView]
+        window.title = "About Winch"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
-        window.setContentSize(NSSize(width: 376, height: 246))
+        window.setContentSize(NSSize(width: 376, height: check ? updateHeight : 248))
         window.collectionBehavior.insert(.moveToActiveSpace)
         current = window
         CFMessagePortSetDispatchQueue(port, .main)
         window.center()
         bringForward(highlight: false)
+        if check { checkForUpdates() }
         withExtendedLifetime(window) { app.run() }
     }
 
-    var body: some View {
-        VStack(spacing: 12) {
-            Spacer(minLength: 0)
-            Image(nsImage: NSApplication.shared.applicationIconImage)
-                .resizable().frame(width: 64, height: 64)
-            Text(title).font(.system(size: 15, weight: .semibold)).multilineTextAlignment(.center)
-            if !detail.isEmpty {
-                Text(detail).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    .lineLimit(4).help(detail)
+    func checkForUpdates() {
+        guard phase == .about || phase == .failed else { return }
+        if let window = current, window.frame.height < updateHeight {
+            var frame = window.frame
+            frame.origin.y = frame.maxY - updateHeight
+            frame.size.height = updateHeight
+            if let screen = window.screen {
+                frame.origin.y = max(frame.minY, screen.visibleFrame.minY)
             }
-            Spacer(minLength: 0)
-            if busy {
-                ProgressView().progressViewStyle(.linear)
-            } else {
-                HStack {
-                    if !latest.isEmpty, let url = URL(string: "https://github.com/CubicalMarks/winch/releases/tag/v" + latest) {
-                        Link("Release Notes", destination: url)
-                    }
-                    Spacer()
-                    if available {
-                        Button("Later") { NSApp.terminate(nil) }.keyboardShortcut(.cancelAction)
-                        Button("Update Winch") {
-                            busy = true
-                            available = false
-                            title = "Downloading and installing Winch \(latest)…"
-                            detail = ""
-                            Task { await update(install: true) }
-                        }.keyboardShortcut(.defaultAction)
-                    } else {
-                        Button("Done") { NSApp.terminate(nil) }.keyboardShortcut(.defaultAction)
-                    }
-                }
-            }
+            window.setFrame(frame, display: true)
         }
-        .padding([.top, .horizontal], 20).padding(.bottom, 16).ignoresSafeArea()
-        .task { await update(install: false) }
+        latest = ""
+        phase = .checking
+        message = "Checking for updates…"
+        Task { await update(install: false) }
+    }
+
+    func install() {
+        guard phase == .available else { return }
+        phase = .installing
+        message = "Downloading and installing Winch \(latest)…"
+        Task { await update(install: true) }
     }
 
     private func update(install: Bool) async {
-        defer { busy = false }
         do {
             let output = try await Self.runScript(install ? ["install", installed, latest] : ["check"])
             if install {
-                title = "Winch updated"
-                detail = "Winch \(latest) is installed."
+                installed = latest
+                message = "Winch updated."
+                phase = .finished
                 return
             }
             let fields = output.components(separatedBy: "\t")
             guard fields.count == 3 else { throw UpdateError("Unexpected response from the updater.") }
             installed = fields[0]
             latest = fields[1]
-            available = fields[2].isEmpty
-            title = available ? "Winch \(latest) is available" : fields[2]
-            detail = "Installed  \(installed)\nLatest  \(latest)"
+            phase = fields[2].isEmpty ? .available : .finished
+            message = phase == .available ? "Winch \(latest) is available." : fields[2]
         } catch {
-            title = install ? "Couldn’t update Winch" : "Couldn’t check for updates"
-            detail = error.localizedDescription
+            latest = ""
+            phase = .failed
+            message = error.localizedDescription
         }
     }
 
@@ -153,5 +144,51 @@ struct UpdateDialog: View {
             throw UpdateError(output.split(separator: "\n").last.map(String.init) ?? "Please try again.")
         }
         return output
+    }
+}
+
+private struct UpdateDialog: View {
+    let model: UpdateDelegate
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
+            VStack(spacing: 3) {
+                Text("Winch").font(.title2.bold())
+                Text("Command-line window manager for macOS").font(.callout)
+                Text("Version \(model.installed)").foregroundStyle(.secondary)
+            }
+            HStack(spacing: 16) {
+                Link("Website", destination: URL(string: "https://winch.terminal.se/")!)
+                Link("Documentation", destination: URL(string: "https://winch.terminal.se/docs.html")!)
+                Link("GitHub", destination: URL(string: "https://github.com/CubicalMarks/winch")!)
+            }.padding(.top, 6)
+            if model.message.isEmpty {
+                Spacer(minLength: 0)
+            } else {
+                Text(model.message).multilineTextAlignment(.center).lineLimit(3).help(model.message)
+                    .frame(maxHeight: .infinity)
+            }
+            if model.phase == .checking || model.phase == .installing {
+                ProgressView().progressViewStyle(.linear)
+            } else {
+                HStack {
+                    if !model.latest.isEmpty, let url = URL(string: "https://github.com/CubicalMarks/winch/releases/tag/v" + model.latest) {
+                        Link("Release Notes", destination: url)
+                        Spacer()
+                    }
+                    if model.phase == .available {
+                        Button("Later") { NSApp.terminate(nil) }.keyboardShortcut(.cancelAction)
+                        Button("Update Winch") { model.install() }.keyboardShortcut(.defaultAction)
+                    } else {
+                        if model.phase == .about || model.phase == .failed {
+                            Button("Check for Updates…") { model.checkForUpdates() }
+                        }
+                        Button("Done") { NSApp.terminate(nil) }.keyboardShortcut(.defaultAction)
+                    }
+                }
+            }
+        }
+        .padding(20).ignoresSafeArea()
     }
 }

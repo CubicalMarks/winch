@@ -69,6 +69,10 @@ New and duplicated shortcuts start recording automatically. Click an existing sh
 
 Adjust an action’s options to see the generated command. Choose **Shell command** to edit it directly. Commands the controls can’t reproduce exactly open in this mode.
 
+- **Swap** exchanges the focused window with the one in the chosen direction. **Last** uses the most recently focused other window still on screen. Enable **Smooth animation** to animate the swap.
+- **Edit aliases** opens the alias editor for the focused window (`winch alias -prompt`).
+- **Focus alias** takes a case-sensitive name such as `editor` (`winch focus -alias editor`). You can save the shortcut before assigning the alias. The shortcut persists across logins, but you need to assign the name again each session.
+
 Use **Tools → Key Inspector** to try a key combination without assigning it.
 
 **Save** (⌘S) requires an enabled shortcut and checks for duplicates, shell syntax errors and external edits before replacing the file. **Save & Reload** (⇧⌘S) also reloads bindings in the login listener using this executable and config. The editor shows **Shortcuts reloaded** once the listener applies the bindings. **Reload unconfirmed** means no reply arrived within five seconds. Restart foreground listeners manually.
@@ -117,7 +121,11 @@ The setting takes effect immediately if the listener is running, or at its next 
 
 You can also run `winch-hotkey -pause` and `winch-hotkey -resume` without the icon. Pausing clears held shortcuts and leaves running commands alone. A restart resumes shortcuts.
 
-The hook shows an arrow during reload, then a checkmark or warning. With the bundled listener, **Manage Winch** opens Terminal. **Check for Updates** opens a native dialog with release notes and an option to install a newer version. Both interfaces use the same installer.
+Click the Winch version at the top of the hook menu or choose **About Winch** in the shortcut editor’s app menu. The window shows the installed version and links to the website, documentation and GitHub.
+
+With Winch.app, choose **Check for Updates…** in the hook menu or the About window to check for a release. The same window shows the result, release notes and an option to install a newer version. Opening About alone never checks for updates. **Manage Winch** opens Terminal and uses the same installer.
+
+The hook shows an arrow during reload, then a checkmark or warning.
 
 ## Start at login with launchd
 

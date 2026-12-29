@@ -9,7 +9,7 @@ struct DirectionPicker: View {
     }
 
     var body: some View {
-        let options = kind == .focus ? kind.choices : destination.wrappedValue.choices
+        let options = kind == .move ? destination.wrappedValue.choices : kind.choices
         if kind == .move {
             Picker("Move", selection: destination) {
                 ForEach(MoveDestination.allCases, id: \.self) { mode in
