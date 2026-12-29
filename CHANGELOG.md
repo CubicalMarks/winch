@@ -6,6 +6,8 @@
 
 - Use the [menu bar hook](docs/winch-hotkey.md#menu-bar) to edit, reload or pause shortcuts, open Winch setup and check for updates in a native dialog. First-time setup shows the hook when you start shortcuts. Upgrades keep your preference.
 - Show or hide the hook with `winch-hotkey -menu show` or `-menu hide`. Use `winch-hotkey -pause` and `-resume` even when the hook is hidden.
+- Choose **Swap**, **Edit aliases** or **Focus alias** in the shortcut editor.
+- Click the version in the hook menu or choose **About Winch** in the shortcut editor to see the installed version, open documentation or check for updates. Winch only checks when you ask.
 - Check another shortcut file with `winch-hotkey -check PATH`.
 - Use `make dev` for a local debug build.
 
