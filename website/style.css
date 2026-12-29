@@ -316,7 +316,13 @@ pre {
   overflow-wrap: anywhere;
 }
 .snippet button { position: absolute; bottom: 12px; right: 12px; color: var(--lime); font-size: 13px; padding: 8px }
-footer { border-top: 1px solid var(--line) }
+footer { border-top: 1px solid var(--line); flex-wrap: wrap; gap: 16px }
+.credits { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 15px; color: var(--muted) }
+.credits a { color: var(--text) }
+@media (max-width: 760px) {
+  .credits { order: 1; width: 100% }
+  .credits span { width: 100% }
+}
 footer .brand { font-size: 24px }
 @media (max-width: 800px) {
   .split { grid-template-columns: 100%; gap: 36px }
