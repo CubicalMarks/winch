@@ -50,7 +50,7 @@ func snapsToTheRequestedRegion(_ placement: String, _ expected: CGRect) throws {
     ["snap", "left", "--smart"], ["snap", "left", "--cycle"], ["snap", "left", "--gap", "5"],
     ["snap", "fill", "-smart"], ["snap", "center", "-smart"], ["snap", "bottomLeft", "-smart"],
     ["snap", "left", "-smart", "-smart"],
-    ["snap"], ["snap", "top"], ["snap", "right", "-step", "20"], ["undo", "left"],
+    ["snap"], ["snap", "top"], ["snap", "right", "-step", "20"],
     ["snap", "left", "-cycle", "fifths"], ["snap", "fill", "-cycle"],
     ["snap", "topLeft", "-cycle", "thirds"], ["snap", "right", "-cycle", "-cycle"],
     ["snap", "left", "-fill"], ["snap", "center", "-fill"], ["snap", "right", "-fill"],
@@ -58,13 +58,11 @@ func snapsToTheRequestedRegion(_ placement: String, _ expected: CGRect) throws {
     ["snap", "left", "-gap"], ["snap", "left", "-gap", "-5"],
     ["snap", "right", "-gap", "1.5"], ["snap", "right", "-gap", "5", "-gap", "0"],
 ])
-func rejectsInvalidSnapAndUndoArguments(_ arguments: [String]) {
+func rejectsInvalidSnapArguments(_ arguments: [String]) {
     #expect(WindowCommand(arguments: arguments) == nil)
 }
 
-@Test func parsesUndoAndFocusLast() throws {
-    let undo = try #require(UndoCommand(arguments: []))
-    #expect(WindowCommand(arguments: ["undo"]) == .undo(undo))
+@Test func parsesFocusLast() {
     #expect(WindowCommand(arguments: ["focus", "last"]) == .focus(.last))
 }
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `winch swap left|right|up|down|last` exchanges positions and sizes by direction or visible focus history while keeping focus. Use `-smooth` to animate both windows and `undo` from either to restore the pair.
+
 ### Changed
 
 - Command options now require a single dash. Update scripts and shortcuts that use `--step`, `--force`, `--anchor`, `--cycle`, `--smart`, `--gap` or any double-dash switcher option. For example, change `winch-switch --hold=cmd` to `winch-switch -hold=cmd`.

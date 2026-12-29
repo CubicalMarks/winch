@@ -313,13 +313,15 @@
         </div>
       </details>
       <details>
-        <summary>Move &amp; summon</summary>
+        <summary>Move, swap &amp; summon</summary>
         <div>
           <dl>
             <dt>winch move left -step 40</dt><dd>Move 40 screen points. Use any direction. The default step is 10. Add <code>-force</code> to move past a display edge where allowed.</dd>
             <dt>winch move edge down</dt><dd>Align with the bottom edge. Use <code>up</code>, <code>left</code> or <code>right</code> for the other edges.</dd>
             <dt>winch move center</dt><dd>Center the window on its display, keeping its size. Add <code>-smooth</code> to animate the move.</dd>
             <dt>winch move display 2</dt><dd>Move to display 2, keeping the window’s relative size and position.</dd>
+            <dt>winch swap right -smooth</dt><dd>Exchange positions and sizes with the window <code>focus right</code> would select. Keep keyboard focus. All four directions work.</dd>
+            <dt>winch swap last</dt><dd>Swap with the most recent other window in Winch’s focus history still on screen. Hidden and minimized windows stay put.</dd>
             <dt>winch summon</dt><dd>Bring the center of the window to your pointer.</dd>
           </dl>
         </div>
@@ -333,7 +335,7 @@
             <dt>winch geometry -right 20 -bottom 20 -w 800 -h 600</dt><dd>Place an 800 × 600 window 20 points from the bottom and right edges.</dd>
             <dt>winch grow horizontal -step 40</dt><dd>Add 40 points of width. Use <code>vertical</code> for height.</dd>
             <dt>winch shrink vertical -anchor bottom</dt><dd>Shorten the window by 10 points while keeping the bottom fixed. Anchor to any edge, corner or the center.</dd>
-            <dt>winch undo</dt><dd>Undo the last geometry change, move, summon, resize or snap for this window. Repeat to go back further.</dd>
+            <dt>winch undo</dt><dd>Restore the previous position and size. Undoing a swap restores both windows if neither has changed since.</dd>
           </dl>
         </div>
       </details>

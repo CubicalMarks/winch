@@ -6,7 +6,7 @@ enum WindowCommand: Equatable {
     case move(MoveCommand)
     case resize(ResizeCommand)
     case snap(SnapCommand)
-    case undo(UndoCommand)
+    case swap(FocusCommand)
     case zen
 
     init?(arguments: [String]) {
@@ -17,7 +17,7 @@ enum WindowCommand: Equatable {
             case "focus": FocusCommand(arguments: options).map(Self.focus)
             case "move": MoveCommand(arguments: options).map(Self.move)
             case "snap": SnapCommand(arguments: options).map(Self.snap)
-            case "undo": UndoCommand(arguments: options).map(Self.undo)
+            case "swap": FocusCommand(arguments: options).map(Self.swap)
             case "summon": options.isEmpty ? .move(.summon) : nil
             case "zen": options.isEmpty ? .zen : nil
             default:
@@ -37,7 +37,7 @@ enum WindowCommand: Equatable {
         case .move(let command): try command.run(target: target, motion: motion)
         case .resize(let command): try command.run(in: Desktop.current(target, motion: motion))
         case .snap(let command): try command.run(in: Desktop.current(target, motion: motion))
-        case .undo(let command): try command.run(in: Desktop.current(target, motion: motion))
+        case .swap(let target): try Desktop.current(motion: motion).swap(with: target)
         case .zen: try Desktop.current().toggleZen()
         }
     }

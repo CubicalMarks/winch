@@ -60,6 +60,7 @@ struct WindowPipeline {
         case focus
         case inspect(json: Bool)
         case geometry(GeometryCommand)
+        case undo
     }
     let action: Action
     let ids: [UInt32]?
@@ -107,6 +108,8 @@ struct WindowPipeline {
             action = .geometry(geometry)
         } else if command.count == 2, command[0] == "alias", AliasEdit.valid(command[1]) {
             action = .alias(command[1])
+        } else if command == ["undo"] {
+            action = .undo
         } else if command == ["focus"] {
             action = .focus
         } else if let parsed = WindowCommand(arguments: command) {
@@ -116,13 +119,17 @@ struct WindowPipeline {
         }
 
         switch action {
+        case .command(.swap):
+            guard input == .automatic else { throw WinchError(CommandHelp.usageError(command.first)) }
+            ids = nil
+            return
         case .command(.focus), .command(.zen):
             guard input == .automatic, smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
             ids = nil
             return
         case .alias, .inspect, .focus, .command(.manage), .command(.move(.desktop)):
             guard smooth == nil else { throw WinchError(CommandHelp.usageError(command.first)) }
-        case .command, .geometry: break
+        case .command, .geometry, .undo: break
         }
         ids = try input.resolve(fd: fd)
         if case .alias = action, let ids, ids.count != 1 {
@@ -144,6 +151,11 @@ struct WindowPipeline {
                 reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let perform: (Desktop) throws(WinchError) -> Void
         switch action {
+        case .undo:
+            var undone = Set<WindowIdentity>()
+            perform = { target throws(WinchError) in
+                try Desktop.current(target, motion: motion).undoTargetWindow(undone: &undone)
+            }
         case .geometry(let geometry): return try geometry.run(self, motion: motion)
         case .alias(let name):
             perform = { target throws(WinchError) in

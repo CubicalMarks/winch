@@ -17,10 +17,16 @@ extension WindowHistory.FrameChange {
 }
 
 extension SharedWindowHistory {
+    @discardableResult
     func undo(
-        for identity: WindowIdentity, isCurrent: () -> Bool,
+        for identity: WindowIdentity, undone: Set<WindowIdentity> = [], isCurrent: () -> Bool,
+        restorePair: (WindowHistory.FrameChange, WindowHistory.FrameChange) -> Bool = { _, _ in false },
         restore: (WindowHistory.FrameChange) throws(WinchError) -> Void
-    ) throws(WinchError) {
+    ) throws(WinchError) -> Set<WindowIdentity> {
+        // A pipe can name both halves of a swap. Undo each window at most once.
+        guard !undone.contains(identity) else { return undone }
+        var restored = undone
+        restored.insert(identity)
         var failure: WinchError?
         try update { (history) throws(WinchError) in
             guard let change = history.popChange(for: identity) else {
@@ -32,7 +38,12 @@ extension SharedWindowHistory {
             func attempt() throws(WinchError) {
                 guard isCurrent() else { throw WinchError("The window changed before undo.") }
                 do throws(WinchError) {
-                    try restore(change)
+                    if let partner = history.partner(of: change), !undone.contains(partner.window), restorePair(change, partner) {
+                        _ = history.popChange(for: partner.window)
+                        restored.insert(partner.window)
+                    } else {
+                        try restore(change)
+                    }
                 } catch {
                     // Focus can change while the snapshot is being prepared, before any move.
                     if case .inaccessibleTarget = error { throw error }
@@ -50,17 +61,35 @@ extension SharedWindowHistory {
             if failure != nil { history.clearUndo(for: identity) }
         }
         if let failure { throw WinchError("\(failure.message) Undo history cleared for this window.") }
+        return restored
     }
 }
 
 extension Desktop {
-    package func undoTargetWindow() throws(WinchError) {
+    private func restoreSwap(_ change: WindowHistory.FrameChange, _ partner: WindowHistory.FrameChange) -> Bool {
+        guard let applied = change.applied, let partnerApplied = partner.applied,
+            let current = targetWindow?.frame, framesMatch(current, applied),
+            let other = try? targeting(partner.window), let window = other.targetWindow,
+            let second = window.frame, framesMatch(second, partnerApplied)
+        else { return false }
+        let displays = activeDisplayBounds()
+        guard displayIndex(for: change.frame, in: displays) != nil,
+            displayIndex(for: partner.frame, in: displays) != nil,
+            let a = SwapMove(self, from: current, to: change.frame, exact: true),
+            let b = SwapMove(other, from: second, to: partner.frame, exact: true),
+            a.canSwap(with: b, source: change.window, partner: partner.window)
+        else { return false }
+        return a.perform(with: b, motion: motion) != nil
+    }
+
+    package func undoTargetWindow(undone: inout Set<WindowIdentity>) throws(WinchError) {
         guard let identity = targetIdentity else {
             throw WinchError("No focused window to undo changes for.")
         }
         try Self.withHistoryStorage(waitForLock: motion.lockWait) { (storage) throws(WinchError) in
-            try storage.undo(
-                for: identity, isCurrent: { targetIsCurrent(identity) },
+            undone = try storage.undo(
+                for: identity, undone: undone, isCurrent: { targetIsCurrent(identity) },
+                restorePair: restoreSwap,
                 restore: { (change) throws(WinchError) in
                     // AX can omit windows after a transfer. A desktop-only undo is safe
                     // without an AX element when the frame already matches.

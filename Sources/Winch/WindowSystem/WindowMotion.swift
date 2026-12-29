@@ -30,38 +30,50 @@ package struct WindowMotion {
         }
 
         guard start != target else { return applyFrame(target) }
+        var previous = start
         let distance = max(
             abs(target.minX - start.minX), abs(target.minY - start.minY),
             abs(target.width - start.width), abs(target.height - start.height))
-        if animated && distance > 1 {
-            let began = now()
-            let interval = 1.0 / 60
-            var previous = start
-            while true {
-                let elapsed = now() - began
-                guard elapsed < seconds else { break }
-                let remaining = 1 - elapsed / seconds
-                let eased = 1 - remaining * remaining * remaining
-                func point(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
-                    let delta = b - a
-                    let step = delta * eased
-                    return abs(delta - step) < 0.5 ? b : a + step.rounded()
-                }
-                let frame = CGRect(
-                    x: point(start.minX, target.minX), y: point(start.minY, target.minY),
-                    width: point(start.width, target.width), height: point(start.height, target.height))
-                if frame == target { break }
-                if frame != previous {
-                    guard applyFrame(frame) else { break }
-                    previous = frame
-                }
-                let delay = began + min(seconds, elapsed + interval) - now()
-                if delay > 0 { sleep(delay) }
+        if distance > 1 {
+            animate(now: now, sleep: sleep) { progress in
+                let frame = Self.interpolate(start, target, progress)
+                if frame == target { return false }
+                if frame == previous { return true }
+                previous = frame
+                return applyFrame(frame)
             }
         }
         if applyFrame(target) { return true }
         // A separate size or position write may already have changed the window.
         if setFrame?(start) != true { _ = write(start) }
         return false
+    }
+
+    static func interpolate(_ start: CGRect, _ target: CGRect, _ eased: CGFloat) -> CGRect {
+        func point(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+            let delta = b - a
+            let step = delta * eased
+            return abs(delta - step) < 0.5 ? b : a + step.rounded()
+        }
+        return CGRect(
+            x: point(start.minX, target.minX), y: point(start.minY, target.minY),
+            width: point(start.width, target.width), height: point(start.height, target.height))
+    }
+
+    func animate(
+        now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        sleep: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:),
+        step: (CGFloat) -> Bool
+    ) {
+        guard animated else { return }
+        let began = now()
+        while true {
+            let elapsed = now() - began
+            guard elapsed < seconds else { break }
+            let remaining = 1 - elapsed / seconds
+            guard step(1 - remaining * remaining * remaining) else { break }
+            let delay = began + min(seconds, elapsed + 1.0 / 60) - now()
+            if delay > 0 { sleep(delay) }
+        }
     }
 }

@@ -347,7 +347,7 @@ Distances are whole screen points.
 .Pp
 Append
 .Fl smooth Op Ar ms
-to geometry changes, move, summon, snap, grow, shrink or undo
+to geometry changes, move, swap, summon, snap, grow, shrink or undo
 to animate the frame.
 The default duration with this flag is 80 ms.
 Specify 0 to 500 ms.
@@ -358,6 +358,16 @@ skip animation.
 .Cm move desktop
 does not accept this option.
 .Bl -tag -width Ds
+.It Cm swap Ar direction Ns | Ns Cm last
+Exchange positions and sizes with the window directional focus would select.
+Use
+.Cm last
+for the most recent other window in Winch's focus history still on screen.
+Skip hidden and minimized windows without switching Spaces.
+Raise the original window if it still has focus.
+Applications may constrain sizes. Only changed windows get an undo step.
+With no eligible window, nothing moves.
+Uses the focused window only and ignores standard input.
 .It Cm move Ar direction Oo Fl step Ar points Oc Op Fl force
 Move by 10 points by default.
 .Fl force
@@ -451,6 +461,10 @@ and
 remain available.
 .It Cm undo
 Restore each window's previous frame and, for desktop moves, its Space.
+Undo a swap from either window to restore both if both frames still match
+and the swap is the latest change for each.
+Otherwise, or if the partner is unavailable, restore only the requested window.
+Each window steps back at most once per invocation.
 Repeat to step back through its history.
 A failed restore clears that window's remaining history.
 .El
