@@ -12,7 +12,7 @@
 
 Winch is deliberately non-tiling. Move, resize or snap windows whenever you like, or let them overlap.
 
-Winch stays out of your menu bar unless you invite it in. The switcher appears when you call it and disappears when you’re done.
+You can hide the menu bar icon and keep using every shortcut. The switcher appears when you call it and disappears when you’re done.
 
 In the Unix tradition, Winch’s small tools work together. Run a command, pipe its output into another or bind it to a key.
 
@@ -34,7 +34,7 @@ After initial setup from Finder, Terminal stays open. Try `winch snap left` and 
 
 Open **Winch.app** or run `winch-manage` in an interactive terminal to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.
 
-Use option **4** to show or hide the optional [menu bar hook](docs/winch-hotkey.md#menu-bar). It lets you pause shortcuts, open the editor, check for updates or quit the listener for this session.
+Starting shortcuts during first setup shows the [menu bar hook](docs/winch-hotkey.md#menu-bar). Use option **4** to show or hide it. It lets you pause shortcuts, open the editor, check for updates or quit the listener for this session.
 
 **Edit shortcuts** (`winch-hotkey -edit`) lets you record shortcuts, configure actions and enter shell commands. Reopening a config brings its editor forward. **Edit shortcuts in text editor** (`winch-hotkey -edit-cli`) opens the [same file](docs/winch-hotkey.md#edit-shortcuts) in `$EDITOR`. Both accept `-config PATH`.
 

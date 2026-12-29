@@ -335,7 +335,21 @@ configure_shortcuts() {
     if loaded; then
         "$tools/winch-hotkey" -restart || return 1
     elif ask "Start winch-hotkey now and at login?" '[Y/n]'; then
+        first_listener=false
+        if [ ! -e "$state/setup" ] && [ ! -e "$agent" ]; then first_listener=true; fi
         start_listener || return 1
+        if "$first_listener"; then
+            # A new agent inherits launchd's config home unless setup supplied one.
+            case "${XDG_CONFIG_HOME:-}" in
+                /*) directory=$XDG_CONFIG_HOME ;;
+                *) directory=$(launchctl getenv XDG_CONFIG_HOME || true) ;;
+            esac
+            case "$directory" in /*) ;; *) directory="$HOME/.config" ;; esac
+            preferences="$directory/winch/winch.conf"
+            if [ ! -e "$preferences" ] && [ ! -L "$preferences" ] && "$tools/winch-hotkey" -menu show; then
+                echo "Click the Winch hook in the menu bar for shortcuts and updates. Choose Hide Menu Bar Icon to hide it."
+            fi
+        fi
     else
         return 0
     fi

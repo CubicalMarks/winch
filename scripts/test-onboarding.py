@@ -117,6 +117,7 @@ assert f"Winch {version}  ·  Command-line window manager for macOS" in log
 assert "Try a command" not in log
 assert not (home / ".local/bin").exists()
 assert not profile.exists() and not config.exists()
+assert not (home / ".config/winch/winch.conf").exists()
 assert not (home / "opened").exists()
 install()
 assert not (home / ".local/bin").exists()
@@ -280,12 +281,16 @@ assert "com.apple.quarantine" not in subprocess.check_output(["xattr", agent], t
 assert "Usage: winch" in log
 assert "Review each item" in log and "Live Updates" in log, log
 assert "shortcuts active" in log and not (home / ".local/bin").exists()
+preferences = home / ".config/winch/winch.conf"
+assert "Hide Menu Bar Icon" in log and preferences.read_text() == "menubar = true\n"
+subprocess.run([bundle / "Contents/MacOS/winch-hotkey", "-menu", "hide"], check=True)
 assert "Winch setup complete." in log and "─" * 56 in log
 assert "Try a command" in log and str(bundle / "Contents/MacOS/winch") in log, log
 assert not (home / ".zshrc").exists()
 assert len((home / ".local/state/winch/setup").read_text().strip()) == 40
 log = install(answers={"Choose": "q"}, finder=True)
-assert "Manage startup" in log
+assert "Manage startup" in log and "Show menu bar icon" in log
+assert preferences.read_text() == "menubar = false\n"
 # Editing follows the agent, including malformed files that need repair.
 original = agent.read_bytes()
 plist = plistlib.loads(original)

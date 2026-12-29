@@ -101,7 +101,7 @@ Press Escape to finish. Control–C also exits in terminal mode. Watch mode igno
 
 ## Menu bar
 
-Choose **4** in Winch.app or `winch-manage` to show or hide the hook. It belongs to the login listener and is off by default.
+Starting shortcuts during first-time interactive setup shows the Winch hook in the menu bar. Upgrades and repeat setup preserve your preference. Choose **4** in Winch.app or `winch-manage` to show or hide it.
 
 ```sh
 winch-hotkey -menu show

@@ -84,7 +84,7 @@
       <h2 id="philosophy"><a href="#philosophy">Philosophy</a></h2>
 <p><strong>Your desktop is yours to arrange.</strong> Winch leaves your windows where you put them, even as you open and close others.</p>
 <p>Winch is deliberately non-tiling. Move, resize or snap windows whenever you like, or let them overlap.</p>
-<p>Winch stays out of your menu bar unless you invite it in. The switcher appears when you call it and disappears when you’re done.</p>
+<p>You can hide the menu bar icon and keep using every shortcut. The switcher appears when you call it and disappears when you’re done.</p>
 <p>In the Unix tradition, Winch’s small tools work together. Run a command, pipe its output into another or bind it to a key.</p>
 <p>Shortcuts are shell commands in a plain text file. Use the built-in listener, bring your own or skip shortcuts entirely. The window commands work without a background service.</p>
 <h2 id="install"><a href="#install">Install</a></h2>
@@ -98,7 +98,7 @@
 <p>After initial setup from Finder, Terminal stays open. Try <code>winch snap left</code> and <code>winch undo</code> or close the window. Commands work in that session even without permanent links.</p>
 <h3 id="manage-winch"><a href="#manage-winch">Manage Winch</a></h3>
 <p>Open <strong>Winch.app</strong> or run <code>winch-manage</code> in an interactive terminal to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.</p>
-<p>Use option <strong>4</strong> to show or hide the optional <a href="#menu-bar">menu bar hook</a>. It lets you pause shortcuts, open the editor, check for updates or quit the listener for this session.</p>
+<p>Starting shortcuts during first setup shows the <a href="#menu-bar">menu bar hook</a>. Use option <strong>4</strong> to show or hide it. It lets you pause shortcuts, open the editor, check for updates or quit the listener for this session.</p>
 <p><strong>Edit shortcuts</strong> (<code>winch-hotkey -edit</code>) lets you record shortcuts, configure actions and enter shell commands. Reopening a config brings its editor forward. <strong>Edit shortcuts in text editor</strong> (<code>winch-hotkey -edit-cli</code>) opens the <a href="#edit-shortcuts">same file</a> in <code>$EDITOR</code>. Both accept <code>-config PATH</code>.</p>
 <p><strong>Check for updates</strong> opens a native dialog from the hook or stays in Terminal from <code>winch-manage</code>. Winch checks GitHub’s latest stable release only when asked. View the release notes or choose <strong>Update Winch</strong> if a newer version is available. This also applies to development builds.</p>
 <p>Winch verifies the archive checksum and Developer ID signatures, replaces the app in place and restarts the listener if loaded. If setup fails, it restores the previous app. You can also replace Winch.app from the disk image and reopen it.</p>
@@ -638,7 +638,7 @@ winch-hotkey -edit-cli -config ./hotkeys.conf</code></pre></div>
 0x0A	cmd - 0x0A</code></pre></div>
 <p>Press Escape to finish. Control–C also exits in terminal mode. Watch mode ignores repeats and runs no commands. Some system shortcuts may be reserved by macOS.</p>
 <h3 id="menu-bar"><a href="#menu-bar">Menu bar</a></h3>
-<p>Choose <strong>4</strong> in Winch.app or <code>winch-manage</code> to show or hide the hook. It belongs to the login listener and is off by default.</p>
+<p>Starting shortcuts during first-time interactive setup shows the Winch hook in the menu bar. Upgrades and repeat setup preserve your preference. Choose <strong>4</strong> in Winch.app or <code>winch-manage</code> to show or hide it.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -menu show
 winch-hotkey -menu hide
 winch-hotkey -menu       # prints show or hide</code></pre></div>
