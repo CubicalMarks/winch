@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- Use the [menu bar hook](docs/winch-hotkey.md#menu-bar) to edit, reload or pause shortcuts, open Winch setup and check for updates in a native dialog. First-time setup shows the hook when you start shortcuts. Upgrades keep your preference.
+- Show or hide the hook with `winch-hotkey -menu show` or `-menu hide`. Use `winch-hotkey -pause` and `-resume` even when the hook is hidden.
+- Check another shortcut file with `winch-hotkey -check PATH`.
+- Use `make dev` for a local debug build.
+
+### Changed
+
+- `winch-hotkey -reload` and **Save & Reload** now confirm when the running listener applies your shortcuts. Invalid bindings leave the previous shortcuts active. Use `winch-hotkey -restart` for a full restart.
+- In the shortcut editor, click once to select a shortcut and double-click to edit it.
+
+### Fixed
+
+- The disk image artwork stays visible when Finder shows the path and status bars.
+
 ## 0.5.0 - 2026-12-29
 
 ### Added
