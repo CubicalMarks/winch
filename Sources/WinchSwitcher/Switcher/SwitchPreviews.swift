@@ -95,7 +95,7 @@ final class SwitchPreviewSession {
     private var captureCount = 0
     private enum State { case ready, running, stopped }
     private var state = State.ready
-    private let logTiming = ProcessInfo.processInfo.environment["WINCH_PREVIEW_TIMING"] == "1"
+    private let timing = ProcessInfo.processInfo.environment["WINCH_PREVIEW_TIMING"]
     private var openedAt: ContinuousClock.Instant?
 
     init(
@@ -132,7 +132,7 @@ final class SwitchPreviewSession {
         let clock = ContinuousClock()
         let opened = clock.now
         let revealAt = opened + Self.initialPreviewBatchDelay
-        if logTiming { openedAt = opened }
+        if timing == "1" || timing == "cold" { openedAt = opened }
         trace("open cached=\(batch.displayed.count) visible=\(visible.count)")
         deadline = Task { [weak self] in
             try? await clock.sleep(until: revealAt)
@@ -201,6 +201,7 @@ final class SwitchPreviewSession {
     }
 
     private func cachedImages(for identities: [WindowIdentity]) -> [WindowIdentity: CGImage] {
+        if timing == "cold" { return [:] }
         let unread = Set(identities).subtracting(readFromCache)
         readFromCache.formUnion(unread)
         var cached: [WindowIdentity: CGImage] = [:]

@@ -3,7 +3,7 @@ PREFIX ?= $(HOME)/.local
 RELEASE_TAG ?= v$(shell cat VERSION)-local
 export RELEASE_TAG
 export CODESIGN_IDENTITY
-SWIFT_FORMAT_PATHS := Package.swift Plugins Sources Tests scripts/DiskImage.swift
+SWIFT_FORMAT_PATHS := Package.swift Plugins Sources Tests scripts/DiskImage.swift scripts/BenchmarkWindows.swift
 
 .PHONY: build clean test test-switcher lint format install install-agent release test-release dmg-tools dmg-preview sign-release site-docs check-site-docs
 
