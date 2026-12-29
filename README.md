@@ -6,6 +6,13 @@
 
 <p align="center">Focus, move, resize, and snap macOS windows from the command line. Jump instantly between desktops and pick windows across Spaces with a keyboard-driven visual picker.</p>
 
+<p align="center">
+  <a href="https://winch.terminal.se/">Website</a> ·
+  <a href="https://winch.terminal.se/docs.html">Documentation</a> ·
+  <a href="https://terminal.se/on-window-management/">Why I built Winch</a> ·
+  <a href="https://github.com/CubicalMarks/winch/releases/latest">Download</a>
+</p>
+
 ## Philosophy
 
 **Your desktop is yours to arrange.** Winch leaves your windows where you put them, even as you open and close others.
@@ -565,5 +572,7 @@ Use `winch-hotkey -pause` and `winch-hotkey -resume` to suspend and resume short
 `winch` and `winch-switch` also work with skhd and other runners that launch shell commands. [skhd compatibility and examples](docs/winch-hotkey.md#skhd-compatibility)
 
 ## License
+
+Built by [Marcus Libäck](https://terminal.se/).
 
 [MIT License](LICENSE)
