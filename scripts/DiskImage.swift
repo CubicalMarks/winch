@@ -4,7 +4,8 @@ import AppKit
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let landscape = NSImage(contentsOfFile: "website/landscape.png")!
 let width = 660
-let height = 408
+let finderBars = 56
+let height = 408 + finderBars
 let ink = NSColor(srgbRed: 0.063, green: 0.176, blue: 0.129, alpha: 1)
 let gold = NSColor(srgbRed: 1, green: 0.655, blue: 0.098, alpha: 1)
 
@@ -25,6 +26,12 @@ func text(_ title: String, y: Int, size: CGFloat, weight: NSFont.Weight) {
 func draw() {
     box(0, 0, width, height, NSColor(srgbRed: 0.988, green: 0.984, blue: 0.937, alpha: 1))
     NSGraphicsContext.current?.imageInterpolation = .none
+    // Extend only the bottom row into the area Finder's bars can cover.
+    landscape.draw(
+        in: NSRect(x: 0, y: 0, width: width, height: finderBars),
+        from: NSRect(x: 0, y: 0, width: landscape.size.width, height: 1),
+        operation: .sourceOver, fraction: 1)
+    NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: CGFloat(finderBars))
     landscape.draw(in: NSRect(x: 0, y: 0, width: width, height: 146))
 
     // Lowercase pixel lettering with a terminal cursor.

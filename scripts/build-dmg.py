@@ -48,8 +48,8 @@ def build(archive, image):
             "symlinks": {"Applications": "/Applications"},
             "icon": str(app / "Contents/Resources/Winch.icns"),
             "background": str(root / "install.png"),
-            # Match the artwork plus Finder's title bar. Path and status bars are hidden.
-            "window_rect": ((180, 160), (660, 408 + 32)),
+            # Finder can show the path and status bars despite the volume settings.
+            "window_rect": ((180, 160), (660, 408 + 32 + 56)),
             "icon_locations": positions,
             "icon_size": 108,
             "text_size": 14,
