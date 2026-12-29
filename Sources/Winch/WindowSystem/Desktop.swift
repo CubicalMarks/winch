@@ -153,12 +153,24 @@ package struct Desktop {
         Self.readAccessibleWindows(for: pid, budget: budget)
     }
 
-    package nonisolated static func readAccessibleWindows(for pid: pid_t, budget: AccessibilityReadBudget?) -> [AccessibleWindow]? {
+    package nonisolated static func readAccessibleWindows(
+        for pid: pid_t, budget: AccessibilityReadBudget?, retryCannotComplete: Bool = false
+    ) -> [AccessibleWindow]? {
         let app = AXUIElementCreateApplication(pid)
-        guard budget?.prepare(app) != false else { return nil }
+        return readWindowList(budget: budget, retryCannotComplete: retryCannotComplete) { value in
+            guard budget?.prepare(app) != false else { return .failure }
+            return AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+        }
+    }
 
+    nonisolated static func readWindowList(
+        budget: AccessibilityReadBudget?, retryCannotComplete: Bool, copy: (inout CFTypeRef?) -> AXError
+    ) -> [AccessibleWindow]? {
         var value: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+        var result = copy(&value)
+        if retryCannotComplete && result == .cannotComplete {
+            result = copy(&value)
+        }
         return accessibleWindowList(result, value: value, budget: budget)
     }
 

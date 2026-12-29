@@ -20,8 +20,16 @@ package struct WindowInfo: Encodable {
     package let fullscreen: Bool?
 }
 
+private struct AppInfo {
+    let pid: pid_t
+    let name: String
+    let bundle: String?
+    let hidden: Bool
+}
+
 private struct WindowDetails {
     let id: CGWindowID
+    let requiresInactiveSpace: Bool
     let minimized: Bool?
     let frame: CGRect?
     let title: String?
@@ -66,27 +74,26 @@ extension Desktop {
         let all = includeOtherSpaces ? allWindows() : []
         let owners = ids.map { Set(windowIdentities(for: $0, in: all).values.map(\.pid)) }
         let offscreen = Dictionary(grouping: all.filter { order[$0.id] == nil }, by: \.pid)
-        let apps = NSWorkspace.shared.runningApplications.compactMap { app -> (pid: pid_t, name: String, bundle: String?, hidden: Bool)? in
+        let apps = NSWorkspace.shared.runningApplications.compactMap { app -> AppInfo? in
             let owner = app.processIdentifier
             guard pid == nil || pid == owner, owners?.contains(owner) ?? (app.activationPolicy == .regular) else { return nil }
             let name = app.localizedName ?? ""
             let bundle = app.bundleIdentifier
             guard matchesApplication(name, bundle) else { return nil }
-            return (owner, name, bundle, app.isHidden)
+            return AppInfo(pid: owner, name: name, bundle: bundle, hidden: app.isHidden)
         }
 
         // Finish each app's AX reads within its own budget. Only values leave the worker.
         let snapshots = readApps(apps) { app -> [WindowDetails] in
             let budget = AccessibilityReadBudget(duration: .milliseconds(150))
-            func read() -> [AccessibleWindow]? { Self.readAccessibleWindows(for: app.pid, budget: budget) }
-            // First contact with an app can time out. Retry a failed read once, never an empty list.
-            let windows = read() ?? read() ?? []
+            let windows = Self.readAccessibleWindows(for: app.pid, budget: budget, retryCannotComplete: true) ?? []
             return windows.compactMap { window in
                 guard let id = window.id, id != 0, ids?.contains(id) != false else { return nil }
                 let minimized = window.minimizedState
-                guard includeOtherSpaces || order[id] != nil || app.hidden || minimized == true || id == focused else { return nil }
+                let requiresInactiveSpace = order[id] == nil && !app.hidden && minimized != true && id != focused && ids == nil
+                guard !requiresInactiveSpace || includeInactive else { return nil }
                 return WindowDetails(
-                    id: id, minimized: minimized, frame: window.frame,
+                    id: id, requiresInactiveSpace: requiresInactiveSpace, minimized: minimized, frame: window.frame,
                     title: window.title, fullscreen: window.fullscreenState)
             }
         }
@@ -100,12 +107,12 @@ extension Desktop {
                 let onScreen = order[id] != nil
                 let location = spaces?.location(of: id)
                 let other = !onScreen && location?.inactive == true
-                if window == nil {
+                if let window {
+                    guard other ? includeOtherSpaces : !window.requiresInactiveSpace else { return }
+                } else {
                     guard other else { return }
                     if !app.hidden, spaces?.isWindowOrderedIn(id) == false { return }
                 }
-                guard !other || includeOtherSpaces else { return }
-                guard onScreen || app.hidden || minimized == true || other || id == focused || ids != nil else { return }
                 let frame = window?.frame ?? fallback?.frame
                 rows.append(
                     WindowInfo(

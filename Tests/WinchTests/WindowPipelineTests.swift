@@ -1,3 +1,4 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 import Testing
@@ -114,6 +115,23 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     try check([8, 7], output: ["[\(object)]"], status: 1)
     try check([8], output: [], status: 1)
     try check([], output: ["[]"], status: 0)
+}
+
+@Test func discoveryRetriesOnlyCannotCompleteOnce() {
+    func check(_ first: AXError, retry: Bool = true, then second: AXError = .noValue, calls: Int, empty: Bool) {
+        var attempts = 0
+        let windows = Desktop.readWindowList(budget: nil, retryCannotComplete: retry) { _ in
+            attempts += 1
+            return attempts == 1 ? first : second
+        }
+        #expect(attempts == calls)
+        #expect(empty ? windows?.isEmpty == true : windows == nil)
+    }
+    check(.cannotComplete, calls: 2, empty: true)
+    check(.cannotComplete, then: .cannotComplete, calls: 2, empty: false)
+    check(.cannotComplete, retry: false, calls: 1, empty: false)
+    check(.attributeUnsupported, calls: 1, empty: false)
+    check(.noValue, calls: 1, empty: true)
 }
 
 @Test func appReadsKeepEmptyResultsInRequestOrder() {
