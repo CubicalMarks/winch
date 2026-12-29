@@ -98,12 +98,18 @@ private let configFile = URL(fileURLWithPath: "/sample/hotkeys.conf")
     #expect(presses.keyUp(bound.keyCode) == .pass)
 }
 
-@Test func pausingPassesKeysThroughAndForgetsHeldShortcuts() {
+@Test func reloadKeepsHeldShortcutsCapturedUntilReleaseAndPauseClearsThem() {
     let key = Hotkey(keyCode: CGKeyCode(kVK_Tab), modifiers: .maskAlternate)
     var presses = HotkeyPresses(bindings: [key: "switch"])
     #expect(presses.keyDown(key, isRepeat: false) == .run("switch"))
+    presses.bindings = [key: "switch"]
+    #expect(presses.keyDown(key, isRepeat: true) == .run("switch"))
     presses.bindings = [key: "new"]
-    #expect(presses.keyDown(key, isRepeat: true) == .pass)
+    #expect(presses.keyDown(key, isRepeat: true) == .consume)
+    presses.bindings = [:]
+    #expect(presses.keyDown(key, isRepeat: true) == .consume)
+    #expect(presses.keyUp(key.keyCode) == .consume)
+    presses.bindings = [key: "new"]
     #expect(presses.keyDown(key, isRepeat: false) == .run("new"))
     presses.paused = true
     presses.bindings = [key: "switch"]

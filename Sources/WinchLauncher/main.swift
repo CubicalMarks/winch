@@ -20,7 +20,7 @@ func launch() async {
     }
 
     if CommandLine.arguments.dropFirst() == ["-check-updates"] {
-        let delegate = UpdateDelegate { Task { await openSetup() } }
+        let delegate = UpdateDelegate()
         NSApplication.shared.delegate = delegate
         withExtendedLifetime(delegate) { UpdateDialog.run() }
         return

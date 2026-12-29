@@ -129,6 +129,7 @@ final class HotkeyMenu: NSObject {
                 status.button?.image = .winchHook()
                 let menu = NSMenu()
                 menu.autoenablesItems = false
+                menu.addItem(.sectionHeader(title: "Winch"))
                 menu.addItem(menuItem("Edit Shortcuts…", "keyboard", #selector(edit)))
                 menu.addItem(reloadItem)
                 menu.addItem(.separator())

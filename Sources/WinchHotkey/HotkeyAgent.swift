@@ -126,8 +126,8 @@ enum HotkeyAgent {
         print(paused ? "Shortcuts paused." : "Shortcuts resumed.")
     }
 
-    static func reload(restart: Bool = false, onRequest: ((String?) -> Void)? = nil) throws {
-        let config = try validate(file)
+    static func reload(validated: HotkeyConfiguration? = nil, restart: Bool = false, onRequest: ((String?) -> Void)? = nil) throws {
+        let config = try validated ?? validate(file)
         if !restart, [.active, .paused].contains(try status(acceptLegacy: false)) {
             try request(reloadRequested, revision: config.revision, onRequest: onRequest)
             if onRequest == nil { print("Reloaded \(config.bindings.count) shortcuts.") }
@@ -150,8 +150,10 @@ enum HotkeyAgent {
     static func status(acceptLegacy: Bool = true) throws -> Status {
         guard let listing = try launchctl(["list"]) else { throw HotkeyError("Could not query launchd.") }
         return status(listing: listing) { pid in
-            let marker = "\(home)/.local/state/winch/listener.pid"
-            let ready = try? String(contentsOfFile: marker, encoding: .utf8)
+            let job = try? settings(for: file)
+            let directory = URL(fileURLWithPath: job?.plist["WorkingDirectory"] as? String ?? "/", isDirectory: true)
+            let marker = job?.environment["WINCH_READY_FILE"] ?? "\(home)/.local/state/winch/listener.pid"
+            let ready = try? String(contentsOf: URL(fileURLWithPath: marker, relativeTo: directory), encoding: .utf8)
             return listenerStatus(pid: pid, marker: ready, acceptLegacy: acceptLegacy)
         }
     }

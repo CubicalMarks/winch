@@ -199,6 +199,8 @@ assert plist["ProgramArguments"] == [str(bundle / "Contents/MacOS/winch-hotkey")
 assert plist["EnvironmentVariables"]["PATH"].split(":")[0] == str(bundle / "Contents/MacOS")
 plist["ProgramArguments"] += ["-config", str(config)]
 plist["EnvironmentVariables"]["CUSTOM"] = "preserved"
+marker = home / "custom listener.pid"
+plist["EnvironmentVariables"]["WINCH_READY_FILE"] = str(marker)
 agent.write_bytes(plistlib.dumps(plist))
 # Neither a failed unload nor a failed replacement should lose the working job.
 previous = agent.read_bytes()
@@ -221,7 +223,8 @@ for failure in ("fail-bootout", "fail-bootstrap"):
     else:
         flag.unlink()
 # Changes to the menu and shortcuts leave the running listener and its plist intact.
-(home / ".local/state/winch/listener.pid").write_text("2147483646 active")
+marker.write_text("2147483646 paused")
+assert subprocess.check_output([listener, "-status"]).strip() == b"paused"
 preferences = home / ".config/winch/winch.conf"
 assert not preferences.exists() and subprocess.check_output([listener, "-menu"]).strip() == b"hide"
 preferences.write_text("# Winch\nother = value\n")

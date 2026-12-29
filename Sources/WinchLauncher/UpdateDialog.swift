@@ -2,12 +2,8 @@ import SwiftUI
 
 // Finder sends a reopen event when the updater already owns the app process.
 final class UpdateDelegate: NSObject, NSApplicationDelegate {
-    let openSetup: () -> Void
-
-    init(openSetup: @escaping () -> Void) { self.openSetup = openSetup }
-
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openSetup()
+        Task { await openSetup() }
         return false
     }
 }

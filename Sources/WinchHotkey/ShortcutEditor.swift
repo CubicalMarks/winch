@@ -318,7 +318,7 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Discard Changes")
         switch alert.runModal() {
-        case .alertFirstButtonReturn: return save()
+        case .alertFirstButtonReturn: return save() != nil
         case .alertThirdButtonReturn: return true
         default: return false
         }
@@ -328,17 +328,18 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
 
     // Shell validation pumps the main run loop. SwiftUI can read the document
     // during validation, so publish only the completed mutation.
-    private func updateDocument(_ change: (inout ShortcutFile) throws -> Void) rethrows {
+    private func updateDocument<T>(_ change: (inout ShortcutFile) throws -> T) rethrows -> T {
         var updated = document
-        try change(&updated)
+        let result = try change(&updated)
         document = updated
+        return result
     }
 
     @objc func saveAndReload() {
-        guard draft == nil, reloadAvailable, save() else { return }
+        guard draft == nil, reloadAvailable, let config = save() else { return }
         do {
-            guard Self.canReload(document.file) else { throw HotkeyError("The login agent no longer uses this file.") }
-            try HotkeyAgent.reload(onRequest: awaitReload)
+            guard Self.canReload(config.file) else { throw HotkeyError("The login agent no longer uses this file.") }
+            try HotkeyAgent.reload(validated: config, onRequest: awaitReload)
         } catch {
             NSAlert(error: error).runModal()
         }
@@ -368,15 +369,15 @@ final class ShortcutEditor: NSObject, NSApplicationDelegate, NSWindowDelegate, N
     }
 
     @discardableResult
-    func save() -> Bool {
+    func save() -> HotkeyConfiguration? {
         do {
-            try updateDocument { try $0.save() }
+            let config = try updateDocument { try $0.save() }
             pendingReload = nil
             message = "Saved"
-            return true
+            return config
         } catch {
             NSAlert(error: error).runModal()
-            return false
+            return nil
         }
     }
 }

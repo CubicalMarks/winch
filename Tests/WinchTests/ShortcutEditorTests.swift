@@ -65,7 +65,8 @@ import Testing
     #expect(!doc.changed)
     doc.lines[3].toggle()
     doc.append("shift - c : true")
-    try doc.save()
+    let saved = try doc.save()
+    #expect(try HotkeyConfiguration.load(explicitPath: file.path, expectedRevision: saved.revision).bindings == saved.bindings)
     #expect(!doc.changed)
     #expect(try link.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true)
     let expected = "# Keep\r\n\r\n  cmd - a   : echo 'å:b #1'  \r\nctrl - b : true\r\nshift - c : true\r\n"

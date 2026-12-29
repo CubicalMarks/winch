@@ -11,9 +11,7 @@ struct HotkeyPresses {
         case run(String)
     }
 
-    var bindings: [Hotkey: String] {
-        didSet { consumedKeys.removeAll() }
-    }
+    var bindings: [Hotkey: String]
     var paused = false {
         didSet {
             consumedKeys.removeAll()
@@ -71,7 +69,9 @@ struct HotkeyPresses {
         guard !paused else { return .pass }
         if isRepeat {
             guard let original = consumedKeys[key.keyCode] else { return .pass }
-            return original.modifiers == key.modifiers ? .run(original.command) : .consume
+            // Keep the press captured through key-up, even if a reload changed its binding.
+            guard original.modifiers == key.modifiers, command(for: key) == original.command else { return .consume }
+            return .run(original.command)
         }
         guard let command = command(for: key) else {
             // A key release can be missed while the tap is disabled.
