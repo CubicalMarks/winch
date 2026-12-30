@@ -4,17 +4,18 @@
 
 ### Added
 
-- First-time shortcut setup enables **Track Window Focus** for `focus last`, `swap last` and switcher ordering. Upgrades preserve your settings. Toggle tracking in the hook menu or with `winch-hotkey -track-focus on|off`.
-- Use the [menu bar hook](docs/winch-hotkey.md#menu-bar) to edit, reload or pause shortcuts, open Winch setup and check for updates in a native dialog. First-time setup shows the hook when you start shortcuts. Upgrades keep your preference.
+- Use the [menu bar hook](docs/winch-hotkey.md#menu-bar) to edit, reload or pause shortcuts, open Winch setup or quit until next login. First-time setup shows the hook when you start shortcuts. Upgrades keep your preference.
+- **Track Window Focus** includes clicks and macOS app switches in the history used by `focus last`, `swap last` and the switcher. First-time setup enables it by default. Toggle it in the hook menu, run `winch-hotkey -track-focus on|off` or set `track-focus` in `winch.conf`.
 - Show or hide the hook with `winch-hotkey -menu show` or `-menu hide`. Use `winch-hotkey -pause` and `-resume` even when the hook is hidden.
 - Choose **Swap**, **Edit aliases** or **Focus alias** in the shortcut editor.
-- Click the version in the hook menu or choose **About Winch** in the shortcut editor to see the installed version, open documentation or check for updates. Winch only checks when you ask.
+- Click the version in the hook menu or choose **About Winch** in the shortcut editor to open documentation, review release notes or install updates in a native dialog. Winch only checks when you ask.
 - Enable [zsh completion](README.md#zsh-completion) during setup for `winch`, `winch-hotkey` and `winch-switch`. Tab also completes window aliases.
 - Check another shortcut file with `winch-hotkey -check PATH`.
 - Use `make dev` for a local debug build.
 
 ### Changed
 
+- On **macOS 27.3 and later**, `winch move desktop` no longer needs a clear title bar. On a single display or with shared Spaces, longer moves and undo can jump across full-screen Spaces using **Switch to Desktop N**. Winch can temporarily enable default shortcuts. Disabled custom shortcuts stay off.
 - `winch-hotkey -reload` and **Save & Reload** now confirm when the running listener applies your shortcuts. Invalid bindings leave the previous shortcuts active. Use `winch-hotkey -restart` for a full restart.
 - In the shortcut editor, click once to select a shortcut and double-click to edit it.
 
@@ -35,7 +36,7 @@
 
 - Command options now require a single dash. Update scripts and shortcuts that use `--step`, `--force`, `--anchor`, `--cycle`, `--smart`, `--gap` or any double-dash switcher option. For example, change `winch-switch --hold=cmd` to `winch-switch -hold=cmd`.
 - All three tools accept `--help` and now also `--version`.
-- On **macOS 27.3 and later**, `winch move desktop` works only on the focused window. Keep Control–Left and Control–Right enabled in Mission Control. Longer moves and undo can jump directly using Switch to Desktop N. Winch temporarily enables only default bindings.
+- On **macOS 27.3 and later**, `winch move desktop` works only on the focused window. Keep Control–Left and Control–Right enabled in Mission Control. Winch needs a clear title bar. Numbered moves cannot cross full-screen Spaces.
 - `winch list`, `find` and `inspect` read windows from several apps in parallel. See the [performance guide](docs/performance.md) to run the benchmarks locally.
 
 ### Fixed
