@@ -1,10 +1,10 @@
 # winch-hotkey
 
-The [Winch installer](../README.md#install) includes `winch-hotkey`, a global macOS shortcut listener. Each shortcut runs a shell command to launch an app, run a script or call [Winch’s window commands](../README.md#use).
+The [Winch installer](../README.md#install) includes `winch-hotkey`. Bind global shortcuts to shell commands, scripts, apps or [Winch’s window commands](../README.md#use).
 
 ## Configuration
 
-The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps existing configurations. Starting the listener now and at login is a separate choice.
+Setup offers [default shortcuts](examples/hotkeys.conf), preserves existing configs and asks separately about starting now and at login.
 
 | Shortcut | Action |
 | --- | --- |
@@ -22,21 +22,21 @@ The installer offers the [default shortcuts](examples/hotkeys.conf) and keeps ex
 | Control–Option–Backspace | Undo the last window change |
 | Control–Option–Z | Toggle Zen. Press again to restore the other windows |
 
-In the switcher, hold Command or Option. **M** minimizes or restores the selected window, **H** hides or shows its app, **W** closes the window and **Q** quits the app. No extra bindings are needed.
+In the switcher, hold Command or Option. **M** minimizes or restores, **H** hides or shows the app, **W** closes the window and **Q** quits the app. No extra bindings needed.
 
-Press **S** to search by app, title or alias, or **A** to edit aliases. Release the modifier before typing. In the alias editor, Return saves and Escape cancels. Both return to the picker. To edit another window, select it and press **Command–A** or **Option–A** with the original modifier.
+Press **S** to search by app, title or alias, or **A** to edit aliases. Release the modifier before typing. In the alias editor, Return saves and Escape cancels. Both return to the picker. To edit another window, select it and press **A** with the original modifier.
 
-To edit aliases directly on the focused window, add a shortcut such as `ctrl + cmd - a : winch alias -prompt`.
+For the focused window, bind `ctrl + cmd - a : winch alias -prompt`.
 
-Shift bindings use `winch-switch -reverse`. If Shift–Command–Tab already runs `winch focus last`, move it to Control–Command–Return or another shortcut first.
+Shift bindings use `winch-switch -reverse`. If Shift–Command–Tab runs `winch focus last`, rebind it first, e.g. to Control–Command–Return.
 
-Starter bindings use `-smooth` for snapping, centering, filling the display and undo. Remove it for instant changes. Arrow keys already move and resize instantly.
+Remove `-smooth` for instant snaps, centering, fill and undo. Arrow keys already move and resize instantly.
 
-**Fn–Control–Arrows override [macOS window tiling](https://support.apple.com/guide/mac-help/mchl9674d0b0/mac).** To keep native tiling, or if your keyboard handles Fn internally, replace `fn` with `shift` in the four resize bindings. If you use Control–Option for VoiceOver, remap those shortcuts before starting the listener.
+**Fn–Control–Arrows override [macOS window tiling](https://support.apple.com/guide/mac-help/mchl9674d0b0/mac).** To keep tiling or accommodate keyboards that handle Fn internally, replace `fn` with `shift` in all four resize bindings. Remap Control–Option before starting if you use it for VoiceOver.
 
-Create `$XDG_CONFIG_HOME/winch/hotkeys.conf` or, if `XDG_CONFIG_HOME` is empty or unset, `~/.config/winch/hotkeys.conf`. The first readable file wins. Winch checks the user config first, then `XDG_CONFIG_DIRS` in order (default `/etc/xdg`). It ignores relative XDG paths. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
+Winch checks `$XDG_CONFIG_HOME/winch/hotkeys.conf` (default `~/.config/winch/hotkeys.conf`), then `winch/hotkeys.conf` under each `XDG_CONFIG_DIRS` entry (default `/etc/xdg`). The first readable file wins. Relative XDG paths are ignored. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
 
-For manual setup, download the [default config](examples/hotkeys.conf) to `~/Downloads`, copy it as shown and customize the bindings. The copy preserves existing files.
+For manual setup, download the [default config](examples/hotkeys.conf) to `~/Downloads`. Copy it without overwriting existing files, then edit your bindings.
 
 ```sh
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/winch"
@@ -44,42 +44,42 @@ mkdir -p "$config_dir"
 cp -n "$HOME/Downloads/hotkeys.conf" "$config_dir/hotkeys.conf"
 ```
 
-Check bindings and shell syntax, then start the listener from your desktop session. Allow [window control](../README.md#window-control) and, if requested, Input Monitoring. Then start the listener again.
+From your desktop session, check bindings and shell syntax, then start the listener. Grant [window control](../README.md#window-control) and any requested Input Monitoring access, then restart.
 
 ```sh
 winch-hotkey -check
 winch-hotkey
 ```
 
-Use `-config PATH` to select a file explicitly and `-help` for usage. Stop the foreground listener with Control–C, and restart it after editing the config.
+Use `-config PATH` for a specific file or `-help` for usage. After edits, stop the foreground listener with Control–C and start it again.
 
-- Use `modifier + modifier - key : command` or `key : command`. Modifiers are `cmd`, `alt`, `ctrl`, `shift` and `fn`. Your keyboard must report Fn to macOS for `fn` to work. Keys include letters and digits (physical ANSI positions), arrows, function keys, `tab`, `space` and `return`. Hexadecimal keycodes also work, such as `0x30` for Tab.
-- Each matched press starts a command. Holding the shortcut repeats it at the macOS key-repeat rate. Config errors include the file and line number.
-- Commands run asynchronously with `/bin/sh -c`, inherit the listener's environment and working directory, and get empty stdin. Keep `winch` and `winch-switch` on the listener's `PATH` or use absolute executable paths.
+- Write `modifier + modifier - key : command` or `key : command`. Use `cmd`, `alt`, `ctrl`, `shift` or `fn` (if macOS receives Fn). Keys include letters and digits by physical ANSI position, arrows, function keys, `tab`, `space`, `return` and hex codes like `0x30` for Tab.
+- Each press runs a command. Holding repeats at the macOS rate. Errors identify the file and line.
+- Commands run asynchronously via `/bin/sh -c` with the listener’s environment, working directory and empty stdin. Keep `winch` and `winch-switch` on its `PATH` or use absolute paths.
 
 ## Edit shortcuts
 
-Choose **Edit shortcuts** in Winch.app or run `winch-hotkey -edit`. Each config opens in its own window. Reopening a config brings its window forward with unsaved edits intact.
+Choose **Edit shortcuts** in Winch.app or run `winch-hotkey -edit`. Each config has its own window. Reopening brings unsaved edits forward.
 
-Click a row to select it or double-click to edit. Use the switch to enable or disable a shortcut, or hover to duplicate or remove it. Enabling a conflicting shortcut offers to disable the other binding. Disabling adds `#`. Comments, blank lines and untouched bindings keep their formatting.
+Click to select, double-click to edit, or hover to duplicate or remove. The switch toggles a binding. Enabling a conflict offers to disable the other shortcut. Disabling adds `#`. Comments, blank lines and untouched bindings retain their formatting.
 
-Select with **↑** and **↓**, edit with **Return** and toggle with **Space**. Use **⌘N** to add, **⌘D** to duplicate and **⌘⌫** to remove. Edits stay in the editor until you save. Press **⌘F** to search, then **↓** to select the first result or **Return** to edit it.
+Select with **↑/↓**, edit with **Return**, toggle with **Space**. **⌘N** adds, **⌘D** duplicates and **⌘⌫** removes. **⌘F** searches, then **↓** selects the first result or **Return** edits it. Changes stay local until saved.
 
-New and duplicated shortcuts start recording automatically. Click an existing shortcut’s keycaps to record again. Keys light up as you press them. Release to accept. Escape, clicking elsewhere or switching away keeps the old binding. Recording requires Accessibility. To skip recording, copy a binding like `ctrl + alt - 1`, right-click the keycaps and choose **Paste Shortcut**.
+New and duplicated shortcuts record automatically. Click keycaps to re-record (requires Accessibility). Keys light up as you press them. Release to accept. Escape, clicking elsewhere or switching away cancels. Alternatively, copy a binding like `ctrl + alt - 1`, right-click the keycaps and choose **Paste Shortcut**.
 
-Adjust an action’s options to see the generated command. Choose **Shell command** to edit it directly. Commands the controls can’t reproduce exactly open in this mode.
+Changing options updates the generated command. **Shell command** lets you edit it directly and opens automatically for commands the controls can’t reproduce exactly.
 
-- **Swap** exchanges the focused window with the one in the chosen direction. **Last** uses the most recently focused other window still on screen. Enable **Smooth animation** to animate the swap.
-- **Edit aliases** opens the alias editor for the focused window (`winch alias -prompt`).
-- **Focus alias** takes a case-sensitive name such as `editor` (`winch focus -alias editor`). You can save the shortcut before assigning the alias. The shortcut persists across logins, but you need to assign the name again each session.
+- **Swap** exchanges windows in the chosen direction. **Last** uses the previous visible window. **Smooth animation** animates the swap.
+- **Edit aliases** names the focused window (`winch alias -prompt`).
+- **Focus alias** accepts a case-sensitive name like `editor` (`winch focus -alias editor`). Save the shortcut even before assigning the alias. Only the shortcut persists across logins.
 
-Use **Tools → Key Inspector** to try a key combination without assigning it.
+Try combinations without assigning them in **Tools → Key Inspector**.
 
-**Save** (⌘S) requires an enabled shortcut and checks for duplicates, shell syntax errors and external edits before replacing the file. **Save & Reload** (⇧⌘S) also reloads bindings in the login listener using this executable and config. The editor shows **Shortcuts reloaded** once the listener applies the bindings. **Reload unconfirmed** means no reply arrived within five seconds. Restart foreground listeners manually.
+**Save** (⌘S) requires an enabled shortcut and checks for duplicates, shell syntax errors and external edits. **Save & Reload** (⇧⌘S) also updates the login listener using this executable and config. **Shortcuts reloaded** confirms success. **Reload unconfirmed** means no reply within five seconds. Restart foreground listeners manually.
 
-Choose **2** in `winch-manage` or run `winch-hotkey -edit-cli` to open the config in `$EDITOR`. If it’s unset or blank, Winch tries `$VISUAL`, then `vi`. After saving, choose **Reload shortcuts** or run `winch-hotkey -reload` to check and apply the file.
+Option **2** in `winch-manage` or `winch-hotkey -edit-cli` opens `$EDITOR`, falling back to `$VISUAL` then `vi` for blank or unset values. After saving, choose **Reload shortcuts** or run `winch-hotkey -reload` to validate and apply.
 
-Both editors use the installed login agent’s file or fall back to the shell’s XDG search path. To override it, specify a path.
+Both editors use the login agent’s file, falling back to the shell’s XDG search path. Override with `-config PATH`.
 
 ```sh
 winch-hotkey -edit -config ./hotkeys.conf
@@ -88,24 +88,26 @@ winch-hotkey -edit-cli -config ./hotkeys.conf
 
 ## Identify a shortcut
 
-- `winch-hotkey -watch` opens the key inspector. Hold modifiers to see them light up, then press a key. The shortcut stays visible after release. Click the copy button for the binding. A checkmark confirms it. Clicking away pauses inspection.
+- `winch-hotkey -watch` opens the key inspector. Modifiers light up and the shortcut stays visible after release. Click the copy button for the binding. A checkmark confirms it. Clicking away pauses inspection.
 
   ![Key inspector showing Shift–Command–Tab as 0x30 and shift + cmd - tab.](../website/key-inspector.png)
 
-- Run `winch-hotkey -watch-cli` directly in a focused local terminal. A click ends the test. After a window switch, the next key passes through and ends the test.
+- Run `winch-hotkey -watch-cli` in a focused local terminal. Clicking ends the test. After switching windows, the next key passes through and ends it.
 
-Both modes require Accessibility and intercept shortcuts while focused. They print the physical key code and binding to stdout, separated by a tab. Copy the second column into your config and add a command.
+Both require Accessibility, intercept shortcuts while focused and print the physical key code and binding to stdout, separated by a tab. Copy column two into your config and add a command.
 
 ```text
 0x30	tab
 0x0A	cmd - 0x0A
 ```
 
-Press Escape to finish. Control–C also exits in terminal mode. Watch mode ignores repeats and runs no commands. Some system shortcuts may be reserved by macOS.
+Escape exits either mode. Control–C also exits terminal mode. Neither runs commands or repeats keys. macOS reserves some shortcuts.
 
 ## Menu bar
 
-Starting shortcuts during first-time interactive setup shows the Winch hook in the menu bar. Upgrades and repeat setup preserve your preference. Choose **4** in Winch.app or `winch-manage` to show or hide it.
+Starting shortcuts during first setup shows the hook unless `winch.conf` already exists. Upgrades and repeat setup preserve your preference. Option **4** in Winch.app or `winch-manage` toggles it.
+
+<img src="../website/hook.png" width="188" alt="Winch menu bar hook with shortcut controls and Track Window Focus enabled.">
 
 ```sh
 winch-hotkey -menu show
@@ -113,25 +115,25 @@ winch-hotkey -menu hide
 winch-hotkey -menu       # prints show or hide
 ```
 
-The setting takes effect immediately if the listener is running, or at its next start. Winch saves `menubar = true` or `menubar = false` in the agent’s `$XDG_CONFIG_HOME/winch/winch.conf` (default `~/.config/winch/winch.conf`). If you edit it by hand, run `winch-hotkey -reload`.
+Changes apply immediately or when the listener starts. The agent stores `menubar = true` or `menubar = false` in `$XDG_CONFIG_HOME/winch/winch.conf` (default `~/.config/winch/winch.conf`). Run `winch-hotkey -reload` after manual edits.
 
-- **Pause Shortcuts** lets keys pass through to other apps. Choose **Resume Shortcuts** to listen again. A dimmed hook means shortcuts are paused or unavailable.
-- **Hide Menu Bar Icon** leaves shortcuts active, resuming them if paused.
-- **Quit Winch** stops the listener until next login. To start sooner, open **Manage startup** in Winch.app. Standalone commands still work.
+- **Pause Shortcuts** passes keys to apps until you choose **Resume Shortcuts**, hide the hook or restart. A dimmed hook means paused or unavailable.
+- **Hide Menu Bar Icon** keeps shortcuts active.
+- **Quit Winch** stops shortcuts until next login. Restart sooner via **Manage startup** in Winch.app. Standalone commands still work.
 
-You can also run `winch-hotkey -pause` and `winch-hotkey -resume` without the icon. Pausing clears held shortcuts and leaves running commands alone. A restart resumes shortcuts.
+`winch-hotkey -pause` and `-resume` work even without the icon. Pausing clears held shortcuts but leaves commands running.
 
-Click the Winch version at the top of the hook menu or choose **About Winch** in the shortcut editor’s app menu. The window shows the installed version and links to the website, documentation and GitHub.
+Click the version in the hook menu or choose **About Winch** in the editor for version details and links to the website, docs and GitHub.
 
-With Winch.app, choose **Check for Updates…** in the hook menu or the About window to check for a release. The same window shows the result, release notes and an option to install a newer version. Opening About alone never checks for updates. **Manage Winch** opens Terminal and uses the same installer.
+With Winch.app, **Check for Updates…** in either place shows release notes and available updates to install. Opening About alone never checks. **Manage Winch** uses the same installer in Terminal.
 
-The hook shows an arrow during reload, then a checkmark or warning.
+During reload, the hook shows an arrow, then a checkmark or warning.
 
 ## Focus tracking
 
-Starting shortcuts during first-time setup enables **Track Window Focus** unless you already have a `winch.conf`. Upgrades and repeat setup preserve your settings.
+First-time shortcut setup also enables **Track Window Focus** unless `winch.conf` exists. Upgrades and repeat setup preserve it.
 
-Tracking includes mouse clicks and macOS app switches in the history used by `winch focus last`, `winch swap last` and the switcher. Toggle it in the hook menu or from Terminal.
+Tracking adds clicks and macOS app switches to the history for `winch focus last`, `winch swap last` and the switcher. Toggle it from the hook or Terminal.
 
 ```sh
 winch-hotkey -track-focus on
@@ -139,46 +141,76 @@ winch-hotkey -track-focus off
 winch-hotkey -track-focus       # prints on or off
 ```
 
-The login listener applies changes immediately, even when the hook is hidden. If you edit `track_focus` in `winch.conf` by hand, set it to `true` or `false` and run `winch-hotkey -reload`.
+The login listener updates immediately, even with the hook hidden. After editing `track_focus` (`true` or `false`) in `winch.conf`, run `winch-hotkey -reload`.
 
-If you started `winch-hotkey` in the foreground, restart it after changing this setting, including with `-track-focus`.
+Restart foreground listeners after any change, including `-track-focus`.
 
-Pausing shortcuts leaves tracking active. Winch listens for Accessibility notifications from the active app. Apps that omit them may miss a switch.
+Tracking continues while paused. Winch may miss switches if the active app omits Accessibility notifications.
 
 ## Start at login with launchd
 
-If you enabled startup during installation, skip manual setup. The installer checks bindings before loading the agent. If Winch needs access, setup opens System Settings. After granting access, press **Return** in Terminal to restart the listener and check its status. If access is still missing, press **Return** to retry or enter **n** to finish. You can retry later under **Check permissions** in Winch.app. The agent is associated with Winch.app and searches its bundled tools first, even without command links.
+Enable shortcuts at login during setup or in **Manage startup** in Winch.app. Setup validates bindings and opens System Settings for missing permissions. Press **Return** in Terminal to restart and verify, or **n** to finish. Retry with **Return** or **Check permissions** later.
 
-The LaunchAgent starts at login with the `Interactive` process type for keyboard handling. With `KeepAlive`, launchd restarts it after any exit, including `pkill`, at most once every 10 seconds. Stop it with **Manage startup** in Winch.app or `launchctl bootout`. Setup preserves existing plists. The menu and live reload require the agent’s `WINCH_READY_FILE` setting. To adopt these settings after updating an older installation, back up any custom plist, then remove and re-enable the agent in **Manage startup**.
+Reload shortcuts from `winch-manage` or Terminal.
 
-If bindings are missing, empty or invalid at startup, the agent checks once a second and retries validation when the file or contents change. If the shell validator can’t start or a signal interrupts it, the agent logs once and retries every 10 seconds even without edits. For missing or revoked Accessibility or Input Monitoring access, it waits and reads the latest config when access returns. You can close setup while it waits. Active listeners keep their bindings until reload or restart.
+```sh
+winch-hotkey -reload
+```
 
-After checking your bindings, download the [example plist](examples/io.github.cubicalmarks.winch-hotkey.plist). Replace every `/Users/yourname` with your home directory and save the file as `~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist`. For a bundled install, set the first `ProgramArguments` entry to the full path to `Winch.app/Contents/MacOS/winch-hotkey` in your installation, prepend that executable’s directory to the agent’s `PATH` and add the string `io.github.cubicalmarks.winch-hotkey` under `AssociatedBundleIdentifiers`. If you use a custom config directory, add `XDG_CONFIG_HOME` to the plist’s `EnvironmentVariables`.
+Live reload preserves pause state and keeps existing shortcuts if validation fails. Both wait up to five seconds for confirmation. The command exits nonzero on failure or timeout. Older listeners report a restart request instead. Updates use `winch-hotkey -restart` to load the new executable.
 
-Stop any foreground listener with Control–C, then load the agent from your logged-in desktop.
+<details>
+<summary>Listener status and troubleshooting</summary>
+<div>
+
+Run `winch-hotkey -status` to check the login listener.
+
+- `active` means ready, `paused` means suspended and `starting` awaits confirmation.
+- `unloaded` means unregistered and `stopped` means no process.
+- `waiting-config` checks missing, empty or invalid configs every second and revalidates changes. `winch-hotkey -config-path` locates even broken configs, using shell XDG settings without an agent.
+- `waiting-validator` logs once and retries every 10 seconds if the shell check can’t start or a signal interrupts it.
+- `waiting-permission` waits for Accessibility or Input Monitoring, then reads the latest config. You can close setup meanwhile.
+
+Active listeners keep bindings until reload or restart. Check `~/.local/state/winch/hotkey.log` for errors. At startup and hourly, Winch clears the log if it exceeds 128 KiB.
+
+</div>
+</details>
+
+<details>
+<summary>Startup behaviour and upgrades</summary>
+<div>
+
+Winch.app’s login agent uses `Interactive` for keyboard handling and searches its bundled tools first, even without links. `KeepAlive` restarts it after any exit (including `pkill`), at most once every 10 seconds. Stop it via **Manage startup** or `launchctl bootout`.
+
+Setup preserves existing plists. The hook and live reload require `WINCH_READY_FILE`. To upgrade an older agent, back up custom plists, then remove and re-enable it in **Manage startup**.
+
+</div>
+</details>
+
+<details>
+<summary>Set up launchd manually</summary>
+<div>
+
+Check your bindings, download the [example plist](examples/io.github.cubicalmarks.winch-hotkey.plist) and replace every `/Users/yourname` with your home directory. Save as `~/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist`.
+
+- For Winch.app, set the first entry in `ProgramArguments` to the absolute path of `Winch.app/Contents/MacOS/winch-hotkey`. Prepend its directory to `PATH` and add `io.github.cubicalmarks.winch-hotkey` to `AssociatedBundleIdentifiers`.
+- For a custom config directory, set `XDG_CONFIG_HOME` in `EnvironmentVariables`.
+
+Validate the executable, arguments and bindings with `winch-hotkey -check-agent PLIST`. Stop foreground listeners with Control–C, then load the agent from your desktop session.
 
 ```sh
 mkdir -p "$HOME/.local/state/winch"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist"
 ```
 
-`winch-hotkey -config-path` locates even a broken config, using the shell’s XDG settings if no login agent exists. Before registration, `winch-hotkey -check-agent PLIST` checks the executable, arguments and bindings.
+Unload with `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After plist edits, unload and bootstrap again.
 
-Run `winch-hotkey -status` to check the login listener. It prints `unloaded` when the job is unregistered, `stopped` when it has no process, `starting` while waiting for confirmation, `waiting-validator` while retrying the shell check, `waiting-config` or `waiting-permission` while the listener needs your attention, `paused` when suspended, and `active` when shortcuts are ready.
-
-Both `winch-manage` and `winch-hotkey -reload` wait up to five seconds for confirmation. The command exits nonzero on failure or timeout. The running listener keeps its pause state and retains the old bindings if validation fails. Updates use a full restart (`winch-hotkey -restart`) to load the new executable. Older listeners without live reload support report a restart request instead.
-
-```sh
-winch-hotkey -reload
-```
-
-Check `~/.local/state/winch/hotkey.log` for config or permission errors. At startup and hourly, the login agent clears the file if it exceeds 128 KiB and continues logging there.
-
-To unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After editing the plist, unload it and run the bootstrap command again.
+</div>
+</details>
 
 ## skhd compatibility
 
-`winch-hotkey` uses [skhd](https://github.com/asmvik/skhd#readme) syntax for ordinary key combinations bound to shell commands. Validate your skhd config before copying bindings.
+`winch-hotkey` supports ordinary [skhd](https://github.com/asmvik/skhd#readme) shell bindings. Validate your skhd config before copying them.
 
 ```sh
 winch-hotkey -check "${XDG_CONFIG_HOME:-$HOME/.config}/skhd/skhdrc"
@@ -186,7 +218,7 @@ winch-hotkey -check "${XDG_CONFIG_HOME:-$HOME/.config}/skhd/skhdrc"
 
 Convert modes, per-app bindings, and directives to plain bindings before migrating.
 
-Winch also works with skhd or any hotkey runner that launches shell commands. These example skhd bindings call the Winch executable directly.
+Any shortcut runner that launches shell commands can run Winch, including skhd.
 
 ```text
 ctrl + cmd - left    : ~/.local/bin/winch focus left
