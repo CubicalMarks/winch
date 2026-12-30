@@ -35,7 +35,7 @@
 
 - Command options now require a single dash. Update scripts and shortcuts that use `--step`, `--force`, `--anchor`, `--cycle`, `--smart`, `--gap` or any double-dash switcher option. For example, change `winch-switch --hold=cmd` to `winch-switch -hold=cmd`.
 - All three tools accept `--help` and now also `--version`.
-- On **macOS 27.3 and later**, `winch move desktop` works only on the focused window. Keep Control–Left and Control–Right enabled in Mission Control. Winch needs a clear title bar. Numbered moves cannot cross full-screen Spaces.
+- On **macOS 27.3 and later**, `winch move desktop` works only on the focused window. Keep Control–Left and Control–Right enabled in Mission Control. Longer moves and undo can jump directly using Switch to Desktop N. Winch temporarily enables only default bindings.
 - `winch list`, `find` and `inspect` read windows from several apps in parallel. See the [performance guide](docs/performance.md) to run the benchmarks locally.
 
 ### Fixed

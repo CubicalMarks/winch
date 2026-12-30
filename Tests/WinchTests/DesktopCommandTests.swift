@@ -1,4 +1,3 @@
-import Carbon
 import CoreGraphics
 import Darwin
 import Dispatch
@@ -129,12 +128,19 @@ import Testing
         let regular = [display(source, [10, 20, 30])]
         let destination = try Spaces.moveDestination(.restore(UInt64(target)), from: source, in: regular)
         #expect(try Spaces.shortcutRoute(from: source, to: destination, in: regular).map(\.id) == order.map(UInt64.init))
-        #expect(throws: WinchError.self) {
-            try Spaces.shortcutRoute(from: source, to: destination, in: [display(source, [10, 99, 30])])
-        }
+        let fullscreen = [display(source, [10, 99, 30])]
+        #expect(Spaces.numberedShortcut(for: destination, in: fullscreen) == (target == 30 ? 119 : 118))
+        #expect(throws: WinchError.self) { try Spaces.shortcutRoute(from: source, to: destination, in: fullscreen) }
     }
     let displays = [display(1, [1, 2]), display(10, [10, 99, 20])]
-    #expect(try Spaces.moveDestination(.selection(.next), from: 10, in: displays) == .init(id: 20, display: "second", steps: 2))
+    let next = try Spaces.moveDestination(.selection(.next), from: 10, in: displays)
+    #expect(next == .init(id: 20, display: "second", steps: 2))
+    #expect(Spaces.numberedShortcut(for: next, in: displays) == nil)
+    let many = [display(1, Array(1...17))]
+    for (number, expected) in [(2, nil), (16, UInt32(133)), (17, nil)] {
+        let target = try Spaces.moveDestination(.selection(.number(number)), from: 1, in: many)
+        #expect(Spaces.numberedShortcut(for: target, in: many) == expected)
+    }
     #expect(try Spaces.moveDestination(.selection(.previous), from: 10, in: displays).steps == 0)
     #expect(try Spaces.moveDestination(.selection(.number(3)), from: 10, in: displays).id == 20)
     #expect(throws: WinchError.self) { try Spaces.moveDestination(.selection(.number(2)), from: 10, in: displays) }
@@ -195,13 +201,49 @@ import Testing
     }
 }
 
+@Test func onlyDefaultDesktopBindingsCanBeTemporarilyEnabled() throws {
+    let third = DesktopShortcut.numbered(id: 120, key: 20, flags: .maskControl)
+    #expect(third.isDefaultNumbered)
+    #expect(DesktopShortcut.numbered(id: 127, key: 29, flags: .maskControl).isDefaultNumbered)
+    #expect(DesktopShortcut.numbered(id: 128, key: 18, flags: [.maskControl, .maskAlternate]).isDefaultNumbered)
+    #expect(!DesktopShortcut.numbered(id: 128, key: 18, flags: .maskControl).isDefaultNumbered)
+    #expect(!DesktopShortcut.numbered(id: 120, key: 13, flags: .maskCommand).isDefaultNumbered)
+    #expect(!DesktopShortcut.numbered(id: 120, key: 19, flags: .maskControl).isDefaultNumbered)
+    let events = try #require(third.keys())
+    #expect(events.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [20, 20])
+    #expect(events.map(\.flags) == [.maskControl, .maskControl])
+}
+
+@Test(arguments: [false, true], [false, true])
+func shortcutCleanupPreservesMoveResult(moveFails: Bool, cleanupFails: Bool) {
+    var writes: [Bool] = []
+    var warned = false
+    do {
+        try DesktopShortcut.temporarilyEnable(
+            set: {
+                writes.append($0)
+                return $0 || !cleanupFails
+            },
+            enabled: { writes.last == true }, warn: { warned = true },
+            perform: { (active) throws(WinchError) in
+                #expect(active)
+                if moveFails { throw WinchError.windowGone }
+            })
+        #expect(!moveFails)
+    } catch {
+        #expect(moveFails && error.message == WinchError.windowGone.message)
+    }
+    #expect(writes == [true, false])
+    #expect(warned == cleanupFails)
+}
+
 @Test func desktopShortcutRequiresControlAndSendsArrowFlags() throws {
     for next in [false, true] {
-        let shortcut = DesktopShortcut(next: next)
+        let shortcut = DesktopShortcut.adjacent(next: next)
         let code: CGKeyCode = next ? 124 : 123
-        #expect(shortcut.matches(key: code, flags: .maskControl))
-        #expect(!shortcut.matches(key: code, flags: [.maskControl, .maskShift]))
-        #expect(!shortcut.matches(key: 0, flags: .maskControl))
+        #expect(shortcut.matchesArrow(key: code, flags: .maskControl))
+        #expect(!shortcut.matchesArrow(key: code, flags: [.maskControl, .maskShift]))
+        #expect(!shortcut.matchesArrow(key: 0, flags: .maskControl))
         let events = try #require(shortcut.keys())
         #expect(events.map(\.type) == [.keyDown, .keyUp])
         #expect(events.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [Int64(code), Int64(code)])
@@ -210,11 +252,24 @@ import Testing
     }
 }
 
-@Test func desktopMoveRestoresOnlyHeldModifiersOnRelease() {
-    let arrow: CGEventFlags = [.maskControl, .maskNumericPad, .maskSecondaryFn]
-    let held = [kVK_Control, kVK_RightOption, kVK_Command]
-    #expect(DesktopShortcut.releaseFlags(arrow, isDown: held.contains) == [.maskControl, .maskAlternate, .maskCommand])
-    #expect(DesktopShortcut.releaseFlags(arrow, isDown: { _ in false }).isEmpty)
+@Test(arguments: [false, true])
+func dockCarryKeepsOriginalWindowAcrossStepsAndReleasesOnExit(fails: Bool) {
+    let window = WindowIdentity(pid: 100, id: 42, launchedAt: .distantPast)
+    let route = [2, 3].map { Spaces.Destination(id: UInt64($0), display: "Main", steps: 1) }
+    var messages: [String] = []
+    let carry = DockCarry { messages.append("\($0):\($1)") }
+    #expect(throws: WinchError.self) { try carry.move(window, from: 1, through: route, focused: nil) { _, _ in } }
+    #expect(messages.isEmpty)
+    do {
+        try carry.move(window, from: 1, through: route, focused: window) { (current, step) throws(WinchError) in
+            messages.append("\(current)->\(step.id)")
+            if fails && step.id == 3 { throw WinchError.windowGone }
+        }
+        #expect(!fails)
+    } catch {
+        #expect(fails)
+    }
+    #expect(messages == ["2:0", "1:42", "1->2", "2->3", "2:42"])
 }
 
 @Test func desktopShortcutPassesThroughWithoutLosingHeldArrow() throws {
@@ -222,7 +277,7 @@ import Testing
     let control = Hotkey(keyCode: 124, modifiers: .maskControl)
     var presses = HotkeyPresses(bindings: [held: "move", control: "other"])
     #expect(presses.keyDown(held, isRepeat: false) == .run("move"))
-    for event in try #require(DesktopShortcut(next: true).keys()) {
+    for event in try #require(DesktopShortcut.adjacent(next: true).keys()) {
         #expect(presses.decision(for: event, key: control, isRepeat: false) == .pass)
     }
     #expect(presses.keyDown(held, isRepeat: true) == .run("move"))

@@ -449,7 +449,7 @@ extension Spaces {
         var overlay: NSPanel?
         defer { overlay?.orderOut(nil) }
         if #available(macOS 27.3, *) {
-            try moveWithShortcut(identity, window: window, from: source, to: destination, in: displays, skyLight: skyLight, onMove: onMove)
+            try moveWithShortcut(identity, from: source, to: destination, in: displays, skyLight: skyLight, onMove: onMove)
         } else {
             // Start capture before the event permission check. Keep the snapshot stationary
             // across Spaces until the real window has moved and regained focus.
