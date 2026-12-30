@@ -267,14 +267,14 @@ summary:hover::after, details[open] summary::after { background: var(--lime); co
   summary::after { transition: transform .18s ease, background-color .18s ease }
   details[open] summary::after { transform: rotate(180deg) }
   @supports selector(details::details-content) and (transition-behavior: allow-discrete) {
-    details::details-content {
+    :is(#reference, #install) details::details-content {
       display: grid;
       grid-template-rows: 0fr;
       opacity: 0;
       transition: grid-template-rows .22s ease, opacity .18s ease, content-visibility .22s allow-discrete;
     }
-    details > div { min-height: 0; overflow: hidden }
-    details[open]::details-content { grid-template-rows: 1fr; opacity: 1 }
+    :is(#reference, #install) details > div { min-height: 0; overflow: hidden }
+    :is(#reference, #install) details[open]::details-content { grid-template-rows: 1fr; opacity: 1 }
   }
 }
 dl { display: grid; grid-template-columns: 2fr 3fr; gap: 22px 6%; margin: 6px 0 34px }

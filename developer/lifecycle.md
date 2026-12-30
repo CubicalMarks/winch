@@ -41,7 +41,7 @@ Private dependencies include `_AXUIElementGetWindow` (linked), the optional AppK
 
 The editor keeps raw lines, line endings and disabled bindings so users can repair files. It offers structured actions only for commands it can reproduce. Saving validates the complete file with the listener parser and shell syntax checker. The GUI claims one message port per resolved path. Comparing the symlink destination and original bytes detects external edits before atomic replacement. An unrelated writer can still race the final check and rename.
 
-Explicit `-config` wins. Direct listeners use their own XDG environment. Editors default to the installed agent's file when present. Agent validation resolves a relative config against its working directory and uses the job's XDG settings for discovery. Editing can target another installation. Reload requires the matching executable and validates before requesting restart. A restart request alone does not establish readiness.
+Explicit `-config` wins. Direct listeners use their own XDG environment. Editors default to the installed agent's file when present. Agent validation resolves a relative config against its working directory and uses the job's XDG settings for discovery. Editing can target another installation. Reload requires the matching executable and validates the bindings first. Active and paused listeners confirm the change in place. Older or unavailable listeners fall back to a restart. A restart request alone does not establish readiness.
 
 ## Bundle replacement (#76)
 

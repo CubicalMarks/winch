@@ -9,6 +9,7 @@
 - Show or hide the hook with `winch-hotkey -menu show` or `-menu hide`. Use `winch-hotkey -pause` and `-resume` even when the hook is hidden.
 - Choose **Swap**, **Edit aliases** or **Focus alias** in the shortcut editor.
 - Click the version in the hook menu or choose **About Winch** in the shortcut editor to see the installed version, open documentation or check for updates. Winch only checks when you ask.
+- Enable [zsh completion](README.md#zsh-completion) during setup for `winch`, `winch-hotkey` and `winch-switch`. Tab also completes window aliases.
 - Check another shortcut file with `winch-hotkey -check PATH`.
 - Use `make dev` for a local debug build.
 
@@ -19,7 +20,8 @@
 
 ### Fixed
 
-- The disk image artwork stays visible when Finder shows the path and status bars.
+- The disk image landscape fills the Finder window with or without the path and status bars.
+- The hook menu keeps the play icon beside **Resume Shortcuts** on macOS 27.
 
 ## 0.5.0 - 2026-12-29
 

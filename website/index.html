@@ -52,7 +52,7 @@
   </script>
   <link rel="icon" href="mark.png">
   <script src="theme.js?v=6008d136"></script>
-  <link rel="stylesheet" href="style.css?v=21ff7c94">
+  <link rel="stylesheet" href="style.css?v=2924411f">
   <script defer src="anchors.js?v=dc12dabb"></script>
   <script defer src="copy.js?v=51f8f8c8"></script>
   <script defer src="site.js?v=2cc76993"></script>
@@ -206,9 +206,7 @@
         </div>
         <div class="demo-intro">
           <h2>Make your own shortcuts.</h2>
-          <p>Record a shortcut and choose a Winch action or enter a shell command. Here, ⇧⌘M opens Messages.</p>
-          <p>Run <code>winch-hotkey -edit</code> or choose <strong>Edit shortcuts</strong> in Winch.app. Your bindings stay in a plain text file you can edit yourself.</p>
-          <a href="docs.html#edit-shortcuts">Explore the shortcut editor →</a>
+          <p>Choose <a href="docs.html#edit-shortcuts">Edit Shortcuts…</a> from the menu bar hook or run <code>winch-hotkey -edit</code>. Record a key combination and bind it to any shell command.</p>
         </div>
         <a class="screenshot" href="shortcut-editor.png" aria-label="View the full-size shortcut editor screenshot">
           <img src="shortcut-editor.png" width="1200" height="968" loading="lazy" alt="Shortcut editor with six bindings for focus, snapping and opening Messages.">
@@ -394,8 +392,12 @@
             <dt>winch-hotkey -edit</dt><dd>Open the <a href="docs.html#edit-shortcuts">shortcut editor</a> to record keys, configure Winch actions and bind shell commands.</dd>
             <dt>winch-hotkey -edit-cli</dt><dd>Open the same config in <code>$EDITOR</code>. Both editors accept <code>-config PATH</code>.</dd>
             <dt>winch-hotkey -watch</dt><dd>Test shortcuts in the inspector. Use <code>-watch-cli</code> in a focused terminal. Both intercept shortcuts until you press Escape or leave the active window.</dd>
-            <dt>winch-hotkey -check</dt><dd>Validate bindings and shell syntax in your <a href="docs.html#configuration">hotkey config</a>.</dd>
-            <dt>winch-hotkey</dt><dd>Run the shortcut listener in the foreground or use a <a href="docs.html#start-at-login-with-launchd">LaunchAgent</a> to start it automatically at login. Use <code>-config PATH</code> to load a specific file.</dd>
+            <dt>winch-hotkey -check [PATH]</dt><dd>Validate bindings and shell syntax in the <a href="docs.html#configuration">default config</a> or another file.</dd>
+            <dt>winch-hotkey -reload</dt><dd>Validate and reload shortcuts. Use <code>-restart</code> to restart the login listener.</dd>
+            <dt>winch-hotkey -pause</dt><dd>Pass keys through to apps. Use <code>-resume</code> to listen again.</dd>
+            <dt>winch-hotkey -menu show</dt><dd>Show the <a href="docs.html#menu-bar">menu bar hook</a>. Use <code>-menu hide</code> to hide it and keep shortcuts active.</dd>
+            <dt>winch-hotkey -track-focus on</dt><dd>Include clicks and app switches in <a href="docs.html#focus-tracking">focus history</a> for <code>focus last</code>, <code>swap last</code> and the switcher. First-time shortcut setup enables this by default.</dd>
+            <dt>winch-hotkey</dt><dd>Run in the foreground or <a href="docs.html#start-at-login-with-launchd">start at login</a>. Use <code>-config PATH</code> to load a specific file.</dd>
           </dl>
           <a class="screenshot" href="shortcut-editor.png" aria-label="View the full-size shortcut editor screenshot">
             <img src="shortcut-editor.png" width="1200" height="968" loading="lazy" alt="Shortcut editor with six bindings for focus, snapping and opening Messages.">
@@ -418,7 +420,7 @@
           <button hidden aria-live="polite">Copy</button>
           <pre><code>curl -fsSL https://github.com/CubicalMarks/winch/releases/latest/download/install.sh | sh</code></pre>
         </div>
-        <p>This installs Winch in <code>~/Applications</code>. Both methods offer optional command links in <code>~/.local/bin</code>. <a href="docs.html#install">Installation guide</a></p>
+        <p>This installs Winch in <code>~/Applications</code>. Both installers offer command links in <code>~/.local/bin</code> and <a href="docs.html#zsh-completion">zsh completion</a>. <a href="docs.html#install">Installation guide</a></p>
         <details>
           <summary>Build from source</summary>
           <div>
@@ -432,8 +434,6 @@ make install</code></pre>
             <p>To replace Winch.app with a signed local build, see <a href="https://github.com/CubicalMarks/winch/blob/main/developer/building.md#test-the-app-bundle-locally"><code>make install-app</code></a>.</p>
           </div>
         </details>
-        <h3>Manage Winch</h3>
-        <p>Open Winch.app or run <code>winch-manage</code> in Terminal to edit shortcuts, reload the listener or check for updates. Winch checks only when you ask. <a href="docs.html#manage-winch">App menu guide</a></p>
         <h3>Allow window control</h3>
         <p>Give your terminal <a href="docs.html#window-control">window control</a> in System Settings → Privacy &amp; Security. Run <code>winch snap left</code> to snap it to the left half of your display.</p>
         <h3>Set up shortcuts</h3>

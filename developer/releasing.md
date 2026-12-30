@@ -28,7 +28,7 @@ Run `make dmg-tools` once per checkout to install the pinned disk image tools in
 This preview uses the local ad-hoc app and does not contact Apple or GitHub.
 Check the icons, labels and drag target at normal and Retina resolutions.
 
-`scripts/DiskImage.swift` draws the background using the website landscape.
+`scripts/DiskImage.swift` draws the background using `scripts/dmg-landscape.png`.
 `scripts/build-dmg.py` positions the icons without scripting Finder. Leave
 the app’s extension visibility to Finder. Setting it on the app adds metadata
 that breaks strict code signature verification.
