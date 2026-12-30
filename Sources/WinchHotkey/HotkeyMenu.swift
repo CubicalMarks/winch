@@ -182,6 +182,10 @@ final class HotkeyMenu: NSObject {
         pause.isEnabled = listener != nil
         pause.title = listener == nil ? "Shortcuts Unavailable" : paused ? "Resume Shortcuts" : "Pause Shortcuts"
         pause.image = NSImage(systemSymbolName: paused ? "play.fill" : "pause.fill", accessibilityDescription: nil)
+        if #available(macOS 27, *) {
+            // NSMenuItem.ImageVisibility.visible (1) or .automatic (0) when building with the macOS 26 SDK.
+            pause.setValue(paused ? 1 : 0, forKey: "preferredImageVisibility")
+        }
         item.button?.appearsDisabled = paused || listener == nil
         item.button?.toolTip = paused ? "Winch — Shortcuts paused" : "Winch"
     }
