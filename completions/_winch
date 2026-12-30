@@ -1,5 +1,9 @@
 #compdef winch winch-hotkey winch-switch
 
+if (( CURRENT > 2 )) && [[ $words[2] == (-h|-help|--help|-version|--version|-request-preview-access) ]]; then
+  return 1
+fi
+
 case ${words[1]:t} in
   winch-hotkey)
     if (( CURRENT == 2 )); then
@@ -31,6 +35,9 @@ fi
 
 shift words
 (( CURRENT-- ))
+if (( CURRENT > 2 )) && [[ $words[2] == (-help|--help) || ( $words[2] == -h && $words[1] != geometry ) ]]; then
+  return 1
+fi
 local -a specs targets
 local state
 local directions='left right up down'

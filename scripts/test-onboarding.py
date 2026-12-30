@@ -143,12 +143,14 @@ log = install("--setup", {"Add ~/.local": "y", "Enable Tab": "y",
                           "Create these": "", "Start winch": "y"})
 assert 'export PATH="$PATH:$HOME/.local/bin"' in profile.read_text().splitlines(), log
 # Verify registration both with a fresh shell and with completion already initialized.
-for init in ("", "autoload -Uz compinit && compinit -D"):
+for init in ("", "autoload -Uz compinit && compinit -D && compdef _custom winch"):
     subprocess.run(["/bin/zsh", "-fc", init + """
+        expected=${_comps[winch]:-_winch}
         previous=($fpath)
         source "$HOME/.zshrc"
         [[ $fpath[1] == $previous[1] && $fpath[-1] == "$HOME/.local/share/zsh/site-functions" ]] || exit 1
-        for tool in winch winch-hotkey winch-switch; do
+        [[ ${_comps[winch]} == $expected ]] || exit 1
+        for tool in winch-hotkey winch-switch; do
             [[ ${_comps[$tool]} == _winch ]] || exit 1
         done
         autoload +X _winch
@@ -270,9 +272,10 @@ os.environ.update(SHELL="/bin/bash", HOME=str(stage / "bash"))
 install("--no-setup")
 bash_profile = stage / "bash/.bash_profile"
 assert not bash_profile.exists()
-bash_profile.write_text("# existing settings")
+other_path = 'export PATH="$HOME/work/.local/bin:$PATH"'
+bash_profile.write_text(other_path)
 install("--setup", {"Add ~/.local": "y", "Create these": "n"})
-assert bash_profile.read_text() == '# existing settings\nexport PATH="$PATH:$HOME/.local/bin"\n'
+assert bash_profile.read_text() == other_path + '\nexport PATH="$PATH:$HOME/.local/bin"\n'
 # Recognize equivalent PATH entries without evaluating the profile.
 bash_profile.write_text('export PATH=~/bin:~/.local/bin:$PATH')
 install("--setup", {"Create these": "n"})

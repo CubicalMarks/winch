@@ -74,11 +74,10 @@ ask() {
 }
 
 # Inspect common startup files without running user shell code.
-profile_has() {
+profile_lines() {
     for file in "$profile" "$login_profile"; do
-        if [ -f "$file" ] && grep -Eq "$1" "$file"; then return 0; fi
+        if [ -f "$file" ]; then sed 's/#.*//' "$file"; fi
     done
-    return 1
 }
 
 can_append() {
@@ -107,7 +106,9 @@ configure_path() {
     case ":${PATH}:" in *":$dest:"*) return ;; esac
     echo
     echo "Your shell needs ~/.local/bin on PATH to find Winch."
-    if profile_has '^[[:space:]]*(export[[:space:]]+)?(PATH|path)\+?=[^#]*/\.local/bin/?([:"[:space:])]|$)'; then
+    if profile_lines | sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(PATH|path)\+?=//p' |
+        tr ':()[:space:]' '\n' | sed -E 's/"//g; s|/$||' |
+        grep -Fxq -e "$dest" -e '~/.local/bin' -e '$HOME/.local/bin' -e '${HOME}/.local/bin'; then
         echo "Already configured. Open a new terminal to use winch."
         return
     fi
@@ -127,7 +128,7 @@ configure_path() {
 configure_completion() {
     case "${SHELL:-}" in */zsh) ;; *) return ;; esac
     points_to "$completion" "$resources/_winch" || return 0
-    if profile_has '^[[:space:]]*[^#[:space:]][^#]*(\.local/share/zsh/site-functions|_winch[[:space:]]+winch)'; then
+    if profile_lines | grep -Eq '(\.local/share/zsh/site-functions|_winch[[:space:]]+winch)'; then
         return
     fi
     if ! can_append; then
@@ -142,7 +143,7 @@ configure_completion() {
 if [[ -r "$HOME/.local/share/zsh/site-functions/_winch" ]]; then
     fpath+=("$HOME/.local/share/zsh/site-functions")
     if (( $+functions[compdef] )); then
-        autoload -Uz _winch && compdef _winch winch winch-hotkey winch-switch
+        autoload -Uz _winch && compdef -n _winch winch winch-hotkey winch-switch
     else
         autoload -Uz compinit && compinit
     fi

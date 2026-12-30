@@ -43,6 +43,18 @@ ln -s missing "$link"
 install_tools
 test "$(readlink "$link")" = missing
 
+# Standalone options must stop completion before asking zsh for more flags.
+/bin/zsh -fc '
+    _arguments() { exit 1 }
+    words=(winch-switch -request-preview-access "")
+    CURRENT=3
+    source "$1"
+    words=(winch swap -help "")
+    CURRENT=4
+    source "$1"
+    exit 0
+' test "$contents/Resources/_winch"
+
 for key in CFBundleVersion CFBundleShortVersionString; do
     test "$(plutil -extract "$key" raw "$contents/Info.plist")" = "$version"
 done
