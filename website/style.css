@@ -455,7 +455,7 @@ footer .brand { font-size: 24px }
 #selection { text-align: center; font: clamp(12px, 3cqw, 15px)/1.4 var(--mono) }
 .shell { --tile: #b6ceb4; --picture: repeating-linear-gradient(#174632 0 4px, transparent 4px 11px) }
 .paper { --tile: #e5ebd9; --picture: repeating-linear-gradient(#57745f66 0 2px, transparent 2px 9px) }
-.web { --tile: var(--paper); --picture: url(winch-terminal-hauler.png) center / contain no-repeat }
+.web { --tile: var(--paper); --picture: url(winch-terminal-hauler-864.png) center / contain no-repeat }
 .files { --tile: #ccdcca; --picture: repeating-linear-gradient(90deg, #6b9477 0 23%, transparent 23% 33%) }
 .editor {
   --tile: #d7e4cf;

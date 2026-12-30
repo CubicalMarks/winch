@@ -51,8 +51,9 @@
   }
   </script>
   <link rel="icon" href="mark.png">
+  <link rel="preload" as="image" href="landscape.png" fetchpriority="high">
   <script src="theme.js?v=6008d136"></script>
-  <link rel="stylesheet" href="style.css?v=2924411f">
+  <link rel="stylesheet" href="style.css?v=4ceffc0d">
   <script defer src="anchors.js?v=dc12dabb"></script>
   <script defer src="copy.js?v=51f8f8c8"></script>
   <script defer src="site.js?v=2cc76993"></script>
@@ -84,7 +85,10 @@
         </div>
       </div>
       <div class="scene">
-        <img src="winch-terminal-hauler.png" width="2172" height="724" alt="A smiling pixel-art winch pulls a terminal window into line with two others.">
+        <img src="winch-terminal-hauler.png"
+             srcset="winch-terminal-hauler-864.png 864w, winch-terminal-hauler-1320.png 1320w, winch-terminal-hauler.png 2172w"
+             sizes="(max-width: 640px) 98vw, (max-width: 800px) 86vw, min(72vw, 1100px)"
+             width="2172" height="724" alt="A smiling pixel-art winch pulls a terminal window into line with two others.">
       </div>
     </div>
     <section id="commands">
