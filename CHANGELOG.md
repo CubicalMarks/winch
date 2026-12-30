@@ -4,6 +4,7 @@
 
 ### Added
 
+- Choose **Track Window Focus** in the hook menu or run `winch-hotkey -track-focus on` to include mouse clicks and macOS app switches in `focus last`, `swap last` and switcher ordering. Tracking is off by default.
 - Use the [menu bar hook](docs/winch-hotkey.md#menu-bar) to edit, reload or pause shortcuts, open Winch setup and check for updates in a native dialog. First-time setup shows the hook when you start shortcuts. Upgrades keep your preference.
 - Show or hide the hook with `winch-hotkey -menu show` or `-menu hide`. Use `winch-hotkey -pause` and `-resume` even when the hook is hidden.
 - Choose **Swap**, **Edit aliases** or **Focus alias** in the shortcut editor.

@@ -309,6 +309,13 @@ returns to the most recent other window focused by
 .Nm Cm focus
 or
 .Sy winch-switch .
+To include mouse clicks and macOS app switches, choose
+.Sy Track Window Focus
+in the hook menu or run
+.Cm winch-hotkey Fl track-focus Cm on .
+Use
+.Cm off
+to disable tracking or omit the argument to print the setting.
 Winch switches Spaces if needed.
 It skips minimized windows and hidden applications until you restore or
 unhide them.

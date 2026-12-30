@@ -14,7 +14,9 @@ import Testing
         history.recordFocus(from: source, to: destination)
     }
     history.focusStackTraversal = .init(direction: .right, entryID: 39, focusedID: 40)
-    history.recordFocus(from: windows[40], to: windows[20])
+    history.observeFocus(windows[40])
+    #expect(history.focusStackTraversal != nil)
+    history.observeFocus(windows[20])
     #expect(history.focusStackTraversal == nil)
     history.recordFocus(from: windows[20], to: windows[20])
     let expected = [windows[20]] + windows[9...40].reversed().filter { $0 != windows[20] }

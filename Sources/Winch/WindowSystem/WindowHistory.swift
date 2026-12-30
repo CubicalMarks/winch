@@ -65,7 +65,13 @@ package struct WindowHistory: Codable, Equatable {
                 return error
             }
         }
-        return WinchError("No previous Winch-focused window is available.")
+        return WinchError("No previous window is available in focus history.")
+    }
+
+    mutating func observeFocus(_ window: WindowIdentity) {
+        // Winch may already have recorded this move and started a directional cycle.
+        guard recentFocus.first != window else { return }
+        recordFocus(from: nil, to: window)
     }
 
     package mutating func recordFocus(from source: WindowIdentity?, to destination: WindowIdentity?) {

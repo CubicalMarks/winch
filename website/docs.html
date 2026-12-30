@@ -73,6 +73,7 @@
 <a href="#edit-shortcuts" class="level-3">Edit shortcuts</a>
 <a href="#identify-a-shortcut" class="level-3">Identify a shortcut</a>
 <a href="#menu-bar" class="level-3">Menu bar</a>
+<a href="#focus-tracking" class="level-3">Focus tracking</a>
 <a href="#start-at-login-with-launchd" class="level-3">Start at login with launchd</a>
 <a href="#skhd-compatibility" class="level-3">skhd compatibility</a>
 <a href="#license" class="level-2">License</a>
@@ -99,7 +100,7 @@
 <p>After initial setup from Finder, Terminal stays open. Try <code>winch snap left</code> and <code>winch undo</code> or close the window. Commands work in that session even without permanent links.</p>
 <h3 id="manage-winch"><a href="#manage-winch">Manage Winch</a></h3>
 <p>Open <strong>Winch.app</strong> or run <code>winch-manage</code> in an interactive terminal to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.</p>
-<p>Starting shortcuts during first setup shows the <a href="#menu-bar">menu bar hook</a>. Use option <strong>4</strong> to show or hide it. It lets you pause shortcuts, open the editor, check for updates or quit the listener for this session.</p>
+<p>Starting shortcuts during first setup shows the <a href="#menu-bar">menu bar hook</a>. Use option <strong>4</strong> to show or hide it. Use the hook to pause shortcuts, track window focus, open the editor, check for updates or quit the listener for this session.</p>
 <p><strong>Edit shortcuts</strong> (<code>winch-hotkey -edit</code>) lets you record shortcuts, configure actions such as <strong>Swap</strong>, <strong>Edit aliases</strong> and <strong>Focus alias</strong>, or enter shell commands. Reopening a config brings its editor forward. <strong>Edit shortcuts in text editor</strong> (<code>winch-hotkey -edit-cli</code>) opens the <a href="#edit-shortcuts">same file</a> in <code>$EDITOR</code>. Both accept <code>-config PATH</code>.</p>
 <p>Click the version at the top of the hook menu to open <strong>About Winch</strong>. <strong>Check for Updates…</strong> opens the same window and checks GitHub’s latest stable release. You can read the release notes and install a newer version. Checks run only on request, including in development builds. <code>winch-manage</code> keeps updates in Terminal.</p>
 <p>Winch verifies the archive checksum and Developer ID signatures, replaces the app in place and restarts the listener if loaded. If setup fails, it restores the previous app. You can also replace Winch.app from the disk image and reopen it.</p>
@@ -328,7 +329,8 @@ winch focus up
 winch focus down
 winch focus last</code></pre></div>
 <p>The starter shortcuts bind <strong>Control–Command–Return</strong> to <code>winch focus last</code>. Press it again to switch back.</p>
-<p><code>focus last</code> returns to the previous window focused by <code>winch focus</code> or <code>winch-switch</code>, even across Spaces. It skips minimized windows and hidden apps until restored or unhidden, and drops closed windows. A temporary focus failure stops the command but keeps the window in history.</p>
+<p><code>focus last</code> returns to the previous window, even across Spaces. By default, only <code>winch focus</code> and <code>winch-switch</code> update focus history. To include mouse clicks and macOS app switches, choose <a href="#focus-tracking">Track Window Focus</a> in the hook menu or run <code>winch-hotkey -track-focus on</code>.</p>
+<p><code>focus last</code> skips minimized windows and hidden apps until restored or unhidden, and drops closed windows. A temporary focus failure stops the command but keeps the window in history.</p>
 <p>If no visible window has focus, any direction selects the frontmost window on the pointer’s display, or elsewhere if that display is empty.</p>
 <p><strong>Directional order</strong></p>
 <ul>
@@ -665,6 +667,14 @@ winch-hotkey -menu       # prints show or hide</code></pre></div>
 <p>Click the Winch version at the top of the hook menu or choose <strong>About Winch</strong> in the shortcut editor’s app menu. The window shows the installed version and links to the website, documentation and GitHub.</p>
 <p>With Winch.app, choose <strong>Check for Updates…</strong> in the hook menu or the About window to check for a release. The same window shows the result, release notes and an option to install a newer version. Opening About alone never checks for updates. <strong>Manage Winch</strong> opens Terminal and uses the same installer.</p>
 <p>The hook shows an arrow during reload, then a checkmark or warning.</p>
+<h3 id="focus-tracking"><a href="#focus-tracking">Focus tracking</a></h3>
+<p>Choose <strong>Track Window Focus</strong> in the hook menu to include mouse clicks and macOS app switches in the history used by <code>winch focus last</code>, <code>winch swap last</code> and the switcher. Tracking is off by default.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -track-focus on
+winch-hotkey -track-focus off
+winch-hotkey -track-focus       # prints on or off</code></pre></div>
+<p>The login listener applies changes immediately, even when the hook is hidden. If you edit <code>track_focus</code> in <code>winch.conf</code> by hand, set it to <code>true</code> or <code>false</code> and run <code>winch-hotkey -reload</code>.</p>
+<p>If you started <code>winch-hotkey</code> in the foreground, restart it after changing this setting, including with <code>-track-focus</code>.</p>
+<p>Pausing shortcuts leaves tracking active. Winch listens for Accessibility notifications from the active app. Apps that omit them may miss a switch.</p>
 <h3 id="start-at-login-with-launchd"><a href="#start-at-login-with-launchd">Start at login with launchd</a></h3>
 <p>If you enabled startup during installation, skip manual setup. The installer checks bindings before loading the agent. If Winch needs access, setup opens System Settings. After granting access, press <strong>Return</strong> in Terminal to restart the listener and check its status. If access is still missing, press <strong>Return</strong> to retry or enter <strong>n</strong> to finish. You can retry later under <strong>Check permissions</strong> in Winch.app. The agent is associated with Winch.app and searches its bundled tools first, even without command links.</p>
 <p>The LaunchAgent starts at login with the <code>Interactive</code> process type for keyboard handling. With <code>KeepAlive</code>, launchd restarts it after any exit, including <code>pkill</code>, at most once every 10 seconds. Stop it with <strong>Manage startup</strong> in Winch.app or <code>launchctl bootout</code>. Setup preserves existing plists. The menu and live reload require the agent’s <code>WINCH_READY_FILE</code> setting. To adopt these settings after updating an older installation, back up any custom plist, then remove and re-enable the agent in <strong>Manage startup</strong>.</p>

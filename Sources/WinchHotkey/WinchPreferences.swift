@@ -30,19 +30,29 @@ struct WinchPreferences {
         }
     }
 
-    private var setting: Regex<(Substring, Substring)> { /(?m)^\h*menubar\h*=\h*([^#\r\n]*)/ }
+    enum Setting: String {
+        case menubar
+        case trackFocus = "track_focus"
 
-    func visible() throws -> Bool {
-        guard let line = try source().matches(of: setting).last else { return false }
+        var pattern: Regex<(Substring, Substring)> {
+            switch self {
+            case .menubar: /(?m)^\h*menubar\h*=\h*([^#\r\n]*)/
+            case .trackFocus: /(?m)^\h*track_focus\h*=\h*([^#\r\n]*)/
+            }
+        }
+    }
+
+    func enabled(_ setting: Setting) throws -> Bool {
+        guard let line = try source().matches(of: setting.pattern).last else { return false }
         let value = line.output.1.trimmingCharacters(in: .whitespaces)
-        guard let enabled = Bool(value) else { throw HotkeyError("Expected menubar = true or false in \(file.path).") }
+        guard let enabled = Bool(value) else { throw HotkeyError("Expected \(setting.rawValue) = true or false in \(file.path).") }
         return enabled
     }
 
-    func setVisible(_ enabled: Bool) throws {
+    func set(_ setting: Setting, to enabled: Bool) throws {
         var text = try source()
-        let entry = "menubar = \(enabled)"
-        if let match = text.matches(of: setting).last {
+        let entry = "\(setting.rawValue) = \(enabled)"
+        if let match = text.matches(of: setting.pattern).last {
             text.replaceSubrange(match.range, with: entry + (text[match.range.upperBound...].hasPrefix("#") ? " " : ""))
         } else {
             if !text.isEmpty && !text.hasSuffix("\n") { text += "\n" }

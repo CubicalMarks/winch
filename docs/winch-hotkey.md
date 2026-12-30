@@ -127,6 +127,22 @@ With Winch.app, choose **Check for Updates…** in the hook menu or the About wi
 
 The hook shows an arrow during reload, then a checkmark or warning.
 
+## Focus tracking
+
+Choose **Track Window Focus** in the hook menu to include mouse clicks and macOS app switches in the history used by `winch focus last`, `winch swap last` and the switcher. Tracking is off by default.
+
+```sh
+winch-hotkey -track-focus on
+winch-hotkey -track-focus off
+winch-hotkey -track-focus       # prints on or off
+```
+
+The login listener applies changes immediately, even when the hook is hidden. If you edit `track_focus` in `winch.conf` by hand, set it to `true` or `false` and run `winch-hotkey -reload`.
+
+If you started `winch-hotkey` in the foreground, restart it after changing this setting, including with `-track-focus`.
+
+Pausing shortcuts leaves tracking active. Winch listens for Accessibility notifications from the active app. Apps that omit them may miss a switch.
+
 ## Start at login with launchd
 
 If you enabled startup during installation, skip manual setup. The installer checks bindings before loading the agent. If Winch needs access, setup opens System Settings. After granting access, press **Return** in Terminal to restart the listener and check its status. If access is still missing, press **Return** to retry or enter **n** to finish. You can retry later under **Check permissions** in Winch.app. The agent is associated with Winch.app and searches its bundled tools first, even without command links.

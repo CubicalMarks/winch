@@ -8,6 +8,7 @@ let usage = """
            winch-hotkey (-edit | -edit-cli) [-config PATH]
            winch-hotkey -watch | -watch-cli
            winch-hotkey -menu [show|hide]
+           winch-hotkey -track-focus [on|off]
            winch-hotkey -reload | -restart | -pause | -resume | -status
            winch-hotkey -config-path | -check-agent PLIST
            winch-hotkey -help | -version
@@ -26,6 +27,7 @@ let usage = """
 
     Login agent
       -menu [show|hide]   Print or change the menu bar preference.
+      -track-focus        Print or change macOS focus tracking.
       -reload             Check and reload bindings in place.
       -restart            Check bindings and restart the login listener.
       -pause              Pass shortcuts through until resumed or restarted.
@@ -48,9 +50,12 @@ func run(arguments: [String]) throws {
     switch arguments {
     case ["-watch"]: return try HotkeyWatch.run()
     case ["-watch-cli"]: return try HotkeyWatch.runInTerminal()
-    case ["-menu"]: return print(try WinchPreferences.forAgent().visible() ? "show" : "hide")
+    case ["-menu"]: return print(try WinchPreferences.forAgent().enabled(.menubar) ? "show" : "hide")
     case ["-menu", "show"], ["-menu", "hide"]:
-        return try WinchPreferences.forAgent().setVisible(arguments[1] == "show")
+        return try WinchPreferences.forAgent().set(.menubar, to: arguments[1] == "show")
+    case ["-track-focus"]: return print(try WinchPreferences.forAgent().enabled(.trackFocus) ? "on" : "off")
+    case ["-track-focus", "on"], ["-track-focus", "off"]:
+        return try WinchPreferences.forAgent().set(.trackFocus, to: arguments[1] == "on")
     case ["-restart"]: return try HotkeyAgent.reload(restart: true)
     case ["-reload"]: return try HotkeyAgent.reload()
     case ["-pause"]: return try HotkeyAgent.setPaused(true)
@@ -111,7 +116,12 @@ func run(arguments: [String]) throws {
             if let menu {
                 try listener.run(onInterrupt: { menu.interrupt() }) { menu.run(listener) }
             } else {
-                try listener.run()
+                try listener.run {
+                    do {
+                        try listener.setTracking(WinchPreferences(environment: ProcessInfo.processInfo.environment).enabled(.trackFocus))
+                    } catch { reportHotkeyError(error.localizedDescription) }
+                    CFRunLoopRun()
+                }
             }
         })
 }

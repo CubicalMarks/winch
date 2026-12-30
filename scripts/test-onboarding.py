@@ -251,6 +251,13 @@ assert "Hide menu bar icon" in log and "Reload unconfirmed" in log, log
 assert preferences.read_text() == "# Winch\nother = value\nmenubar = true\n"
 subprocess.run([listener, "-menu", "hide"], check=True)
 assert preferences.read_text().endswith("menubar = false\n")
+assert subprocess.check_output([listener, "-track-focus"]).strip() == b"off"
+preferences.write_text(preferences.read_text() + "track_focus = false # include clicks\n")
+subprocess.run([listener, "-track-focus", "on"], check=True)
+assert subprocess.check_output([listener, "-track-focus"]).strip() == b"on"
+assert preferences.read_text().endswith("menubar = false\ntrack_focus = true # include clicks\n")
+subprocess.run([listener, "-track-focus", "off"], check=True)
+assert subprocess.check_output([listener, "-track-focus"]).strip() == b"off"
 assert calls.read_text().count(restart) == 2 and agent.read_bytes() == previous
 # Updates restart the job and preserve user edits byte for byte.
 before_update = calls.read_text()

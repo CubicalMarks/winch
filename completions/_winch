@@ -7,11 +7,12 @@ fi
 case ${words[1]:t} in
   winch-hotkey)
     if (( CURRENT == 2 )); then
-      compadd -- -config -check -edit -edit-cli -watch -watch-cli -menu -reload -restart \
+      compadd -- -config -check -edit -edit-cli -watch -watch-cli -menu -track-focus -reload -restart \
         -pause -resume -status -config-path -check-agent -help -version
     else
       case $words[2] in
         -menu) (( CURRENT == 3 )) && compadd -- show hide ;;
+        -track-focus) (( CURRENT == 3 )) && compadd -- on off ;;
         -check|-check-agent) (( CURRENT == 3 )) && _files ;;
         -config|-edit|-edit-cli) _arguments '-config:config file:_files' '(-edit-cli)-edit' '(-edit)-edit-cli' ;;
       esac
