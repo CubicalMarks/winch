@@ -2,6 +2,7 @@
 import CWinch
 import Carbon
 import Foundation
+import Winch
 import WinchOutput
 
 struct HotkeyPresses {
@@ -121,6 +122,14 @@ enum HotkeyPermission: String, LocalizedError {
 }
 
 final class HotkeyListener {
+    @MainActor private var tracker: FocusTracker?
+
+    @MainActor func setTracking(_ enabled: Bool) {
+        guard enabled != (tracker != nil) else { return }
+        tracker?.stop()
+        tracker = enabled ? FocusTracker() : nil
+    }
+
     private var presses: HotkeyPresses
     var paused: Bool {
         get { presses.paused }
@@ -201,7 +210,9 @@ final class HotkeyListener {
         CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
     }
 
-    func run(onInterrupt: @escaping @MainActor () -> Void = { CFRunLoopStop(CFRunLoopGetCurrent()) }, loop: () -> Void = CFRunLoopRun)
+    @MainActor func run(
+        onInterrupt: @escaping @MainActor () -> Void = { CFRunLoopStop(CFRunLoopGetCurrent()) }, loop: () -> Void = CFRunLoopRun
+    )
         throws
     {
         try installTap()
@@ -215,6 +226,7 @@ final class HotkeyListener {
         CFRunLoopAddTimer(runLoop, permissionCheck, .commonModes)
         defer { CFRunLoopTimerInvalidate(permissionCheck) }
 
+        defer { setTracking(false) }
         loop()
         if let missing = HotkeyPermission.missing(requiresInputMonitoring: hadInputAccess) { throw missing }
     }

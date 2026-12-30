@@ -41,7 +41,7 @@ After initial setup from Finder, Terminal stays open. Try `winch snap left` and 
 
 Open **Winch.app** or run `winch-manage` in an interactive terminal to edit or reload shortcuts, check permissions, manage startup, repeat setup or uninstall.
 
-Starting shortcuts during first setup shows the [menu bar hook](docs/winch-hotkey.md#menu-bar). Use option **4** to show or hide it. It lets you pause shortcuts, open the editor, check for updates or quit the listener for this session.
+Starting shortcuts during first setup shows the [menu bar hook](docs/winch-hotkey.md#menu-bar). Use option **4** to show or hide it. Use the hook to pause shortcuts, track window focus, open the editor, check for updates or quit the listener for this session.
 
 **Edit shortcuts** (`winch-hotkey -edit`) lets you record shortcuts, configure actions such as **Swap**, **Edit aliases** and **Focus alias**, or enter shell commands. Reopening a config brings its editor forward. **Edit shortcuts in text editor** (`winch-hotkey -edit-cli`) opens the [same file](docs/winch-hotkey.md#edit-shortcuts) in `$EDITOR`. Both accept `-config PATH`.
 
@@ -302,7 +302,9 @@ winch focus last
 
 The starter shortcuts bind **Control–Command–Return** to `winch focus last`. Press it again to switch back.
 
-`focus last` returns to the previous window focused by `winch focus` or `winch-switch`, even across Spaces. It skips minimized windows and hidden apps until restored or unhidden, and drops closed windows. A temporary focus failure stops the command but keeps the window in history.
+`focus last` returns to the previous window, even across Spaces. By default, only `winch focus` and `winch-switch` update focus history. To include mouse clicks and macOS app switches, choose [Track Window Focus](docs/winch-hotkey.md#focus-tracking) in the hook menu or run `winch-hotkey -track-focus on`.
+
+`focus last` skips minimized windows and hidden apps until restored or unhidden, and drops closed windows. A temporary focus failure stops the command but keeps the window in history.
 
 If no visible window has focus, any direction selects the frontmost window on the pointer’s display, or elsewhere if that display is empty.
 

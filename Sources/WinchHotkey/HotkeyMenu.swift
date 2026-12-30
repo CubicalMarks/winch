@@ -8,6 +8,7 @@ final class HotkeyMenu: NSObject {
     private var item: NSStatusItem?
     private weak var listener: HotkeyListener?
     private lazy var reloadItem = menuItem("Reload Shortcuts", "arrow.clockwise", #selector(reload))
+    private lazy var tracking = menuItem("Track Window Focus", nil, #selector(toggleTracking))
     private lazy var pause = menuItem("Pause Shortcuts", "pause.fill", #selector(togglePause))
 
     private let configPath: String?
@@ -37,12 +38,12 @@ final class HotkeyMenu: NSObject {
     }
 
     @objc private func reloadBindings(_ notification: Notification) {
-        refresh()
         loadBindings(
             showError: false, request: notification.userInfo?["request"] as? String, revision: notification.userInfo?["revision"] as? Data)
     }
 
     private func loadBindings(showError: Bool, request: String? = nil, revision: Data? = nil) {
+        refresh()
         // Never take commands from a notification. Validate our own file off the event tap thread.
         let path = configPath
         pendingReload?.cancel()
@@ -127,7 +128,12 @@ final class HotkeyMenu: NSObject {
 
     @objc private func refresh(_ notification: Notification? = nil) {
         do {
-            if try preferences.visible() {
+            let enabled = try preferences.enabled(.trackFocus)
+            tracking.state = enabled ? .on : .off
+            listener?.setTracking(enabled)
+        } catch { reportHotkeyError(error.localizedDescription) }
+        do {
+            if try preferences.enabled(.menubar) {
                 guard item == nil else { return }
                 if NSApp == nil {
                     let app = NSApplication.shared
@@ -147,6 +153,7 @@ final class HotkeyMenu: NSObject {
                 menu.addItem(reloadItem)
                 menu.addItem(.separator())
                 menu.addItem(pause)
+                menu.addItem(tracking)
                 if Self.resources != nil {
                     menu.addItem(.separator())
                     menu.addItem(menuItem("Check for Updates…", "arrow.down.circle", #selector(update)))
@@ -181,6 +188,7 @@ final class HotkeyMenu: NSObject {
 
     func run(_ listener: HotkeyListener) {
         self.listener = listener
+        refresh()
         reportStatus()
         defer {
             self.listener = nil
@@ -266,7 +274,11 @@ final class HotkeyMenu: NSObject {
         start(URL(fileURLWithPath: "/usr/bin/open"), ["-n", app.path, "--args", check ? "-check-updates" : "-about"])
     }
 
-    @objc private func hide() { Self.performAction { try preferences.setVisible(false) } }
+    @objc private func toggleTracking() {
+        Self.performAction { try preferences.set(.trackFocus, to: tracking.state != .on) }
+    }
+
+    @objc private func hide() { Self.performAction { try preferences.set(.menubar, to: false) } }
 
     @objc private func quit() {
         // KeepAlive would immediately relaunch us on a normal exit.
