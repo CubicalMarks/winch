@@ -722,7 +722,7 @@ winch-hotkey -menu       # prints show or hide</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -track-focus on
 winch-hotkey -track-focus off
 winch-hotkey -track-focus       # prints on or off</code></pre></div>
-<p>The login listener updates immediately, even with the hook hidden. After editing <code>track_focus</code> (<code>true</code> or <code>false</code>) in <code>winch.conf</code>, run <code>winch-hotkey -reload</code>.</p>
+<p>The login listener updates immediately, even with the hook hidden. After editing <code>track-focus</code> (<code>true</code> or <code>false</code>) in <code>winch.conf</code>, run <code>winch-hotkey -reload</code>.</p>
 <p>Restart foreground listeners after any change, including <code>-track-focus</code>.</p>
 <p>Tracking continues while paused. Winch may miss switches if the active app omits Accessibility notifications.</p>
 <h3 id="start-at-login-with-launchd"><a href="#start-at-login-with-launchd">Start at login with launchd</a></h3>

@@ -32,12 +32,12 @@ struct WinchPreferences {
 
     enum Setting: String {
         case menubar
-        case trackFocus = "track_focus"
+        case trackFocus = "track-focus"
 
         var pattern: Regex<(Substring, Substring)> {
             switch self {
             case .menubar: /(?m)^\h*menubar\h*=\h*([^#\r\n]*)/
-            case .trackFocus: /(?m)^\h*track_focus\h*=\h*([^#\r\n]*)/
+            case .trackFocus: /(?m)^\h*track-focus\h*=\h*([^#\r\n]*)/
             }
         }
     }
