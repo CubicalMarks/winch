@@ -163,6 +163,11 @@ assert "overrides macOS tiling" in log
 assert "⇧ ⌘ Tab" in log and "⇧ ⌥ Tab" in log and "Cycle backwards" in log
 assert "⌃ ⌘ Return" in log and "Focus the previous window" in log
 for binding in ("ctrl + cmd - return : winch focus last",
+                "# ctrl - comma : winch desktop prev",
+                "# ctrl - period : winch desktop next",
+                "# ctrl - return : winch desktop last",
+                "# ctrl + alt + cmd - comma : winch move desktop prev",
+                "# ctrl + alt + cmd - period : winch move desktop next",
                 "shift + cmd - tab : winch-switch -desktop=all -hold=cmd -reverse",
                 "shift + alt - tab : winch-switch -hold=option -reverse"):
     assert any(line.split() == binding.split() for line in config.read_text().splitlines())
@@ -171,10 +176,10 @@ assert any(line.split() == ["ctrl", "+", "alt", "-", "z", ":", "winch", "zen"] f
 assert "Winch setup complete." in log and "close this window" not in log
 assert set(bindings) == {
     "cmd - tab", "shift + cmd - tab", "alt - tab", "shift + alt - tab",
-    "ctrl + cmd - return",
-    *(f"{mods} - {key}" for mods in ("ctrl + cmd", "ctrl + alt", "fn + ctrl")
+    "ctrl + cmd - return", "ctrl + alt + cmd - return",
+    *(f"{mods} - {key}" for mods in ("ctrl + cmd", "ctrl + alt", "ctrl + alt + cmd", "fn + ctrl")
       for key in ("left", "right", "up", "down")),
-    *(f"ctrl + alt - {key}" for key in ("1", "2", "3", "c", "return", "backspace", "z")),
+    *(f"ctrl + alt - {key}" for key in ("u", "i", "j", "k", "f", "c", "return", "backspace", "z")),
 }
 assert agent.exists() and "bootstrap" in (home / "launchctl").read_text(), log
 assert "shortcuts active" in log

@@ -32,7 +32,7 @@ Winch requires **Apple Silicon and macOS 26 or later**.
 [Download Winch for Mac](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg), open the disk image and drag **Winch.app** into **Applications**. Open it there to start setup in Terminal.
 
 - Optionally link `winch`, `winch-switch`, `winch-hotkey` and `winch-manage` in `~/.local/bin`. Answer **y** to add it to your zsh or bash PATH, then open a new terminal.
-- [Shortcuts](docs/winch-hotkey.md) work without links. Setup offers starter bindings if you have no config. **Command–Tab** replaces the macOS app switcher with a window picker. **Fn–Control–Arrows** resize windows, overriding macOS tiling.
+- [Shortcuts](docs/winch-hotkey.md) work without links. Setup offers the [default shortcuts](#shortcut-cheat-sheet) if you have no config. **Command–Tab** replaces the macOS app switcher with a window picker. **Fn–Control–Arrows** resize windows, overriding macOS tiling.
 - Choose whether to start shortcuts now and at login. Grant Winch [window control](#window-control) and any requested Input Monitoring access. In Terminal, press **Return** to restart and verify shortcuts or **n** to finish without access. Thumbnails request Screen Recording on first use.
 
 After first setup from Finder, try `winch snap left` and `winch undo` in the open Terminal window. That session works without permanent links.
@@ -113,6 +113,47 @@ If Winch is missing, click **+** and select the installed **Winch.app**.
 Winch listens for shortcuts, runs your commands locally and manages windows. On macOS 27.3 and later, review the [full override dialog](https://support.apple.com/en-us/149699) before granting access. It lists all permissions, including reading private data and controlling other apps.
 
 Turn off **Live Updates** in the Winch indicator for a quieter menu bar. Permissions stay unchanged.
+
+## Shortcut cheat sheet
+
+The [starter config](docs/examples/hotkeys.conf) enables 31 shortcuts. **The five desktop shortcuts are disabled by default.**
+
+`⌃` Control · `⌥` Option · `⌘` Command · `⇧` Shift · `⌫` Backspace
+
+| Hold | ← | → | ↑ | ↓ |
+| --- | --- | --- | --- | --- |
+| `⌃ ⌥` | Snap left | Snap right | Snap top | Snap bottom |
+| `⌃ ⌘` | Focus left | Focus right | Focus up | Focus down |
+| `⌃ ⌥ ⌘` | Move left | Move right | Move up | Move down |
+| `fn ⌃` | Narrower | Wider | Shorter | Taller |
+
+Move by 64 points or resize by 56. Opposite snaps share the split. Vertical snaps preserve width.
+
+| Hold | Top left | Top right | Bottom left | Bottom right |
+| --- | --- | --- | --- | --- |
+| `⌃ ⌥` | `U` | `I` | `J` | `K` |
+
+| Shortcut | Action |
+| --- | --- |
+| `⌃ ⌘ Return` | Focus the previous window |
+| `⌃ ⌥ Return` | Fill the display |
+| `⌃ ⌥ ⌘ Return` | Summon the window to the pointer |
+| `⌃ ⌥ F` | Snap to a full-height center column |
+| `⌃ ⌥ C` | Center without resizing |
+| `⌃ ⌥ ⌫` | Undo |
+| `⌃ ⌥ Z` | Toggle Zen |
+| `⌘ Tab` / `⇧ ⌘ Tab` | Switch windows across all Spaces, forward / backward |
+| `⌥ Tab` / `⇧ ⌥ Tab` | Switch windows on active Spaces, forward / backward |
+
+Repeat a snap with `⌃ ⌥` and an arrow or `F` to cycle through ½ → ⅔ → ¾ → ¼ → ⅓.
+
+**Desktop shortcuts (disabled by default)** — Uncomment the bindings you want under `Optional desktops` in `hotkeys.conf` and reload shortcuts in Winch.app.
+
+| Shortcut | Action |
+| --- | --- |
+| `⌃ ,` / `⌃ .` | Switch to the previous / next desktop |
+| `⌃ Return` | Return to the last desktop |
+| `⌃ ⌥ ⌘ ,` / `⌃ ⌥ ⌘ .` | Move the window to the previous / next desktop and follow it |
 
 ## Use
 
@@ -250,7 +291,7 @@ Repeat a snap with `-cycle` to change the width or height.
 
 Cycles start at ½, even for manually sized half windows. Repeating advances from the last recorded step, even if the app constrained it. Moving or resizing resets the cycle.
 
-`-smart` pairs windows. With starter shortcuts, press **Control–Option–1** twice for Codex on the left ⅔. Focus Firefox and press **Control–Option–3** once for the remaining ⅓.
+`-smart` pairs windows. With starter shortcuts, press **Control–Option–←** twice for Codex on the left ⅔. Focus Firefox and press **Control–Option–→** once for the remaining ⅓.
 
 ```sh
 winch snap left -smart -cycle
