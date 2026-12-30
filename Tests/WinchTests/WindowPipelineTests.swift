@@ -308,13 +308,13 @@ func invalidLineRejectsWholeSelection(_ line: String) {
         ["summon"], ["snap", "fill"], ["grow", "horizontal", "-anchor", "right"], ["shrink", "vertical"], ["undo"],
     ] {
         let input = try pipeline(args + ["-smooth"], "12\n7")
-        #expect(input.smoothMilliseconds == 80 && input.ids == [12, 7])
+        #expect(input.smoothMilliseconds == 100 && input.ids == [12, 7])
     }
     let input = try pipeline(["snap", "left", "-cycle", "-smooth", "500", "-gap", "8"], "2\n3")
     #expect(input.smoothMilliseconds == 500)
     #expect(input.ids == [2, 3])
     let explicit = try pipeline(["undo", "-smooth", "-id", "7"], "bad")
-    #expect(explicit.smoothMilliseconds == 80)
+    #expect(explicit.smoothMilliseconds == 100)
     #expect(explicit.ids == [7])
 }
 
@@ -438,7 +438,7 @@ func swapUsesDirectionalFocusAndExchangesUnequalFrames(_ direction: Direction) t
         Issue.record("Expected swap last")
         return
     }
-    #expect(input.usesFocus && input.smoothMilliseconds == 80)
+    #expect(input.usesFocus && input.smoothMilliseconds == 100)
 
     let ids = (1...5).map { WindowIdentity(pid: 1, id: UInt32($0), launchedAt: .distantPast) }
     var history = WindowHistory()

@@ -17,6 +17,7 @@
 
 ### Changed
 
+- `-smooth` now defaults to 100 ms and targets the starting display’s maximum refresh rate.
 - The [starter shortcuts](README.md#shortcut-cheat-sheet) now snap with Control–Option–Arrows and move with Control–Option–Command–Arrows. Use U/I/J/K with Control–Option for corners and Control–Option–Command–Return to summon a window. Five desktop shortcuts are available but disabled by default. Upgrades preserve existing bindings.
 - On **macOS 27.3 and later**, `winch move desktop` no longer needs a clear title bar. On a single display or with shared Spaces, longer moves and undo can jump across full-screen Spaces using **Switch to Desktop N**. Winch can temporarily enable default shortcuts. Disabled custom shortcuts stay off.
 - `winch-hotkey -reload` and **Save & Reload** now confirm when the running listener applies your shortcuts. Invalid bindings leave the previous shortcuts active. Use `winch-hotkey -restart` for a full restart.

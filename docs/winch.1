@@ -357,7 +357,9 @@ Append
 .Fl smooth Op Ar ms
 to geometry changes, move, swap, summon, snap, grow, shrink or undo
 to animate the frame.
-The default duration with this flag is 80 ms.
+The default duration with this flag is 100 ms.
+Winch targets the maximum refresh rate of the starting display, falling back to 60 Hz.
+Both windows in a swap use the source window's rate.
 Specify 0 to 500 ms.
 Without the flag, with zero, or with Reduce Motion enabled, changes are instant.
 Held-key repeats from

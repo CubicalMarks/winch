@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 package struct WindowMotion {
-    package static let defaultMilliseconds = 80
+    package static let defaultMilliseconds = 100
     package static let instant = WindowMotion(milliseconds: 0)
     let lockWait: Duration
     private let seconds: TimeInterval
@@ -13,7 +13,14 @@ package struct WindowMotion {
         seconds = repeating || reduceMotion ? 0 : Double(milliseconds) / 1000
     }
 
+    var displayRate: @MainActor @Sendable (CGRect) -> Int = { frame in
+        let screens = Desktop.screensWithIDs()
+        guard let index = displayIndex(for: frame, in: screens.map(\.bounds)) else { return 0 }
+        return screens[index].screen.maximumFramesPerSecond
+    }
+
     // Sample elapsed time rather than queuing frames when an app answers slowly.
+    @MainActor
     package func apply(
         from start: CGRect, to target: CGRect,
         now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
@@ -35,7 +42,7 @@ package struct WindowMotion {
             abs(target.minX - start.minX), abs(target.minY - start.minY),
             abs(target.width - start.width), abs(target.height - start.height))
         if distance > 1 {
-            animate(now: now, sleep: sleep) { progress in
+            animate(from: start, now: now, sleep: sleep) { progress in
                 let frame = Self.interpolate(start, target, progress)
                 if frame == target { return false }
                 if frame == previous { return true }
@@ -60,19 +67,23 @@ package struct WindowMotion {
             width: point(start.width, target.width), height: point(start.height, target.height))
     }
 
+    @MainActor
     func animate(
+        from start: CGRect,
         now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         sleep: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:),
         step: (CGFloat) -> Bool
     ) {
         guard animated else { return }
+        let framesPerSecond = displayRate(start)
+        let interval = 1.0 / Double(framesPerSecond > 0 ? framesPerSecond : 60)
         let began = now()
         while true {
             let elapsed = now() - began
             guard elapsed < seconds else { break }
             let remaining = 1 - elapsed / seconds
             guard step(1 - remaining * remaining * remaining) else { break }
-            let delay = began + min(seconds, elapsed + 1.0 / 60) - now()
+            let delay = began + min(seconds, elapsed + interval) - now()
             if delay > 0 { sleep(delay) }
         }
     }

@@ -72,7 +72,7 @@ struct SwapMove {
             b = second
             return true
         }
-        motion.animate { progress in
+        motion.animate(from: frame.original) { progress in
             let first = WindowMotion.interpolate(frame.original, frame.target, progress)
             let second = WindowMotion.interpolate(other.frame.original, other.frame.target, progress)
             if first == frame.target && second == other.frame.target { return false }

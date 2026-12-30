@@ -491,11 +491,12 @@ winch desktop 3 -display 2</code></pre></div>
 <p>With the same Screen Recording permission as <code>winch-switch</code> thumbnails, Zen overlays a snapshot of the focused window during restore to reduce flicker. Zen works without it.</p>
 <p>One dedicated shared-memory record per login lets each invocation exit when done.</p>
 <h3 id="smooth-window-changes"><a href="#smooth-window-changes">Smooth window changes</a></h3>
-<p>Changes are instant by default. <code>-smooth</code> animates geometry changes, moves, swaps, snaps, resizes, summons and undo over 80 ms (0–500 ms, zero disables). <code>move desktop</code> has its own transition and rejects <code>-smooth</code>.</p>
+<p>Changes are instant by default. <code>-smooth</code> animates geometry changes, moves, swaps, snaps, resizes, summons and undo over 100 ms (0–500 ms, zero disables). <code>move desktop</code> has its own transition and rejects <code>-smooth</code>.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch snap left -smooth
 winch move center -smooth 120
 winch grow horizontal -step 100 -anchor left -smooth
 winch undo -smooth</code></pre></div>
+<p>Winch targets the maximum refresh rate of the display where the window starts (60 Hz fallback). Both windows in a swap use the source window’s rate. Slow apps may skip frames.</p>
 <p>Windows slow near their destination. Each change takes one undo step. Reduce Motion disables animation. Holding a <code>winch-hotkey</code> shortcut animates only the first press. Overlapping steps never queue.</p>
 <h3 id="manage-windows-and-apps"><a href="#manage-windows-and-apps">Manage windows and apps</a></h3>
 <p>Use the focused window, pass <code>-id ID</code> or pipe IDs from <code>winch find</code>.</p>

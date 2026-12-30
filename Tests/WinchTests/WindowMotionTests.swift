@@ -4,13 +4,20 @@ import Testing
 
 @testable import Winch
 
+private func testMotion(_ milliseconds: Int, fps: Int = 60) -> WindowMotion {
+    var motion = WindowMotion(milliseconds: milliseconds)
+    motion.displayRate = { _ in fps }
+    return motion
+}
+
 @Test(arguments: [-1.0, 1.0])
+@MainActor
 func motionEasesOutInBothDirectionsAndPreservesTheExactTarget(direction: Double) {
     let start = CGRect(x: 0, y: 0, width: 400, height: 300)
     let target = CGRect(x: 100.5 * direction, y: -100.5 * direction, width: 400 - 80 * direction, height: 300 + 80 * direction)
     var time = 0.0
     var frames: [CGRect] = []
-    let motion = WindowMotion(milliseconds: 100)
+    let motion = testMotion(100)
     let success = motion.apply(
         from: start, to: target, now: { time }, sleep: { time += $0 },
         write: { frame in
@@ -32,11 +39,57 @@ func motionEasesOutInBothDirectionsAndPreservesTheExactTarget(direction: Double)
     #expect(frames.contains { $0.width == 400 - 70 * direction })
 }
 
-@Test func motionSkipsFramesWhenAnAppRespondsSlowly() {
+@Test @MainActor
+func positionOnlyMoveUsesStartingDisplayRate() {
+    let start = CGRect(x: -600, y: 0, width: 400, height: 300)
+    let target = start.offsetBy(dx: 1200, dy: 0)
+    var motion = WindowMotion(milliseconds: 100)
+    var lookups: [CGRect] = []
+    motion.displayRate = { frame in
+        lookups.append(frame)
+        return frame.midX < 0 ? 120 : 60
+    }
+    var time = 0.0
+    var writes: [Double] = []
+    _ = motion.apply(
+        from: start, to: target, now: { time }, sleep: { time += $0 },
+        write: { _ in
+            writes.append(time)
+            return true
+        })
+    #expect(lookups == [start])
+    #expect(writes.first == 1.0 / 120)
+}
+
+@Test(arguments: [0, 60, 120, 144])
+@MainActor
+func motionPacesWritesWithoutChangingDuration(fps: Int) {
+    var time = 0.0
+    var writes: [Double] = []
+    let start = CGRect(x: 0, y: 0, width: 400, height: 300)
+    let motion = testMotion(WindowMotion.defaultMilliseconds, fps: fps)
+    _ = motion.apply(
+        from: start, to: start.offsetBy(dx: 40_000, dy: 0),
+        now: { time }, sleep: { time += $0 },
+        write: { _ in
+            writes.append(time)
+            return true
+        })
+    let rate = Double(fps == 0 ? 60 : fps)
+    #expect(writes.count == Int(ceil(rate / 10)))
+    for (index, timestamp) in writes.enumerated() {
+        let expected = min(Double(index + 1) / rate, 0.1)
+        #expect(abs(timestamp - expected) < 1e-9)
+    }
+}
+
+@Test
+@MainActor
+func motionSkipsFramesWhenAnAppRespondsSlowly() {
     var time = 0.0
     var frames: [CGRect] = []
     let target = CGRect(x: 500, y: 0, width: 50, height: 50)
-    let motion = WindowMotion(milliseconds: 80)
+    let motion = testMotion(80)
     _ = motion.apply(
         from: target.offsetBy(dx: -500, dy: 0), to: target, now: { time }, sleep: { time += $0 },
         write: { frame in
@@ -48,13 +101,16 @@ func motionEasesOutInBothDirectionsAndPreservesTheExactTarget(direction: Double)
     #expect(frames.last == target)
 }
 
-@Test func onlyRepeatedStepsWaitBrieflyForTheGeometryLock() {
+@Test
+func onlyRepeatedStepsWaitBrieflyForTheGeometryLock() {
     #expect(WindowMotion.instant.lockWait == .zero)
     #expect(WindowMotion(milliseconds: 80).lockWait == .zero)
     #expect(WindowMotion(milliseconds: 80, repeating: true).lockWait == .milliseconds(16))
 }
 
-@Test func instantReducedRepeatedAndSinglePointMovesNeverWait() {
+@Test
+@MainActor
+func instantReducedRepeatedAndSinglePointMovesNeverWait() {
     let start = CGRect(x: 0, y: 0, width: 400, height: 300)
     let animated = WindowMotion(milliseconds: 500)
     let repeated = WindowMotion(milliseconds: 500, repeating: true)
@@ -72,12 +128,14 @@ func motionEasesOutInBothDirectionsAndPreservesTheExactTarget(direction: Double)
     }
 }
 
-@Test func failedMotionRestoresTheOriginalFrame() {
+@Test
+@MainActor
+func failedMotionRestoresTheOriginalFrame() {
     let start = CGRect(x: 0, y: 0, width: 400, height: 300)
     let target = start.offsetBy(dx: 120, dy: 0)
     var time = 0.0
     var frames: [CGRect] = []
-    let motion = WindowMotion(milliseconds: 80)
+    let motion = testMotion(80)
     let result = motion.apply(
         from: start, to: target, now: { time }, sleep: { time += $0 },
         write: { frame in
@@ -90,12 +148,13 @@ func motionEasesOutInBothDirectionsAndPreservesTheExactTarget(direction: Double)
 }
 
 @Test(arguments: [-10.5, -10.0, 10.0, 10.5])
+@MainActor
 func smallMovesFinishOnTheFirstFrameThatRoundsToTheTarget(offset: Double) {
     let start = CGRect(x: 0, y: 0, width: 400, height: 300)
     let target = start.offsetBy(dx: offset, dy: 0)
     var time = 0.0
     var frames: [CGRect] = []
-    let success = WindowMotion(milliseconds: 500).apply(
+    let success = testMotion(500).apply(
         from: start, to: target, now: { time }, sleep: { time += $0 },
         write: {
             frames.append($0)
@@ -106,13 +165,15 @@ func smallMovesFinishOnTheFirstFrameThatRoundsToTheTarget(offset: Double) {
     if abs(offset) == 10 { #expect(frames.count == 10) }
 }
 
-@Test func rejectedFinalFrameUsesFallbackWithoutReplayingMotion() {
+@Test
+@MainActor
+func rejectedFinalFrameUsesFallbackWithoutReplayingMotion() {
     let start = CGRect(x: 0, y: 0, width: 400, height: 300)
     let target = start.offsetBy(dx: 100, dy: 0)
     var time = 0.0
     var direct: [CGRect] = []
     var fallback: [CGRect] = []
-    let motion = WindowMotion(milliseconds: 80)
+    let motion = testMotion(80)
     let success = motion.apply(
         from: start, to: target, now: { time }, sleep: { time += $0 },
         setFrame: { frame in

@@ -447,7 +447,7 @@ One dedicated shared-memory record per login lets each invocation exit when done
 
 ### Smooth window changes
 
-Changes are instant by default. `-smooth` animates geometry changes, moves, swaps, snaps, resizes, summons and undo over 80 ms (0–500 ms, zero disables). `move desktop` has its own transition and rejects `-smooth`.
+Changes are instant by default. `-smooth` animates geometry changes, moves, swaps, snaps, resizes, summons and undo over 100 ms (0–500 ms, zero disables). `move desktop` has its own transition and rejects `-smooth`.
 
 ```sh
 winch snap left -smooth
@@ -455,6 +455,8 @@ winch move center -smooth 120
 winch grow horizontal -step 100 -anchor left -smooth
 winch undo -smooth
 ```
+
+Winch targets the maximum refresh rate of the display where the window starts (60 Hz fallback). Both windows in a swap use the source window’s rate. Slow apps may skip frames.
 
 Windows slow near their destination. Each change takes one undo step. Reduce Motion disables animation. Holding a `winch-hotkey` shortcut animates only the first press. Overlapping steps never queue.
 
