@@ -141,7 +141,7 @@ winch-hotkey -track-focus off
 winch-hotkey -track-focus       # prints on or off
 ```
 
-The login listener updates immediately, even with the hook hidden. After editing `track_focus` (`true` or `false`) in `winch.conf`, run `winch-hotkey -reload`.
+The login listener updates immediately, even with the hook hidden. After editing `track-focus` (`true` or `false`) in `winch.conf`, run `winch-hotkey -reload`.
 
 Restart foreground listeners after any change, including `-track-focus`.
 
