@@ -189,7 +189,9 @@ winch summon
 - `prev` and `next` stop silently at the ends. Numbers use the same Mission Control order as `winch desktop`, including full-screen Spaces. Selecting a full-screen Space or an out-of-range number returns an error.
 - `summon` centers the window under the pointer. macOS or the app may adjust placement near edges.
 
-**macOS 27.3 and later** — Winch asks the Dock to carry the focused window. With one Space list, longer moves and undo can jump directly across full-screen Spaces using **Switch to Desktop N**. Winch briefly enables the destination shortcut if needed and restores it afterward. Keep **Control–Left** and **Control–Right** enabled in **Keyboard → Keyboard Shortcuts → Mission Control** for adjacent moves and fallback steps, which cannot cross full-screen Spaces. Background moves with `-id`, `-alias` or piped IDs are unavailable.
+**macOS 27.3 and later** — Move the focused window without `-id`, `-alias` or piped IDs. Keep **Control–Left** and **Control–Right** enabled in **Keyboard → Keyboard Shortcuts → Mission Control** for stepwise moves.
+
+On a single display or with shared Spaces, longer moves and undo can jump across full-screen Spaces using **Switch to Desktop N**. Winch can briefly enable a default shortcut. Disabled custom shortcuts stay off. Stepwise moves cannot cross full-screen Spaces.
 
 **Earlier versions** — Desktop moves skip full-screen Spaces and can use a snapshot to reduce flicker. Explicit targets move without switching desktops. To move between displays and then desktops, use the same window ID twice. Each move has its own undo step. If the second fails, the first still applies.
 

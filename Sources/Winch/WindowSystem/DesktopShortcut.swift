@@ -14,9 +14,9 @@ extension Spaces {
         for space in list {
             guard let type = space["type"] as? Int, let id = space["id64"] as? UInt64 else { return nil }
             if type == 4 { continue }
-            guard type == 0, number < 16 else { return nil }
+            guard type == 0, number < DesktopShortcut.desktopCount else { return nil }
             number += 1
-            if id == destination.id { return 118 + number - 1 }
+            if id == destination.id { return DesktopShortcut.firstDesktop + number - 1 }
         }
         return nil
     }
@@ -44,7 +44,6 @@ extension Spaces {
         _ identity: WindowIdentity, from source: UInt64, to destination: Destination,
         in initialDisplays: [[String: Any]], skyLight: SkyLight, onMove: (UInt64) -> Void
     ) throws(WinchError) {
-        let shortcut = DesktopShortcut(next: destination.steps > 0)
         guard let carry = DockCarry() else { throw WinchError.desktopMoveBlocked("Dock window moves are unavailable.") }
         guard !CGEventSource.buttonState(.combinedSessionState, button: .left) else {
             throw WinchError.desktopMoveBlocked("Release the mouse button before moving the window.")
@@ -53,19 +52,20 @@ extension Spaces {
             throw WinchError.desktopMoveBlocked("Permission to post events is required to switch Spaces.")
         }
         let id = Self.numberedShortcut(for: destination, in: initialDisplays)
-        try DesktopShortcut.withNumbered(id, in: skyLight) { (direct) throws(WinchError) in
-            let route = try direct == nil ? Self.shortcutRoute(from: source, to: destination, in: initialDisplays) : [destination]
+        try DesktopShortcut.withShortcut(id, next: destination.steps > 0, in: skyLight) { (shortcut) throws(WinchError) in
+            let route =
+                try shortcut.numberedID == nil ? Self.shortcutRoute(from: source, to: destination, in: initialDisplays) : [destination]
             try carry.move(identity, from: source, through: route, focused: Desktop()?.focusedWindowIdentity) {
                 (current, step) throws(WinchError) in
                 let snapshot = displays()
-                let target: MoveTarget = direct == nil ? .selection(shortcut.next ? .next : .previous) : .restore(step.id)
-                guard try Self.moveDestination(target, from: current, in: snapshot) == step,
-                    direct == nil || Self.numberedShortcut(for: step, in: snapshot) == direct?.id
+                // Recheck the display, signed distance and Mission Control number before sending a key.
+                guard (try? Self.moveDestination(.restore(step.id), from: current, in: snapshot)) == step,
+                    shortcut.numberedID == Self.numberedShortcut(for: step, in: snapshot)
                 else { throw WinchError.desktopMoveBlocked("The desktop order changed.") }
                 guard desktopID(for: identity.id) == current else {
                     throw WinchError.desktopMoveBlocked("The carried window is no longer on the expected desktop.")
                 }
-                try shortcut.send(skyLight: skyLight, direct: direct)
+                try shortcut.send(skyLight: skyLight)
                 // Even a partial move needs one undo entry for the original Space.
                 try confirmTransition(from: source, to: step, moving: identity.id, timeout: .milliseconds(1200)) { original in
                     if current == source { onMove(original) }
@@ -75,36 +75,45 @@ extension Spaces {
     }
 }
 
-struct DesktopShortcut {
-    let next: Bool
-    private var arrow: CGKeyCode { CGKeyCode(next ? kVK_RightArrow : kVK_LeftArrow) }
+enum DesktopShortcut {
+    case adjacent(next: Bool)
+    case numbered(id: UInt32, key: CGKeyCode, flags: CGEventFlags)
 
-    func matches(key: CGKeyCode, flags: CGEventFlags) -> Bool {
-        key == arrow && flags.subtracting([.maskNumericPad, .maskSecondaryFn]) == .maskControl
+    static let firstDesktop: UInt32 = 118
+    static let desktopCount: UInt32 = 16
+    private static let moveLeft: UInt32 = 79
+    private static let moveRight: UInt32 = 81
+    private typealias Enabled = @convention(c) (UInt32) -> Bool
+    private typealias SetEnabled = @convention(c) (UInt32, Bool) -> Int32
+
+    var numberedID: UInt32? {
+        if case .numbered(let id, _, _) = self { return id }
+        return nil
     }
 
-    typealias Enabled = @convention(c) (UInt32) -> Bool
-    typealias SetEnabled = @convention(c) (UInt32, Bool) -> Int32
-
-    struct Numbered {
-        let id: UInt32
-        let key: CGKeyCode
-        let flags: CGEventFlags
-
-        func temporarilyEnable(set: (Bool) -> Bool, enabled: () -> Bool, perform: (Numbered?) throws(WinchError) -> Void) throws(WinchError)
-        {
-            guard set(true) else { return try perform(nil) }
-            var failure: WinchError?
-            do { try perform(enabled() ? self : nil) } catch { failure = error }
-            guard set(false), !enabled() else {
-                throw WinchError.desktopMoveBlocked(
-                    "Check Mission Control settings. Winch could not disable Switch to Desktop \(id - 117).")
-            }
-            if let failure { throw failure }
+    private var binding: (key: CGKeyCode, flags: CGEventFlags) {
+        switch self {
+        case .adjacent(let next):
+            (CGKeyCode(next ? kVK_RightArrow : kVK_LeftArrow), [.maskControl, .maskNumericPad, .maskSecondaryFn])
+        case .numbered(_, let key, let flags): (key, flags)
         }
     }
 
-    private static func binding(_ id: UInt32, in sky: SkyLight) -> (CGKeyCode, CGEventFlags)? {
+    // Only borrow the default Control–digit and Control–Option–digit bindings.
+    var isDefaultNumbered: Bool {
+        guard case .numbered(let id, let key, let flags) = self,
+            (Self.firstDesktop..<(Self.firstDesktop + Self.desktopCount)).contains(id)
+        else { return false }
+        let digits = [
+            kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
+            kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9, kVK_ANSI_0,
+        ]
+        let index = Int(id - Self.firstDesktop)
+        let expected: CGEventFlags = index < digits.count ? .maskControl : [.maskControl, .maskAlternate]
+        return key == CGKeyCode(digits[index % digits.count]) && flags == expected
+    }
+
+    private static func readBinding(_ id: UInt32, in sky: SkyLight) -> (CGKeyCode, CGEventFlags)? {
         typealias Read =
             @convention(c) (UInt32, UnsafeMutablePointer<UInt16>, UnsafeMutablePointer<UInt16>, UnsafeMutablePointer<UInt64>) -> Int32
         var character: UInt16 = 0
@@ -116,44 +125,66 @@ struct DesktopShortcut {
         return (key, CGEventFlags(rawValue: flags))
     }
 
-    static func withNumbered(_ id: UInt32?, in sky: SkyLight, perform: (Numbered?) throws(WinchError) -> Void) throws(WinchError) {
+    static func withShortcut(_ id: UInt32?, next: Bool, in sky: SkyLight, perform: (DesktopShortcut) throws(WinchError) -> Void)
+        throws(WinchError)
+    {
+        let fallback = DesktopShortcut.adjacent(next: next)
         guard let id, let enabled = sky.symbol("SLSIsSymbolicHotKeyEnabled", Enabled.self),
-            let (key, flags) = binding(id, in: sky),
+            let (key, flags) = readBinding(id, in: sky),
             !flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift]).isEmpty
-        else { return try perform(nil) }
-        let direct = Numbered(id: id, key: key, flags: flags)
-        if enabled(id) { return try perform(direct) }
-        guard let set = sky.symbol("SLSSetSymbolicHotKeyEnabled", SetEnabled.self) else { return try perform(nil) }
-        try direct.temporarilyEnable(set: { set(id, $0) == 0 }, enabled: { enabled(id) }, perform: perform)
+        else { return try perform(fallback) }
+        let shortcut = DesktopShortcut.numbered(id: id, key: key, flags: flags)
+        if enabled(id) { return try perform(shortcut) }
+        guard shortcut.isDefaultNumbered, let set = sky.symbol("SLSSetSymbolicHotKeyEnabled", SetEnabled.self)
+        else { return try perform(fallback) }
+        try temporarilyEnable(
+            set: { set(id, $0) == 0 }, enabled: { enabled(id) },
+            warn: {
+                let number = id - firstDesktop + 1
+                let message = "Warning: Could not disable Switch to Desktop \(number). Check Mission Control settings.\n"
+                try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
+            },
+            perform: { (active) throws(WinchError) in try perform(active ? shortcut : fallback) })
     }
 
-    private func enabled(in sky: SkyLight) -> Bool {
-        let id: UInt32 = next ? 81 : 79
-        guard let enabled = sky.symbol("SLSIsSymbolicHotKeyEnabled", Enabled.self), enabled(id),
-            let (key, flags) = Self.binding(id, in: sky)
-        else { return false }
-        return matches(key: key, flags: flags)
+    // Cleanup must not turn a completed undo into a retry or mask the move's error.
+    static func temporarilyEnable(
+        set: (Bool) -> Bool, enabled: () -> Bool, warn: () -> Void,
+        perform: (Bool) throws(WinchError) -> Void
+    ) throws(WinchError) {
+        guard set(true) else { return try perform(false) }
+        defer { if !set(false) || enabled() { warn() } }
+        try perform(enabled())
     }
 
-    func keys(direct: Numbered? = nil) -> [CGEvent]? {
-        let key = direct?.key ?? arrow
+    func matchesArrow(key: CGKeyCode, flags: CGEventFlags) -> Bool {
+        key == binding.key && flags.subtracting([.maskNumericPad, .maskSecondaryFn]) == .maskControl
+    }
+
+    func keys() -> [CGEvent]? {
+        let (key, flags) = binding
         guard let down = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true),
             let up = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false)
         else { return nil }
         for event in [down, up] {
-            event.flags = direct?.flags ?? [.maskControl, .maskNumericPad, .maskSecondaryFn]
+            event.flags = flags
             event.setIntegerValueField(.eventSourceUserData, value: Int64(WINCH_DESKTOP_SHORTCUT))
         }
         return [down, up]
     }
 
     @MainActor
-    func send(skyLight: SkyLight, direct: Numbered?) throws(WinchError) {
-        guard direct != nil || enabled(in: skyLight) else {
-            throw WinchError.desktopMoveBlocked(
-                "Enable Control–\(next ? "Right" : "Left") Arrow in Keyboard Shortcuts → Mission Control to move windows.")
+    func send(skyLight: SkyLight) throws(WinchError) {
+        if case .adjacent(let next) = self {
+            let id = next ? Self.moveRight : Self.moveLeft
+            guard let enabled = skyLight.symbol("SLSIsSymbolicHotKeyEnabled", Enabled.self), enabled(id),
+                let (key, flags) = Self.readBinding(id, in: skyLight), matchesArrow(key: key, flags: flags)
+            else {
+                throw WinchError.desktopMoveBlocked(
+                    "Enable Control–\(next ? "Right" : "Left") Arrow in Keyboard Shortcuts → Mission Control to move windows.")
+            }
         }
-        guard let keys = keys(direct: direct) else { throw WinchError.desktopMoveBlocked("Could not create the desktop move events.") }
+        guard let keys = keys() else { throw WinchError.desktopMoveBlocked("Could not create the desktop move events.") }
         for event in keys {
             event.timestamp = DispatchTime.now().uptimeNanoseconds
             event.post(tap: .cghidEventTap)

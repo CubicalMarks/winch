@@ -265,10 +265,10 @@ enum CommandHelp: String, CaseIterable {
             details = """
                 Move by 10 points by default. Use -force to go beyond the usable edge.
                 Move desktop follows the focused window and does not take -smooth.
-                On macOS 27.3+, Winch can briefly enable Switch to Desktop N
-                for direct moves. Keep Control–Arrow enabled for stepwise moves.
-                Earlier versions also accept -id, -alias
-                or piped IDs to move windows without following them.
+                On macOS 27.3+, keep Control–Arrow enabled for stepwise moves.
+                Winch can briefly enable default Switch to Desktop N shortcuts.
+                On earlier versions, use -id, -alias or piped IDs to move
+                windows without following them.
 
                 \(Self.arrangement)
 
