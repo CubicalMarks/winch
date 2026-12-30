@@ -67,15 +67,28 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     }
 }
 
+@Test func finderScrollAreaDoesNotMaskAClosedWindow() {
+    let target = WindowIdentity(pid: 1, id: 7, launchedAt: .distantPast)
+    let lingering = [kCGWindowOwnerPID as String: target.pid] as [String: Any]
+    var visible = lingering
+    visible[kCGWindowIsOnscreen as String] = true
+    let finder: [String?] = [kAXScrollAreaRole]
+    #expect(target.missingWindow(serverWindows: [visible], unidentifiedRoles: finder) == .unknown)
+    #expect(target.missingWindow(serverWindows: [lingering], unidentifiedRoles: finder) == .offscreen)
+    #expect(target.missingWindow(serverWindows: [], unidentifiedRoles: finder) == .gone)
+    #expect(target.missingWindow(serverWindows: [], unidentifiedRoles: []) == .gone)
+    #expect(target.missingWindow(serverWindows: nil, unidentifiedRoles: finder) == .unknown)
+    for roles: [String?]? in [nil, [nil], [kAXWindowRole, kAXScrollAreaRole]] {
+        #expect(target.missingWindow(serverWindows: [], unidentifiedRoles: roles) == .unknown)
+        #expect(target.missingWindow(serverWindows: [lingering], unidentifiedRoles: roles) == .unknown)
+    }
+}
+
 @Test func reusedWindowIDInvalidatesOnlyAliasesForTheOldOwner() {
     let old = WindowIdentity(pid: 1, id: 7, launchedAt: .distantPast)
     let relaunched = WindowIdentity(pid: 1, id: 7, launchedAt: .distantFuture)
     let key = kCGWindowOwnerPID as String
-    #expect(old.isGone(serverWindows: [[key: pid_t(2)]], complete: false))
-    #expect(!old.isGone(serverWindows: [[key: old.pid]], complete: true))
-    #expect(!old.isGone(serverWindows: [], complete: false))
-    #expect(old.isGone(serverWindows: [], complete: true))
-
+    #expect(old.missingWindow(serverWindows: [[key: pid_t(2)]], unidentifiedRoles: nil) == .gone)
     var aliases = ["editor": old, "second": old, "work": relaunched]
     WindowAlias.discard([old], from: &aliases)
     #expect(aliases == ["work": relaunched])

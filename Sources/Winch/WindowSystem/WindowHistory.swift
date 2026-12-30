@@ -65,7 +65,7 @@ package struct WindowHistory: Codable, Equatable {
                 return error
             }
         }
-        return WinchError("No previous window is available in focus history.")
+        return .noPreviousWindow
     }
 
     mutating func observeFocus(_ window: WindowIdentity) {

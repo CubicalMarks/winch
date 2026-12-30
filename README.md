@@ -183,7 +183,7 @@ By default, first-time shortcut setup includes clicks and macOS app switches in 
 
 `focus last` drops closed windows and skips minimized windows and hidden apps until visible again. Temporary focus failures stop the command without dropping the window.
 
-If no visible window has focus, any direction selects the frontmost window on the pointer’s display, then elsewhere if empty.
+With no window focused, any direction selects the frontmost window, preferring the display under the pointer. `focus last` does the same if history has no available window.
 
 <details>
 <summary>How Winch ranks windows</summary>

@@ -23,6 +23,17 @@ import Testing
     #expect(history.recentWindows == expected)
 }
 
+@Test func focusLastDistinguishesExhaustedHistoryFromTemporaryFailure() {
+    var history = WindowHistory()
+    let last = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)
+    history.observeFocus(last)
+    let busy = history.focusLast(from: nil) { _ throws(WinchError) in throw .windowLockBusy }
+    #expect(busy == .windowLockBusy)
+    let closed = history.focusLast(from: nil) { _ throws(WinchError) in throw .windowGone }
+    #expect(closed == .noPreviousWindow)
+    #expect(history.recentWindows.isEmpty)
+}
+
 @Test func focusLastSkipsUnavailableWindowsAndTogglesTheRemainingPair() {
     let windows = (1...5).map { WindowIdentity(pid: 100, id: UInt32($0), launchedAt: .distantPast) }
     var history = WindowHistory()

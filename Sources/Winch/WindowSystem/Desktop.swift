@@ -56,12 +56,20 @@ extension WindowIdentity {
         return app
     }
 
-    // A missing AX window can be temporary. A different owner proves the ID was reused.
-    func isGone(serverWindows: [[String: Any]]?, complete: Bool) -> Bool {
-        guard let serverWindows else { return false }
-        guard let info = serverWindows.first else { return complete }
-        guard let owner = info[kCGWindowOwnerPID as String] as? pid_t else { return false }
-        return owner != pid
+    enum MissingWindow {
+        case gone, offscreen, unknown
+    }
+
+    // Finder includes an AXScrollArea without a window ID even after its last window closes.
+    func missingWindow(serverWindows: [[String: Any]]?, unidentifiedRoles: [String?]?) -> MissingWindow {
+        guard let serverWindows else { return .unknown }
+        let complete = unidentifiedRoles?.allSatisfy { $0 == kAXScrollAreaRole } == true
+        guard let info = serverWindows.first else { return complete ? .gone : .unknown }
+        guard let owner = info[kCGWindowOwnerPID as String] as? pid_t else { return .unknown }
+        guard owner == pid else { return .gone }
+        // WindowServer can retain the ID briefly after close. Skip it without forgetting it.
+        if complete, info[kCGWindowIsOnscreen as String] as? Bool != true { return .offscreen }
+        return .unknown
     }
 }
 
@@ -84,21 +92,22 @@ package struct Desktop {
     func targeting(_ identity: WindowIdentity, budget: AccessibilityReadBudget?) throws(WinchError) -> Desktop {
         let app = try identity.owner()
         let windows = readAccessibleWindows(for: identity.pid, budget: budget)
-        var complete = windows != nil
+        var unidentifiedRoles: [String?] = []
         let window = windows?.first {
             guard let id = $0.id else {
-                complete = false
+                unidentifiedRoles.append($0.role)
                 return false
             }
             return id == identity.id
         }
         if window == nil {
             let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, identity.id) as? [[String: Any]]
-            if identity.isGone(serverWindows: list, complete: complete) { throw .windowGone }
+            let missing = identity.missingWindow(serverWindows: list, unidentifiedRoles: windows == nil ? nil : unidentifiedRoles)
+            if missing == .gone { throw .windowGone }
             guard let spaces = Spaces(), spaces.isWindowOnInactiveDesktop(identity.id),
                 app.activationPolicy == .regular, serverWindow(identity) != nil
             else {
-                if app.isHidden { throw .windowNotShown }
+                if app.isHidden || missing == .offscreen { throw .windowNotShown }
                 throw WinchError("Window unavailable.")
             }
             if !app.isHidden, spaces.isWindowOrderedIn(identity.id) == false { throw .windowNotShown }

@@ -22,35 +22,39 @@ enum FocusCommand: Equatable {
         var failure: WinchError?
         try Desktop.withWindowHistory { (history) throws(WinchError) in
             let source = desktop.focusedWindowIdentity
+            lazy var windows = desktop.visibleWindows(forNavigation: true)
+            let plan: FocusPlan?
             switch self {
             case .direction(let direction):
-                focus(toward: direction, from: source, in: desktop, history: &history)
+                plan = desktop.navigationPlan(
+                    in: windows, toward: direction, focusedID: desktop.focusedWindow?.id, history: history)
             case .last:
                 failure = history.focusLast(from: source) { previous throws(WinchError) in
                     _ = try desktop.targeting(previous).focusSelection(restore: false)
                 }
+                guard source == nil, failure == .noPreviousWindow else { return }
+                plan = nil
+            }
+
+            let candidates =
+                plan?.candidates
+                ?? frontmostCandidates(
+                    in: windows,
+                    from: CGRect(origin: desktop.pointerLocation ?? .zero, size: .zero), displays: desktop.activeDisplayBounds())
+            for candidate in candidates {
+                guard let window = desktop.findWindow(candidate) else { continue }
+                if let focused = desktop.focusedWindow, window.matches(focused) { continue }
+                let destination = desktop.identity(for: candidate)
+                guard desktop.focus(window, for: candidate.pid, visibleTarget: destination) else { continue }
+
+                history.recordFocus(from: source, to: destination)
+                history.focusStackTraversal = plan?.traversal(to: candidate)
+                failure = nil
+                return
             }
         }
         // Commit discarded targets even when every attempt failed.
         if let failure { throw failure }
-    }
-
-    @MainActor
-    private func focus(toward direction: Direction, from source: WindowIdentity?, in desktop: Desktop, history: inout WindowHistory) {
-        let focused = desktop.focusedWindow
-        let plan = desktop.navigationPlan(
-            in: desktop.visibleWindows(forNavigation: true), toward: direction, focusedID: focused?.id, history: history)
-
-        for candidate in plan.candidates {
-            guard let window = desktop.findWindow(candidate) else { continue }
-            if let focused, window.matches(focused) { continue }
-            let destination = desktop.identity(for: candidate)
-            guard desktop.focus(window, for: candidate.pid, visibleTarget: destination) else { continue }
-
-            history.recordFocus(from: source, to: destination)
-            history.focusStackTraversal = plan.traversal(to: candidate)
-            return
-        }
     }
 }
 

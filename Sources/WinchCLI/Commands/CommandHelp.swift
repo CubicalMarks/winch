@@ -246,6 +246,8 @@ enum CommandHelp: String, CaseIterable {
                 last returns to the most recent available window in Winch history.
                 It switches Spaces but skips minimized windows and hidden apps.
                 Closed windows drop out of history. Repeat to switch back.
+                Without focus, directions and last (after exhausting history)
+                pick the frontmost window, preferring the pointer’s display.
 
                 Direct focus takes one distinct ID and can restore a minimized
                 window or unhide its app.

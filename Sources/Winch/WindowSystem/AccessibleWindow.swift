@@ -74,6 +74,7 @@ package struct AccessibleWindow {
         return axUIElementGetWindow(element, &id) == .success ? id : nil
     }
 
+    var role: String? { accessibilityAttribute(element, kAXRoleAttribute, budget: budget) }
     package var title: String? { accessibilityAttribute(element, kAXTitleAttribute, budget: budget) }
     package var isMinimized: Bool { minimizedState ?? false }
 

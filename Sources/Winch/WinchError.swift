@@ -1,9 +1,10 @@
-package enum WinchError: Error {
+package enum WinchError: Error, Equatable {
     case failure(String)
     case desktopMoveBlocked(String)
     case focusChangedBeforeMove
     case inaccessibleTarget
     case windowNotShown
+    case noPreviousWindow
     case windowGone
     case windowLockBusy
 
@@ -13,6 +14,7 @@ package enum WinchError: Error {
 
     package var message: String {
         switch self {
+        case .noPreviousWindow: "No previous window is available in focus history."
         case .windowNotShown, .windowGone: "Window unavailable."
         case .inaccessibleTarget: "Window unavailable to Accessibility. Switch to its Space first."
         case .windowLockBusy: "Another Winch command is in progress."
