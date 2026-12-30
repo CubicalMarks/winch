@@ -329,7 +329,7 @@ winch focus up
 winch focus down
 winch focus last</code></pre></div>
 <p>The starter shortcuts bind <strong>Control–Command–Return</strong> to <code>winch focus last</code>. Press it again to switch back.</p>
-<p><code>focus last</code> returns to the previous window, even across Spaces. By default, only <code>winch focus</code> and <code>winch-switch</code> update focus history. To include mouse clicks and macOS app switches, choose <a href="#focus-tracking">Track Window Focus</a> in the hook menu or run <code>winch-hotkey -track-focus on</code>.</p>
+<p><code>focus last</code> returns to the previous window, even across Spaces. First-time shortcut setup includes mouse clicks and macOS app switches in focus history. To limit history to <code>winch focus</code> and <code>winch-switch</code>, uncheck <a href="#focus-tracking">Track Window Focus</a> in the hook menu or run <code>winch-hotkey -track-focus off</code>.</p>
 <p><code>focus last</code> skips minimized windows and hidden apps until restored or unhidden, and drops closed windows. A temporary focus failure stops the command but keeps the window in history.</p>
 <p>If no visible window has focus, any direction selects the frontmost window on the pointer’s display, or elsewhere if that display is empty.</p>
 <p><strong>Directional order</strong></p>
@@ -668,7 +668,8 @@ winch-hotkey -menu       # prints show or hide</code></pre></div>
 <p>With Winch.app, choose <strong>Check for Updates…</strong> in the hook menu or the About window to check for a release. The same window shows the result, release notes and an option to install a newer version. Opening About alone never checks for updates. <strong>Manage Winch</strong> opens Terminal and uses the same installer.</p>
 <p>The hook shows an arrow during reload, then a checkmark or warning.</p>
 <h3 id="focus-tracking"><a href="#focus-tracking">Focus tracking</a></h3>
-<p>Choose <strong>Track Window Focus</strong> in the hook menu to include mouse clicks and macOS app switches in the history used by <code>winch focus last</code>, <code>winch swap last</code> and the switcher. Tracking is off by default.</p>
+<p>Starting shortcuts during first-time setup enables <strong>Track Window Focus</strong> unless you already have a <code>winch.conf</code>. Upgrades and repeat setup preserve your settings.</p>
+<p>Tracking includes mouse clicks and macOS app switches in the history used by <code>winch focus last</code>, <code>winch swap last</code> and the switcher. Toggle it in the hook menu or from Terminal.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch-hotkey -track-focus on
 winch-hotkey -track-focus off
 winch-hotkey -track-focus       # prints on or off</code></pre></div>

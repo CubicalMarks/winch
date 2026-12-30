@@ -401,8 +401,13 @@ configure_shortcuts() {
             esac
             case "$directory" in /*) ;; *) directory="$HOME/.config" ;; esac
             preferences="$directory/winch/winch.conf"
-            if [ ! -e "$preferences" ] && [ ! -L "$preferences" ] && "$tools/winch-hotkey" -menu show; then
-                echo "Click the Winch hook in the menu bar for shortcuts and updates. Choose Hide Menu Bar Icon to hide it."
+            if [ ! -e "$preferences" ] && [ ! -L "$preferences" ]; then
+                if "$tools/winch-hotkey" -menu show; then
+                    echo "Click the Winch hook for shortcuts and updates. Choose Hide Menu Bar Icon to hide it."
+                fi
+                if "$tools/winch-hotkey" -track-focus on; then
+                    echo "Focus history includes mouse clicks and app switches. Uncheck Track Window Focus to turn this off."
+                fi
             fi
         fi
     else

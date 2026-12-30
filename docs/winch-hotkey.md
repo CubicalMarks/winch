@@ -129,7 +129,9 @@ The hook shows an arrow during reload, then a checkmark or warning.
 
 ## Focus tracking
 
-Choose **Track Window Focus** in the hook menu to include mouse clicks and macOS app switches in the history used by `winch focus last`, `winch swap last` and the switcher. Tracking is off by default.
+Starting shortcuts during first-time setup enables **Track Window Focus** unless you already have a `winch.conf`. Upgrades and repeat setup preserve your settings.
+
+Tracking includes mouse clicks and macOS app switches in the history used by `winch focus last`, `winch swap last` and the switcher. Toggle it in the hook menu or from Terminal.
 
 ```sh
 winch-hotkey -track-focus on

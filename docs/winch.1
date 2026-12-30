@@ -309,13 +309,14 @@ returns to the most recent other window focused by
 .Nm Cm focus
 or
 .Sy winch-switch .
-To include mouse clicks and macOS app switches, choose
+First-time shortcut setup enables tracking of mouse clicks and macOS app switches.
+To disable it, uncheck
 .Sy Track Window Focus
 in the hook menu or run
-.Cm winch-hotkey Fl track-focus Cm on .
+.Cm winch-hotkey Fl track-focus Cm off .
 Use
-.Cm off
-to disable tracking or omit the argument to print the setting.
+.Cm on
+to enable tracking or omit the argument to print the setting.
 Winch switches Spaces if needed.
 It skips minimized windows and hidden applications until you restore or
 unhide them.

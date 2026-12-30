@@ -263,6 +263,7 @@ assert calls.read_text().count(restart) == 2 and agent.read_bytes() == previous
 before_update = calls.read_text()
 install()
 assert agent.read_bytes() == previous
+assert preferences.read_text().endswith("track_focus = false # include clicks\n")
 changes = calls.read_text()[len(before_update):]
 assert restart in changes and "bootout" not in changes and "bootstrap" not in changes
 
@@ -310,7 +311,8 @@ assert "Usage: winch" in log
 assert "Review each item" in log and "Live Updates" in log, log
 assert "shortcuts active" in log and not (home / ".local/bin").exists()
 preferences = home / ".config/winch/winch.conf"
-assert "Hide Menu Bar Icon" in log and preferences.read_text() == "menubar = true\n"
+assert "Hide Menu Bar Icon" in log and "Track Window Focus" in log
+assert preferences.read_text() == "menubar = true\ntrack_focus = true\n"
 subprocess.run([bundle / "Contents/MacOS/winch-hotkey", "-menu", "hide"], check=True)
 assert "Winch setup complete." in log and "─" * 56 in log
 assert "Try a command" in log and str(bundle / "Contents/MacOS/winch") in log, log
@@ -318,7 +320,7 @@ assert not (home / ".zshrc").exists()
 assert len((home / ".local/state/winch/setup").read_text().strip()) == 40
 log = install(answers={"Choose": "q"}, finder=True)
 assert "Manage startup" in log and "Show menu bar icon" in log
-assert preferences.read_text() == "menubar = false\n"
+assert preferences.read_text() == "menubar = false\ntrack_focus = true\n"
 # Editing follows the agent, including malformed files that need repair.
 original = agent.read_bytes()
 plist = plistlib.loads(original)

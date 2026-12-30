@@ -302,7 +302,7 @@ winch focus last
 
 The starter shortcuts bind **Control–Command–Return** to `winch focus last`. Press it again to switch back.
 
-`focus last` returns to the previous window, even across Spaces. By default, only `winch focus` and `winch-switch` update focus history. To include mouse clicks and macOS app switches, choose [Track Window Focus](docs/winch-hotkey.md#focus-tracking) in the hook menu or run `winch-hotkey -track-focus on`.
+`focus last` returns to the previous window, even across Spaces. First-time shortcut setup includes mouse clicks and macOS app switches in focus history. To limit history to `winch focus` and `winch-switch`, uncheck [Track Window Focus](docs/winch-hotkey.md#focus-tracking) in the hook menu or run `winch-hotkey -track-focus off`.
 
 `focus last` skips minimized windows and hidden apps until restored or unhidden, and drops closed windows. A temporary focus failure stops the command but keeps the window in history.
 
