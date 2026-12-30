@@ -51,6 +51,7 @@
 <a href="#install-or-update-in-terminal" class="level-3">Install or update in Terminal</a>
 <a href="#zsh-completion" class="level-3">Zsh completion</a>
 <a href="#window-control" class="level-3">Window control</a>
+<a href="#shortcut-cheat-sheet" class="level-2">Shortcut cheat sheet</a>
 <a href="#use" class="level-2">Window commands</a>
 <a href="#focus-a-window" class="level-3">Focus a window</a>
 <a href="#move-the-focused-window" class="level-3">Move the focused window</a>
@@ -94,7 +95,7 @@
 <p><a href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg">Download Winch for Mac</a>, open the disk image and drag <strong>Winch.app</strong> into <strong>Applications</strong>. Open it there to start setup in Terminal.</p>
 <ul>
 <li>Optionally link <code>winch</code>, <code>winch-switch</code>, <code>winch-hotkey</code> and <code>winch-manage</code> in <code>~/.local/bin</code>. Answer <strong>y</strong> to add it to your zsh or bash PATH, then open a new terminal.</li>
-<li><a href="#winch-hotkey">Shortcuts</a> work without links. Setup offers starter bindings if you have no config. <strong>Command–Tab</strong> replaces the macOS app switcher with a window picker. <strong>Fn–Control–Arrows</strong> resize windows, overriding macOS tiling.</li>
+<li><a href="#winch-hotkey">Shortcuts</a> work without links. Setup offers the <a href="#shortcut-cheat-sheet">default shortcuts</a> if you have no config. <strong>Command–Tab</strong> replaces the macOS app switcher with a window picker. <strong>Fn–Control–Arrows</strong> resize windows, overriding macOS tiling.</li>
 <li>Choose whether to start shortcuts now and at login. Grant Winch <a href="#window-control">window control</a> and any requested Input Monitoring access. In Terminal, press <strong>Return</strong> to restart and verify shortcuts or <strong>n</strong> to finish without access. Thumbnails request Screen Recording on first use.</li>
 </ul>
 <p>After first setup from Finder, try <code>winch snap left</code> and <code>winch undo</code> in the open Terminal window. That session works without permanent links.</p>
@@ -142,6 +143,133 @@ compinit</code></pre></div>
 <p>If Winch is missing, click <strong>+</strong> and select the installed <strong>Winch.app</strong>.</p>
 <p>Winch listens for shortcuts, runs your commands locally and manages windows. On macOS 27.3 and later, review the <a href="https://support.apple.com/en-us/149699">full override dialog</a> before granting access. It lists all permissions, including reading private data and controlling other apps.</p>
 <p>Turn off <strong>Live Updates</strong> in the Winch indicator for a quieter menu bar. Permissions stay unchanged.</p>
+<h2 id="shortcut-cheat-sheet"><a href="#shortcut-cheat-sheet">Shortcut cheat sheet</a></h2>
+<p>The <a download href="examples/hotkeys.conf">starter config</a> enables 31 shortcuts. <strong>The five desktop shortcuts are disabled by default.</strong></p>
+<p><code>⌃</code> Control · <code>⌥</code> Option · <code>⌘</code> Command · <code>⇧</code> Shift · <code>⌫</code> Backspace</p>
+<table>
+<thead>
+<tr>
+<th>Hold</th>
+<th>←</th>
+<th>→</th>
+<th>↑</th>
+<th>↓</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>⌃ ⌥</code></td>
+<td>Snap left</td>
+<td>Snap right</td>
+<td>Snap top</td>
+<td>Snap bottom</td>
+</tr>
+<tr>
+<td><code>⌃ ⌘</code></td>
+<td>Focus left</td>
+<td>Focus right</td>
+<td>Focus up</td>
+<td>Focus down</td>
+</tr>
+<tr>
+<td><code>⌃ ⌥ ⌘</code></td>
+<td>Move left</td>
+<td>Move right</td>
+<td>Move up</td>
+<td>Move down</td>
+</tr>
+<tr>
+<td><code>fn ⌃</code></td>
+<td>Narrower</td>
+<td>Wider</td>
+<td>Shorter</td>
+<td>Taller</td>
+</tr>
+</tbody></table>
+<p>Move by 64 points or resize by 56. Opposite snaps share the split. Vertical snaps preserve width.</p>
+<table>
+<thead>
+<tr>
+<th>Hold</th>
+<th>Top left</th>
+<th>Top right</th>
+<th>Bottom left</th>
+<th>Bottom right</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>⌃ ⌥</code></td>
+<td><code>U</code></td>
+<td><code>I</code></td>
+<td><code>J</code></td>
+<td><code>K</code></td>
+</tr>
+</tbody></table>
+<table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>⌃ ⌘ Return</code></td>
+<td>Focus the previous window</td>
+</tr>
+<tr>
+<td><code>⌃ ⌥ Return</code></td>
+<td>Fill the display</td>
+</tr>
+<tr>
+<td><code>⌃ ⌥ ⌘ Return</code></td>
+<td>Summon the window to the pointer</td>
+</tr>
+<tr>
+<td><code>⌃ ⌥ F</code></td>
+<td>Snap to a full-height center column</td>
+</tr>
+<tr>
+<td><code>⌃ ⌥ C</code></td>
+<td>Center without resizing</td>
+</tr>
+<tr>
+<td><code>⌃ ⌥ ⌫</code></td>
+<td>Undo</td>
+</tr>
+<tr>
+<td><code>⌃ ⌥ Z</code></td>
+<td>Toggle Zen</td>
+</tr>
+<tr>
+<td><code>⌘ Tab</code> / <code>⇧ ⌘ Tab</code></td>
+<td>Switch windows across all Spaces, forward / backward</td>
+</tr>
+<tr>
+<td><code>⌥ Tab</code> / <code>⇧ ⌥ Tab</code></td>
+<td>Switch windows on active Spaces, forward / backward</td>
+</tr>
+</tbody></table>
+<p>Repeat a snap with <code>⌃ ⌥</code> and an arrow or <code>F</code> to cycle through ½ → ⅔ → ¾ → ¼ → ⅓.</p>
+<p><strong>Desktop shortcuts (disabled by default)</strong> — Uncomment the bindings you want under <code>Optional desktops</code> in <code>hotkeys.conf</code> and reload shortcuts in Winch.app.</p>
+<table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>⌃ ,</code> / <code>⌃ .</code></td>
+<td>Switch to the previous / next desktop</td>
+</tr>
+<tr>
+<td><code>⌃ Return</code></td>
+<td>Return to the last desktop</td>
+</tr>
+<tr>
+<td><code>⌃ ⌥ ⌘ ,</code> / <code>⌃ ⌥ ⌘ .</code></td>
+<td>Move the window to the previous / next desktop and follow it</td>
+</tr>
+</tbody></table>
 <h2 id="use"><a href="#use">Window commands</a></h2>
 <p>Use single-dash options in scripts and shortcuts. Replace <code>--hold=cmd</code> with <code>-hold=cmd</code>, for example. <code>--help</code> and <code>--version</code> still work.</p>
 <p><code>winch</code>, <code>winch-switch</code> and <code>winch-hotkey</code> all show their version with <code>-version</code> or <code>-help</code>, without macOS permissions. <a href="https://github.com/CubicalMarks/winch/blob/main/CHANGELOG.md">Changelog</a></p>
@@ -241,7 +369,7 @@ winch snap topLeft -gap 12</code></pre></div>
 <li><code>-cycle fourths</code> — ½ → ¾ → ¼</li>
 </ul>
 <p>Cycles start at ½, even for manually sized half windows. Repeating advances from the last recorded step, even if the app constrained it. Moving or resizing resets the cycle.</p>
-<p><code>-smart</code> pairs windows. With starter shortcuts, press <strong>Control–Option–1</strong> twice for Codex on the left ⅔. Focus Firefox and press <strong>Control–Option–3</strong> once for the remaining ⅓.</p>
+<p><code>-smart</code> pairs windows. With starter shortcuts, press <strong>Control–Option–←</strong> twice for Codex on the left ⅔. Focus Firefox and press <strong>Control–Option–→</strong> once for the remaining ⅓.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch snap left -smart -cycle
 winch snap left -smart -cycle
 # Focus the other window.
@@ -622,16 +750,28 @@ winch desktops | awk &#39;$4 == 1 {print $1, $2}&#39;</code></pre></div>
 <td>Focus the previous window across Spaces, skipping minimized windows and hidden apps. Press again to switch back.</td>
 </tr>
 <tr>
-<td>Control–Option–Arrows</td>
+<td>Control–Option–Command–Arrows</td>
 <td>Move by 64 points</td>
+</tr>
+<tr>
+<td>Control–Option–Command–Return</td>
+<td>Center the window under the pointer</td>
 </tr>
 <tr>
 <td>Fn–Control–Arrows</td>
 <td>Move the right or bottom edge by 56 points to resize</td>
 </tr>
 <tr>
-<td>Control–Option–1 / 2 / 3</td>
-<td>Snap left, center or right. Opposite sides share the split. Repeat to cycle widths</td>
+<td>Control–Option–Arrows</td>
+<td>Snap in any direction. Opposite sides share the split. Repeat to cycle sizes. Up and down preserve width.</td>
+</tr>
+<tr>
+<td>Control–Option–U / I / J / K</td>
+<td>Snap to the top left, top right, bottom left or bottom right</td>
+</tr>
+<tr>
+<td>Control–Option–F</td>
+<td>Snap to a full-height center column. Repeat to cycle widths</td>
 </tr>
 <tr>
 <td>Control–Option–C</td>
@@ -650,12 +790,13 @@ winch desktops | awk &#39;$4 == 1 {print $1, $2}&#39;</code></pre></div>
 <td>Toggle Zen. Press again to restore the other windows</td>
 </tr>
 </tbody></table>
+<p><strong>Optional desktops.</strong> Uncomment the desktop bindings in the starter config and reload. Control–Comma and Control–Period switch to the previous and next desktops on the pointer’s display. Control–Return switches back. Add Option–Command to comma or period to move the focused window and follow it on its own display.</p>
 <p>In the switcher, hold Command or Option. <strong>M</strong> minimizes or restores, <strong>H</strong> hides or shows the app, <strong>W</strong> closes the window and <strong>Q</strong> quits the app. No extra bindings needed.</p>
 <p>Press <strong>S</strong> to search by app, title or alias, or <strong>A</strong> to edit aliases. Release the modifier before typing. In the alias editor, Return saves and Escape cancels. Both return to the picker. To edit another window, select it and press <strong>A</strong> with the original modifier.</p>
 <p>For the focused window, bind <code>ctrl + cmd - a : winch alias -prompt</code>.</p>
 <p>Shift bindings use <code>winch-switch -reverse</code>. If Shift–Command–Tab runs <code>winch focus last</code>, rebind it first, e.g. to Control–Command–Return.</p>
-<p>Remove <code>-smooth</code> for instant snaps, centering, fill and undo. Arrow keys already move and resize instantly.</p>
-<p><strong>Fn–Control–Arrows override <a href="https://support.apple.com/guide/mac-help/mchl9674d0b0/mac">macOS window tiling</a>.</strong> To keep tiling or accommodate keyboards that handle Fn internally, replace <code>fn</code> with <code>shift</code> in all four resize bindings. Remap Control–Option before starting if you use it for VoiceOver.</p>
+<p>Remove <code>-smooth</code> for instant snaps, centering, fill, summon and undo. Arrow keys already move and resize instantly.</p>
+<p><strong>Fn–Control–Arrows override <a href="https://support.apple.com/guide/mac-help/mchl9674d0b0/mac">macOS window tiling</a>.</strong> To keep tiling or accommodate keyboards that handle Fn internally, remap the four resize bindings. Remap Control–Option before starting if you use it for VoiceOver.</p>
 <p>Winch checks <code>$XDG_CONFIG_HOME/winch/hotkeys.conf</code> (default <code>~/.config/winch/hotkeys.conf</code>), then <code>winch/hotkeys.conf</code> under each <code>XDG_CONFIG_DIRS</code> entry (default <code>/etc/xdg</code>). The first readable file wins. Relative XDG paths are ignored. <a href="https://specifications.freedesktop.org/basedir/latest/">XDG Base Directory Specification</a></p>
 <p>For manual setup, download the <a download href="examples/hotkeys.conf">default config</a> to <code>~/Downloads</code>. Copy it without overwriting existing files, then edit your bindings.</p>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">config_dir=&quot;${XDG_CONFIG_HOME:-$HOME/.config}/winch&quot;

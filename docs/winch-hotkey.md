@@ -14,13 +14,18 @@ Setup offers [default shortcuts](examples/hotkeys.conf), preserves existing conf
 | Shift–Option–Tab | Cycle backwards on active Spaces |
 | Control–Command–Arrows | Focus in the chosen direction |
 | Control–Command–Return | Focus the previous window across Spaces, skipping minimized windows and hidden apps. Press again to switch back. |
-| Control–Option–Arrows | Move by 64 points |
+| Control–Option–Command–Arrows | Move by 64 points |
+| Control–Option–Command–Return | Center the window under the pointer |
 | Fn–Control–Arrows | Move the right or bottom edge by 56 points to resize |
-| Control–Option–1 / 2 / 3 | Snap left, center or right. Opposite sides share the split. Repeat to cycle widths |
+| Control–Option–Arrows | Snap in any direction. Opposite sides share the split. Repeat to cycle sizes. Up and down preserve width. |
+| Control–Option–U / I / J / K | Snap to the top left, top right, bottom left or bottom right |
+| Control–Option–F | Snap to a full-height center column. Repeat to cycle widths |
 | Control–Option–C | Center without resizing |
 | Control–Option–Return | Fill the display |
 | Control–Option–Backspace | Undo the last window change |
 | Control–Option–Z | Toggle Zen. Press again to restore the other windows |
+
+**Optional desktops.** Uncomment the desktop bindings in the starter config and reload. Control–Comma and Control–Period switch to the previous and next desktops on the pointer’s display. Control–Return switches back. Add Option–Command to comma or period to move the focused window and follow it on its own display.
 
 In the switcher, hold Command or Option. **M** minimizes or restores, **H** hides or shows the app, **W** closes the window and **Q** quits the app. No extra bindings needed.
 
@@ -30,9 +35,9 @@ For the focused window, bind `ctrl + cmd - a : winch alias -prompt`.
 
 Shift bindings use `winch-switch -reverse`. If Shift–Command–Tab runs `winch focus last`, rebind it first, e.g. to Control–Command–Return.
 
-Remove `-smooth` for instant snaps, centering, fill and undo. Arrow keys already move and resize instantly.
+Remove `-smooth` for instant snaps, centering, fill, summon and undo. Arrow keys already move and resize instantly.
 
-**Fn–Control–Arrows override [macOS window tiling](https://support.apple.com/guide/mac-help/mchl9674d0b0/mac).** To keep tiling or accommodate keyboards that handle Fn internally, replace `fn` with `shift` in all four resize bindings. Remap Control–Option before starting if you use it for VoiceOver.
+**Fn–Control–Arrows override [macOS window tiling](https://support.apple.com/guide/mac-help/mchl9674d0b0/mac).** To keep tiling or accommodate keyboards that handle Fn internally, remap the four resize bindings. Remap Control–Option before starting if you use it for VoiceOver.
 
 Winch checks `$XDG_CONFIG_HOME/winch/hotkeys.conf` (default `~/.config/winch/hotkeys.conf`), then `winch/hotkeys.conf` under each `XDG_CONFIG_DIRS` entry (default `/etc/xdg`). The first readable file wins. Relative XDG paths are ignored. [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir/latest/)
 
