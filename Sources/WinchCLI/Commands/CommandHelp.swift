@@ -265,8 +265,9 @@ enum CommandHelp: String, CaseIterable {
             details = """
                 Move by 10 points by default. Use -force to go beyond the usable edge.
                 Move desktop follows the focused window and does not take -smooth.
-                On macOS 27.3+, it needs Mission Control’s
-                Control–Arrow shortcuts. Earlier versions also accept -id, -alias
+                On macOS 27.3+, Winch can briefly enable Switch to Desktop N
+                for direct moves. Keep Control–Arrow enabled for stepwise moves.
+                Earlier versions also accept -id, -alias
                 or piped IDs to move windows without following them.
 
                 \(Self.arrangement)

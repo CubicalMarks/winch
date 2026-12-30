@@ -194,6 +194,43 @@ import Testing
     }
 }
 
+@Test func numberedShortcutUsesRegularDesktopOrdinalForMovesAndUndo() throws {
+    let list: [[String: Any]] = (1...18).map { ["type": $0 == 2 ? 4 : 0, "id64": UInt64($0)] }
+    func display(_ current: UInt64) -> [String: Any] {
+        ["Display Identifier": "Main", "Current Space": ["id64": current], "Spaces": list]
+    }
+    let displays = [display(1)]
+    let target = try Spaces.moveDestination(.selection(.number(3)), from: 1, in: displays)
+    #expect(Spaces.numberedShortcut(for: target, in: displays) == 119)
+    let undo = try Spaces.moveDestination(.restore(1), from: 3, in: [display(3)])
+    #expect(Spaces.numberedShortcut(for: undo, in: [display(3)]) == 118)
+    #expect(Spaces.numberedShortcut(for: target, in: displays + [display(3)]) == nil)
+    let adjacent = try Spaces.moveDestination(.selection(.next), from: 3, in: [display(3)])
+    #expect(Spaces.numberedShortcut(for: adjacent, in: [display(3)]) == nil)
+    let last = try Spaces.moveDestination(.selection(.number(18)), from: 1, in: displays)
+    #expect(Spaces.numberedShortcut(for: last, in: displays) == nil)
+}
+
+@Test func numberedShortcutRestoresDisabledBindingOnFailure() throws {
+    let direct = DesktopShortcut.Numbered(id: 120, key: 20, flags: .maskControl)
+    let events = try #require(DesktopShortcut(next: true).keys(direct: direct))
+    #expect(events.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [20, 20])
+    #expect(events.map(\.flags) == [.maskControl, .maskControl])
+    var writes: [Bool] = []
+    #expect(throws: WinchError.self) {
+        try direct.temporarilyEnable(
+            set: {
+                writes.append($0)
+                return true
+            }, enabled: { writes.last == true },
+            perform: { (shortcut) throws(WinchError) in
+                #expect(shortcut?.id == 120)
+                throw WinchError.windowGone
+            })
+    }
+    #expect(writes == [true, false])
+}
+
 @Test func desktopShortcutRequiresControlAndSendsArrowFlags() throws {
     for next in [false, true] {
         let shortcut = DesktopShortcut(next: next)
