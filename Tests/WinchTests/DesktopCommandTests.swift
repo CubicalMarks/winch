@@ -35,10 +35,7 @@ import Testing
     let path = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString).path
     let lock = open(path, O_CREAT | O_EXCL | O_RDWR, S_IRUSR | S_IWUSR)
     try #require(lock >= 0)
-    defer {
-        close(lock)
-        unlink(path)
-    }
+    defer { unlink(path) }
     try #require(flock(lock, LOCK_EX) == 0)
     var writes = 0
     #expect(throws: WinchError.self) {
@@ -46,8 +43,10 @@ import Testing
     }
     #expect(writes == 0)
 
-    DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(10)) {
-        _ = flock(lock, LOCK_UN)
+    // The test blocks the main actor while other tests can occupy the shared queue.
+    Thread.detachNewThread {
+        Thread.sleep(forTimeInterval: 0.01)
+        close(lock)
     }
     try Desktop.withWindowLock(at: path, waitForLock: .seconds(1)) { writes += 1 }
     #expect(writes == 1)
