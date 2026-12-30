@@ -1,4 +1,3 @@
-import Carbon
 import CoreGraphics
 import Darwin
 import Dispatch
@@ -210,11 +209,29 @@ import Testing
     }
 }
 
-@Test func desktopMoveRestoresOnlyHeldModifiersOnRelease() {
-    let arrow: CGEventFlags = [.maskControl, .maskNumericPad, .maskSecondaryFn]
-    let held = [kVK_Control, kVK_RightOption, kVK_Command]
-    #expect(DesktopShortcut.releaseFlags(arrow, isDown: held.contains) == [.maskControl, .maskAlternate, .maskCommand])
-    #expect(DesktopShortcut.releaseFlags(arrow, isDown: { _ in false }).isEmpty)
+@Test(arguments: [false, true])
+func dockCarryKeepsOriginalWindowAcrossStepsAndReleasesOnExit(fails: Bool) {
+    let window = WindowIdentity(pid: 100, id: 42, launchedAt: .distantPast)
+    var focused: WindowIdentity? = window
+    let route = [2, 3].map { Spaces.Destination(id: UInt64($0), display: "Main", steps: 1) }
+    var messages: [String] = []
+    let carry = DockCarry { messages.append("\($0):\($1)") }
+    do {
+        try carry.move(window, from: 1, through: route, focused: focused) { (current, step) throws(WinchError) in
+            messages.append("\(current)->\(step.id)")
+            focused = nil
+            if fails && step.id == 3 { throw WinchError.windowGone }
+        }
+        #expect(!fails)
+    } catch {
+        #expect(fails)
+    }
+    #expect(messages == ["2:0", "1:42", "1->2", "2->3", "2:42"])
+    messages.removeAll()
+    #expect(throws: WinchError.self) {
+        try carry.move(window, from: 1, through: route, focused: focused) { _, _ in }
+    }
+    #expect(messages.isEmpty)
 }
 
 @Test func desktopShortcutPassesThroughWithoutLosingHeldArrow() throws {
