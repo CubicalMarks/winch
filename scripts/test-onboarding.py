@@ -136,9 +136,25 @@ install("--setup", {"Link winch": "n", "Create these": "n"})
 install()
 assert list(commands.iterdir()) == [commands / "winch"]
 assert not (home / ".local/share/man/man1/winch.1").is_symlink()
-log = install("--setup", {"Link winch": "", "Add ~/.local": "",
+assert not (home / ".local/share/zsh/site-functions/_winch").is_symlink()
+install("--setup", {"Link winch": "", "Add ~/.local": "", "Enable Tab": "", "Create these": "n"})
+assert not profile.exists()
+log = install("--setup", {"Add ~/.local": "y", "Enable Tab": "y",
                           "Create these": "", "Start winch": "y"})
-assert profile.read_text().strip() == 'export PATH="$HOME/.local/bin:$PATH"', log
+assert 'export PATH="$PATH:$HOME/.local/bin"' in profile.read_text().splitlines(), log
+# Verify registration both with a fresh shell and with completion already initialized.
+for init in ("", "autoload -Uz compinit && compinit -D && compdef _custom winch"):
+    subprocess.run(["/bin/zsh", "-fc", init + """
+        expected=${_comps[winch]:-_winch}
+        previous=($fpath)
+        source "$HOME/.zshrc"
+        [[ $fpath[1] == $previous[1] && $fpath[-1] == "$HOME/.local/share/zsh/site-functions" ]] || exit 1
+        [[ ${_comps[winch]} == $expected ]] || exit 1
+        for tool in winch-hotkey winch-switch; do
+            [[ ${_comps[$tool]} == _winch ]] || exit 1
+        done
+        autoload +X _winch
+    """], check=True)
 assert config.read_bytes() == (Path(__file__).resolve().parents[1] / "docs/examples/hotkeys.conf").read_bytes()
 bindings = [line.split(":")[0].strip() for line in config.read_text().splitlines()
             if line.strip() and not line.startswith("#")]
@@ -256,9 +272,14 @@ os.environ.update(SHELL="/bin/bash", HOME=str(stage / "bash"))
 install("--no-setup")
 bash_profile = stage / "bash/.bash_profile"
 assert not bash_profile.exists()
-bash_profile.write_text("# existing settings")
-install("--setup", {"Add ~/.local": "", "Create these": "n"})
-assert bash_profile.read_text() == '# existing settings\nexport PATH="$HOME/.local/bin:$PATH"\n'
+other_path = 'export PATH="$HOME/work/.local/bin:$PATH"'
+bash_profile.write_text(other_path)
+install("--setup", {"Add ~/.local": "y", "Create these": "n"})
+assert bash_profile.read_text() == other_path + '\nexport PATH="$PATH:$HOME/.local/bin"\n'
+# Recognize equivalent PATH entries without evaluating the profile.
+bash_profile.write_text('export PATH=~/bin:~/.local/bin:$PATH')
+install("--setup", {"Create these": "n"})
+assert bash_profile.read_text() == 'export PATH=~/bin:~/.local/bin:$PATH'
 # Exercise the exact bundled command without any terminal links.
 home = stage / "finder home"
 os.environ.update(HOME=str(home), SHELL="/bin/zsh")
@@ -450,20 +471,19 @@ assert interrupted.returncode != 0 and "Restoring Winch" in interrupted.stderr, 
 assert bundle.stat().st_ino == original and config.read_text() == "cmd - a : echo custom"
 assert not list(bundle.parent.glob(".*winch-*"))
 
-# Older installations have the command links but neither optional link.
-# A failed update must leave both absent, even as dangling symlinks.
-manual = home / ".local/share/man/man1/winch.1"
-manager.unlink()
-manual.unlink()
+# A failed update must not leave new links behind on older installations.
+extras = [manager, home / ".local/share/man/man1/winch.1", home / ".local/share/zsh/site-functions/_winch"]
+for link in extras:
+    link.unlink()
 agent = home / "Library/LaunchAgents/io.github.cubicalmarks.winch-hotkey.plist"
 agent.parent.mkdir(parents=True)
 agent.write_text("invalid")
 failed = subprocess.run(["/bin/sh", "install.sh"], capture_output=True, text=True)
 assert failed.returncode != 0 and "Restoring Winch" in failed.stderr, failed
-assert not manager.is_symlink() and not manual.is_symlink()
+assert not any(link.is_symlink() for link in extras)
 agent.unlink()
 install()
-assert manager.is_symlink() and manual.is_symlink()
+assert all(link.is_symlink() for link in extras)
 
 # Exercise the developer install with the verified test bundle and fake launchd.
 def install_local(success=True):
@@ -572,7 +592,7 @@ assert "old_version" in binary.read_text()
 agent.write_text("invalid")
 failed = subprocess.run([*native, "install", "0.0.0", version], capture_output=True, text=True)
 assert failed.returncode != 0 and "Restoring Winch" in failed.stderr
-assert manager.is_symlink() and manual.is_symlink()
+assert all(link.is_symlink() for link in extras)
 assert "old_version" in binary.read_text()
 agent.unlink()
 os.environ["old_version"] = "0.0.0-dev+123"

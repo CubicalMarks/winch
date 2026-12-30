@@ -49,6 +49,7 @@
 <a href="#install" class="level-2">Install</a>
 <a href="#manage-winch" class="level-3">Manage Winch</a>
 <a href="#install-or-update-in-terminal" class="level-3">Install or update in Terminal</a>
+<a href="#zsh-completion" class="level-3">Zsh completion</a>
 <a href="#window-control" class="level-3">Window control</a>
 <a href="#use" class="level-2">Window commands</a>
 <a href="#find-and-target-windows" class="level-3">Find and target windows</a>
@@ -91,7 +92,7 @@
 <p>Winch requires <strong>Apple Silicon and macOS 26 or later</strong>.</p>
 <p><a href="https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg">Download Winch for Mac</a>, open the disk image and drag <strong>Winch.app</strong> into <strong>Applications</strong>. Open the installed app to start setup in Terminal.</p>
 <ul>
-<li>Optionally link <code>winch</code>, <code>winch-switch</code>, <code>winch-hotkey</code> and <code>winch-manage</code> into <code>~/.local/bin</code>. Setup can add it to your zsh or bash profile. Open a new terminal to use the commands.</li>
+<li>Optionally link <code>winch</code>, <code>winch-switch</code>, <code>winch-hotkey</code> and <code>winch-manage</code> into <code>~/.local/bin</code>. Setup appends it to your zsh or bash PATH only if you answer <strong>y</strong>. Open a new terminal to use the commands.</li>
 <li><a href="#winch-hotkey">Keyboard shortcuts</a> work without links. If you have no config, setup offers starter bindings. <strong>Command–Tab</strong> replaces the macOS app switcher with a window picker. <strong>Fn–Control–Arrows</strong> resize windows and override macOS tiling.</li>
 <li>Choose whether to start shortcuts now and at login. Give Winch <a href="#window-control">window control</a> and, if requested, Input Monitoring. Return to Terminal and press <strong>Return</strong> to restart and verify shortcuts. Enter <strong>n</strong> to finish without granting access. The switcher requests Screen Recording on first use of thumbnails.</li>
 </ul>
@@ -120,7 +121,14 @@ make install</code></pre></div>
 </details>
 
 <p>For manual zsh setup, add this line to <code>~/.zshrc</code> (create the file if needed) and open a new terminal.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">export PATH=&quot;$PATH:$HOME/.local/bin&quot;</code></pre></div>
+<h3 id="zsh-completion"><a href="#zsh-completion">Zsh completion</a></h3>
+<p>Setup offers Tab completion for <code>winch</code>, <code>winch-hotkey</code> and <code>winch-switch</code> when you link the commands. It leaves symlinked profiles alone.</p>
+<p>For manual setup or <code>make install</code>, add these lines to <code>~/.zshrc</code>. If your shell already runs <code>compinit</code>, add only the first line before it.</p>
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-zsh">fpath+=(&quot;$HOME/.local/share/zsh/site-functions&quot;)
+autoload -Uz compinit
+compinit</code></pre></div>
+<p>Open a new terminal and press <strong>Tab</strong> after <code>winch snap </code>, <code>winch focus </code> or <code>winch swap </code>. Try <code>winch-hotkey -menu </code> or <code>winch-switch -style=</code> for option values. With <a href="#window-control">window control</a>, zsh also suggests window names after <code>-alias</code>, <code>winch id</code> and <code>winch unalias</code>.</p>
 <h3 id="window-control"><a href="#window-control">Window control</a></h3>
 <p>In <strong>System Settings → Privacy &amp; Security</strong>, enable <strong>Winch</strong> for shortcuts. For commands run directly, enable your terminal or shortcut runner separately.</p>
 <ul>

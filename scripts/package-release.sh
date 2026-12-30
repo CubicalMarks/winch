@@ -43,7 +43,7 @@ iconutil -c icns "$icons" -o "$app/Contents/Resources/Winch.icns"
 
 resources="$app/Contents/Resources"
 install -m 755 scripts/Setup.command "$resources/"
-install -m 644 docs/winch.1 "$resources/"
+install -m 644 docs/winch.1 completions/_winch "$resources/"
 cp scripts/install-agent.sh scripts/update.sh scripts/install-app.sh docs/examples/hotkeys.conf docs/examples/io.github.cubicalmarks.winch-hotkey.plist "$resources/"
 
 # Seal the app only after signing all nested tools.

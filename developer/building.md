@@ -11,6 +11,7 @@ make install
 ```
 
 - **Custom location** — `make install PREFIX=/path/to/prefix` installs in the prefix’s `bin` directory.
+- **Zsh** — `make install` updates its own [completion](../README.md#zsh-completion) and keeps existing third-party files and links.
 - **Build only** — Use `make dev` for incremental debug builds and run `.build/debug/winch` directly. Use `make build` for optimized binaries. Remove SwiftPM artifacts with `make clean`.
 - **Updates** — rerun `make install`. A [consistent signing identity](#sign-local-builds) helps macOS recognize rebuilt binaries.
 
@@ -24,7 +25,7 @@ make install-app
 
 Set `CODESIGN_IDENTITY` to a [signing identity](#sign-local-builds) in your keychain, or configure it once with `git config --local winch.signingIdentity "Apple Development: Your Name (TEAMID)"`. The environment variable takes precedence.
 
-The target builds with release optimizations, keeps the development version and Git revision, and signs and verifies the bundle locally. It skips publishing and notarization. It links the four commands and manual under `~/.local`. Resolve conflicting files or links yourself and rerun the target.
+The target builds with release optimizations, keeps the development version and Git revision, and signs and verifies the bundle locally. It skips publishing and notarization. It links the four commands, manual and zsh completion file under `~/.local`. Resolve conflicting files or links yourself and rerun the target.
 
 For a loaded login agent, Winch validates the bindings, requests a restart and checks for active shortcuts. A failed replacement or reload restores the previous app. An unloaded agent stays unloaded. The target leaves your shortcut config and login preferences alone and prints the installed revision and listener status.
 
