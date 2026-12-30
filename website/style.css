@@ -524,6 +524,8 @@ kbd {
 .bindings button:active kbd { transform: translateY(2px); border-bottom-width: 1px }
 #commands :is(#switcher-panel, #hotkeys-panel) { row-gap: 48px }
 .screenshot { display: block; width: min(100%, 480px); margin-inline: auto; cursor: zoom-in }
+.hook-shot { max-width: 188px }
+.about-shot { max-width: 376px }
 .switcher-shot { width: min(100%, 772px) }
 .alias-shot { width: min(100%, 360px) }
 #reference .screenshot { margin-bottom: 36px }

@@ -203,7 +203,7 @@ Use Left and Right to navigate, then Backspace to remove the selection.
 Escape clears the selection before closing the editor on a second press.
 In the held winch-switch picker, press A to edit the selected window
 without switching to it, or S to search by app, title or alias.
-After editing, select another window and press the original modifier with A to edit again.
+To edit another window, select it and press the original modifier with A.
 Press Return to switch or Escape to dismiss the picker.
 .It Cm alias Ar name Op Ar target
 Name the focused window, an explicit target or one distinct piped ID.
@@ -309,7 +309,7 @@ returns to the most recent other window focused by
 .Nm Cm focus
 or
 .Sy winch-switch .
-First-time shortcut setup enables tracking of mouse clicks and macOS app switches.
+First-time shortcut setup tracks mouse clicks and macOS app switches.
 To disable it, uncheck
 .Sy Track Window Focus
 in the hook menu or run
@@ -373,7 +373,8 @@ Use
 for the most recent other window in Winch's focus history still on screen.
 Skip hidden and minimized windows without switching Spaces.
 Raise the original window if it still has focus.
-Applications may constrain sizes. Only changed windows get an undo step.
+Applications may constrain sizes.
+Only changed windows get an undo step.
 With no eligible window, nothing moves.
 Uses the focused window only and ignores standard input.
 .It Cm move Ar direction Oo Fl step Ar points Oc Op Fl force
@@ -526,7 +527,10 @@ Open Winch.app or run
 .Cm winch-manage
 in an interactive terminal to manage shortcuts, startup and updates.
 The app links this command when you enable terminal commands.
-Choose Check for updates to check GitHub for a newer stable release.
+Use the menu bar hook to edit, reload or pause shortcuts.
+Click the version to open About Winch.
+Choose Check for Updates to read release notes and install a stable update.
+Winch checks GitHub only on request.
 .Sh LIMITATIONS
 Applications may restrict placement or respond too slowly to appear in results.
 On inactive Spaces, titles or Accessibility controls may be unavailable.

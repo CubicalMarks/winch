@@ -54,7 +54,7 @@ This installs the binaries and loads a per-user LaunchAgent that starts `winch-h
 If the listener exits, check `StandardErrorPath` for the reason. After granting permissions, restart the loaded agent.
 
 ```sh
-winch-hotkey -reload
+winch-hotkey -restart
 ```
 
 To stop and unload the agent, run `launchctl bootout "gui/$(id -u)/io.github.cubicalmarks.winch-hotkey"`. After changing the config or plist, run `make install-agent` again to validate and reload the agent.
