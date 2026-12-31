@@ -175,9 +175,12 @@ winch focus right
 winch focus up
 winch focus down
 winch focus last
+winch focus last -visible
 ```
 
 `winch focus last` (**Control–Command–Return** by default) returns to the previous window across Spaces. Repeat to switch back.
+
+Use `winch focus last -visible` to stay on the current Spaces across all displays. Covered windows count. Windows on other Spaces stay in history.
 
 By default, first-time shortcut setup includes clicks and macOS app switches in focus history. To track only `winch focus` and `winch-switch`, uncheck [Track Window Focus](docs/winch-hotkey.md#focus-tracking) in the hook menu or run `winch-hotkey -track-focus off`.
 

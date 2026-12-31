@@ -2,12 +2,17 @@ import CoreGraphics
 import Winch
 
 enum FocusCommand: Equatable {
-    static let usage = "winch focus left|right|up|down|last"
+    static let usage = "winch focus left|right|up|down\n       winch focus last [-visible]"
 
     case direction(Direction)
     case last
+    case lastVisible
 
     init?(arguments: ArraySlice<String>) {
+        if arguments.elementsEqual(["last", "-visible"]) {
+            self = .lastVisible
+            return
+        }
         guard arguments.count == 1, let value = arguments.first else { return nil }
         if value == "last" {
             self = .last
@@ -28,9 +33,11 @@ enum FocusCommand: Equatable {
             case .direction(let direction):
                 plan = desktop.navigationPlan(
                     in: windows, toward: direction, focusedID: desktop.focusedWindow?.id, history: history)
-            case .last:
-                failure = history.focusLast(from: source) { previous throws(WinchError) in
-                    _ = try desktop.targeting(previous).focusSelection(restore: false)
+            case .last, .lastVisible:
+                let visibleOnly = self == .lastVisible
+                failure = history.focusLast(from: source, visible: visibleOnly ? desktop.visibleWindows() : nil) {
+                    previous throws(WinchError) in
+                    _ = try desktop.targeting(previous).focusSelection(restore: false, visibleOnly: visibleOnly)
                 }
                 guard source == nil, failure == .noPreviousWindow else { return }
                 plan = nil
@@ -76,7 +83,7 @@ extension Desktop {
                 let plan = navigationPlan(in: windows, toward: direction, focusedID: source.id, history: history)
                 return plan.candidates.lazy.compactMap(identity(for:))
             }
-        case .last:
+        case .last, .lastVisible:
             try swapFocusedWindow(forNavigation: false) { source, history, windows in
                 history.previousWindows(from: source, visible: windows)
             }

@@ -26,11 +26,30 @@ import Testing
     }
 }
 
+@Test func visibleDesktopsIsAnOptionOnlyForFocusLast() {
+    var action = ShortcutAction(command: "winch focus last -visible")
+    #expect(action.kind == .focus)
+    #expect(action.kind.choices == ShortcutAction.directions + ["last"])
+    #expect(action.choice == "last")
+    #expect(action.usesVisibleOnly && action.visibleOnly)
+    #expect(action.summary == "Focus · Last · Visible desktops only")
+    action.visibleOnly = false
+    #expect(action.command == "winch focus last")
+    action.visibleOnly = true
+    #expect(action.command == "winch focus last -visible")
+    action.choice = "left"
+    #expect(!action.usesVisibleOnly)
+    #expect(action.command == "winch focus left")
+    #expect(action.details.isEmpty)
+    #expect(!ShortcutAction(command: "winch swap last").usesVisibleOnly)
+}
+
 @Test func unsupportedCommandsRemainVerbatim() {
     for command in [
         "winch snap", "winch move", "winch grow", "winch shrink", "winch desktop", "winch focus", "winch move edge",
         "open -a Terminal", "winch snap left -gap 8 | cat", "winch snap left -cycle thirds", "winch focus last && echo ok",
         "winch grow horizontal -anchor weird", "winch move right -step -4", "winch-switch -reverse -hold=cmd", "winch  zen",
+        "winch focus left -visible", "winch swap last -visible",
         "winch swap", "winch swap center", "winch alias", "winch alias editor", "winch focus -alias",
         "winch focus -alias -oops", "winch focus -alias $HOME", "winch focus -alias my window",
         "winch snap fill -smart", "winch move up -step $(echo 9)", "winch zen # toggle",

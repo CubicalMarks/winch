@@ -244,7 +244,8 @@ enum CommandHelp: String, CaseIterable {
                 just beyond the focused edge. Keep pressing to cycle a stack.
                 At a dead end, cycle through covered windows in a stable order.
                 last returns to the most recent available window in Winch history.
-                It switches Spaces but skips minimized windows and hidden apps.
+                It skips minimized windows and hidden apps.
+                Use last -visible to stay on the active Spaces across all displays.
                 Closed windows drop out of history. Repeat to switch back.
                 Without focus, directions and last (after exhausting history)
                 pick the frontmost window, preferring the pointer’s display.

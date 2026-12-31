@@ -48,6 +48,10 @@ targets=('(-id -alias -focused)-id:window ID:' '(-id -alias -focused)-alias:wind
 
 case $words[1] in
   focus)
+    if (( CURRENT == 3 )) && [[ $words[2] == last ]]; then
+      compadd -- -visible
+      return
+    fi
     specs+=("1:direction:($directions last)" '(-alias 1)-id:window ID:' '(-id 1)-alias:window alias:->aliases')
     (( CURRENT > 2 )) && [[ $words[2] != -* ]] && return 1 ;;
   swap)

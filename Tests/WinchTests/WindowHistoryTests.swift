@@ -23,6 +23,27 @@ import Testing
     #expect(history.recentWindows == expected)
 }
 
+@Test func focusLastVisibleSkipsInactiveSpacesAcrossDisplaysAndPreservesHistory() {
+    var history = WindowHistory()
+    let current = WindowIdentity(pid: 1, id: 1, launchedAt: .distantPast)
+    let inactive = WindowIdentity(pid: 2, id: 2, launchedAt: .distantPast)
+    let covered = WindowIdentity(pid: 3, id: 3, launchedAt: .distantPast)
+    history.recordFocus(from: covered, to: inactive)
+    history.recordFocus(from: inactive, to: current)
+    let visible = [
+        Window(pid: 1, frame: CGRect(x: 0, y: 0, width: 800, height: 600), id: 1),
+        Window(pid: 4, frame: CGRect(x: 1920, y: 0, width: 800, height: 600), id: 4),
+        Window(pid: 3, frame: CGRect(x: 1920, y: 0, width: 800, height: 600), id: 3),
+    ]
+    let missed = history.focusLast(from: current, visible: [visible[0]]) { _ in Issue.record("Unexpected focus") }
+    #expect(missed == .noPreviousWindow)
+    let result = history.focusLast(from: current, visible: visible) { target in #expect(target == covered) }
+    #expect(result == nil)
+    let back = history.focusLast(from: covered, visible: visible) { target in #expect(target == current) }
+    #expect(back == nil)
+    #expect(history.recentWindows == [current, covered, inactive])
+}
+
 @Test func focusLastDistinguishesExhaustedHistoryFromTemporaryFailure() {
     var history = WindowHistory()
     let last = WindowIdentity(pid: 100, id: 1, launchedAt: .distantPast)

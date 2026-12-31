@@ -17,7 +17,7 @@ enum WindowCommand: Equatable {
             case "focus": FocusCommand(arguments: options).map(Self.focus)
             case "move": MoveCommand(arguments: options).map(Self.move)
             case "snap": SnapCommand(arguments: options).map(Self.snap)
-            case "swap": FocusCommand(arguments: options).map(Self.swap)
+            case "swap": options.count == 1 ? FocusCommand(arguments: options).map(Self.swap) : nil
             case "summon": options.isEmpty ? .move(.summon) : nil
             case "zen": options.isEmpty ? .zen : nil
             default:

@@ -188,11 +188,12 @@ extension Desktop {
     }
 
     // The caller holds the history lock and records the change after focus succeeds.
-    package func focusSelection(restore: Bool = true) throws(WinchError) -> WindowIdentity {
+    package func focusSelection(restore: Bool = true, visibleOnly: Bool = false) throws(WinchError) -> WindowIdentity {
         guard let target = selection, targetIsCurrent(target.identity) else { throw WinchError("Window unavailable.") }
         let identity = target.identity
         let spaces = Spaces()
         let other = spaces?.isWindowOnInactiveDesktop(identity.id) == true
+        if visibleOnly && (other || !identity.isVisible(in: visibleWindows())) { throw .windowNotShown }
         // Skip known hidden or minimized windows before switching Spaces.
         if other, !restore, target.app.isHidden || target.window?.isMinimized == true { throw .windowNotShown }
         let window = try windowForFocus(identity, app: target.app, onOtherSpace: other, spaces: spaces, restore: restore)
