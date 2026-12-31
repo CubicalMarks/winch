@@ -1,6 +1,5 @@
 import CoreGraphics
 import Darwin
-import Dispatch
 import Foundation
 import Testing
 
@@ -57,13 +56,18 @@ import Testing
     try #require(lock >= 0)
     defer { unlink(path) }
     try #require(flock(lock, LOCK_EX) == 0)
-    DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(50)) {
-        close(lock)
-    }
     #expect(throws: WinchError.self) {
         try Spaces.withTransitionLock(at: path, waitForLock: .milliseconds(5)) { Issue.record("Ran without the lock") }
     }
-    try Spaces.withTransitionLock(at: path) {}
+
+    // Release only after the timeout check, independently of the shared test queue.
+    Thread.detachNewThread {
+        Thread.sleep(forTimeInterval: 0.01)
+        close(lock)
+    }
+    var ran = false
+    try Spaces.withTransitionLock(at: path) { ran = true }
+    #expect(ran)
 }
 
 @Test func parsesDesktopDirectionsAndOneBasedPositions() {
