@@ -45,6 +45,7 @@ struct ShortcutAction {
     var step = ""
     var anchor = ""
     var gap = ""
+    var visibleOnly = false
     var smart = false
     var cycle = false
     var smooth = false
@@ -56,6 +57,7 @@ struct ShortcutAction {
     var resize: Bool { kind == .grow || kind == .shrink }
     var usesStep: Bool { resize || (kind == .move && Self.directions.contains(choice)) }
     var usesSmooth: Bool { resize || [.move, .swap, .snap, .summon, .undo].contains(kind) && !choice.hasPrefix("desktop ") }
+    var usesVisibleOnly: Bool { kind == .focus && choice == "last" }
     var usesSmart: Bool { kind == .snap && Self.directions.contains(choice) }
     var usesCycle: Bool { usesSmart || (kind == .snap && choice == "center") }
 
@@ -85,6 +87,7 @@ struct ShortcutAction {
         if !choice.isEmpty { words.append(choice) }
         if usesStep && !step.isEmpty { words += ["-step", step] }
         if resize && !anchor.isEmpty { words += ["-anchor", anchor] }
+        if usesVisibleOnly && visibleOnly { words.append("-visible") }
         if usesSmart && smart { words.append("-smart") }
         if usesCycle && cycle { words.append("-cycle") }
         if kind == .snap && !gap.isEmpty { words += ["-gap", gap] }
@@ -136,6 +139,7 @@ struct ShortcutAction {
         }
         while let word = words.popFirst() {
             switch word {
+            case "-visible": visibleOnly = true
             case "-smart": smart = true
             case "-smooth": smooth = true
             case "-cycle": cycle = true
@@ -208,6 +212,7 @@ extension ShortcutAction {
         if usesStep { parts.append((step.isEmpty ? "10" : step) + " pt") }
         if resize && !anchor.isEmpty { parts.append(friendly(anchor) + " anchor") }
         if kind == .snap && !gap.isEmpty { parts.append(gap + " pt gap") }
+        if usesVisibleOnly && visibleOnly { parts.append("Visible desktops only") }
         if usesSmart && smart { parts.append("Smart fit") }
         if usesCycle && cycle { parts.append("Cycle sizes") }
         if usesSmooth && smooth { parts.append("Smooth") }

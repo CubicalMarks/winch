@@ -76,6 +76,7 @@ Changing options updates the generated command. **Shell command** lets you edit 
 
 - **Swap** exchanges windows in the chosen direction. **Last** uses the previous visible window. **Smooth animation** animates the swap.
 - **Edit aliases** names the focused window (`winch alias -prompt`).
+- Under **Focus → Last**, check **Visible desktops only** (`winch focus last -visible`) to switch between windows across displays without switching Spaces.
 - **Focus alias** accepts a case-sensitive name like `editor` (`winch focus -alias editor`). Save the shortcut even before assigning the alias. Only the shortcut persists across logins.
 
 Try combinations without assigning them in **Tools → Key Inspector**.

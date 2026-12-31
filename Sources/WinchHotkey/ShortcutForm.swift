@@ -260,6 +260,10 @@ struct ShortcutForm: View {
             Divider().padding(.vertical, 4)
             option("Reverse direction", $draft.action.reverse)
         }
+        if action.usesVisibleOnly {
+            Toggle("Visible desktops only", isOn: $draft.action.visibleOnly)
+                .toggleStyle(.checkbox).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+        }
         if action.usesSmooth {
             Divider().padding(.vertical, 4)
             if action.usesCycle {

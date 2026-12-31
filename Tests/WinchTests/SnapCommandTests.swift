@@ -64,6 +64,10 @@ func rejectsInvalidSnapArguments(_ arguments: [String]) {
 
 @Test func parsesFocusLast() {
     #expect(WindowCommand(arguments: ["focus", "last"]) == .focus(.last))
+    #expect(WindowCommand(arguments: ["focus", "last", "-visible"]) == .focus(.lastVisible))
+    for args in [["focus", "left", "-visible"], ["focus", "last", "-visible", "-visible"], ["swap", "last", "-visible"]] {
+        #expect(WindowCommand(arguments: args) == nil)
+    }
 }
 
 @Test(arguments: [

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Use `winch focus last -visible` to return to the previous window across displays without switching Spaces.
+
 ## 0.6.0 - 2026-12-30
 
 ### Added
