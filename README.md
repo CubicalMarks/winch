@@ -29,7 +29,7 @@ Shortcuts are shell commands in a plain text file. Use the built-in listener, br
 
 Winch requires **Apple Silicon and macOS 26 or later**.
 
-[Download Winch for Mac](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg), open the disk image and drag **Winch.app** into **Applications**. Open it there to start setup in Terminal.
+[Download Winch for Mac](https://github.com/CubicalMarks/winch/releases/latest/download/winch-macos-arm64.dmg), open the disk image and drag **Winch.app** into **Applications** (or `~/Applications` for a per-user install). Open it there to start setup in Terminal.
 
 - Optionally link `winch`, `winch-switch`, `winch-hotkey` and `winch-manage` in `~/.local/bin`. Answer **y** to add it to your zsh or bash PATH, then open a new terminal.
 - [Shortcuts](docs/winch-hotkey.md) work without links. Setup offers the [default shortcuts](#shortcut-cheat-sheet) if you have no config. **Command–Tab** replaces the macOS app switcher with a window picker. **Fn–Control–Arrows** resize windows, overriding macOS tiling.
