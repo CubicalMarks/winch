@@ -303,11 +303,11 @@ winch snap left -smart -cycle
 winch snap right -smart
 ```
 
-Winch remembers each direction for three minutes per Space and display. After a ⅔ left snap, new `-smart` right snaps start at ⅓. Repeating with `-cycle` advances through ½, ⅔ and so on without changing the left split or timer.
+Winch remembers each direction per Space and display without a timeout. Older splits can drop out of the shared history. After a ⅔ left snap, new `-smart` right snaps start at ⅓. Repeating with `-cycle` advances through ½, ⅔ and so on without changing the left split.
 
 Change the left window to ¾ and the next right snap takes ¼. Press again for ⅓. A newer opposite snap interrupts cycling only if the complementary size changes.
 
-This also works vertically. Only the complementary snap needs `-smart`. Normal snapping applies if the opposite snap expired, belongs to the same window or falls outside the preset.
+This also works vertically. Only the complementary snap needs `-smart`. Normal snapping applies if the opposite snap is missing, belongs to the same window or falls outside the preset.
 
 `-gap` sets spacing in whole points (default 0). `-gap 12` leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For `up` and `down`, gaps apply only vertically unless `-fill` adds side margins.
 
@@ -376,7 +376,7 @@ After **A**, release the modifier and edit as in `winch alias -prompt`. Return s
 
 - `-desktop=current` (default) includes active Spaces on all displays. `-desktop=screen` limits this to the picker’s display. Both include hidden apps. Selecting a window unhides its app or restores it from the Dock before focusing it.
 - `-desktop=all` uses private macOS APIs to include inactive Spaces and switch to the selection’s Space. A circled number marks windows on a single inactive Space. Only the app name may appear until macOS supplies a title or preview. **W** closes without switching Spaces if the close button is accessible. Otherwise nothing changes.
-- Visible windows on active Spaces come first, then visible windows elsewhere, then minimized and hidden windows. Groups sort by focus, recency and macOS stacking order. `-app` keeps each app’s top window. Shared memory tracks 32 recent window identities per login.
+- The focused window comes first, then the most recently focused windows across the selected Spaces. With `-desktop=all`, the previous window can be on another Space. Windows without history follow in discovery order. Hidden and minimized windows come last, also by recency. `-app` keeps each app’s top window. Shared memory tracks 32 recent window identities per login.
 
 **Appearance and permissions**
 

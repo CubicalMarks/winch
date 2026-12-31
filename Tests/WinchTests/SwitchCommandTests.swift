@@ -278,7 +278,7 @@ func timedOutToggleSuppressesReleaseUntilSelectionChanges(_ key: SwitchHeldKey) 
     #expect(model.selected == 3 && model.selectedPosition == 0)
 }
 
-@Test func switchOrderPutsVisibleWindowsOnActiveSpacesFirstAndRestorableWindowsLast() {
+@Test func switchOrderUsesRecencyAcrossIncludedSpacesAndKeepsRestorableWindowsLast() {
     let current = identity(1, pid: 10)
     let currentPeer = identity(2, pid: 20)
     let remotePeer = identity(3, pid: 20)
@@ -288,14 +288,17 @@ func timedOutToggleSuppressesReleaseUntilSelectionChanges(_ key: SwitchHeldKey) 
     let hidden = identity(7, pid: 50)
     let available = [current, minimizedHere, remote, remotePeer, hidden, currentPeer, minimizedElsewhere]
     let recent = [minimizedElsewhere, minimizedHere, remotePeer, remote, currentPeer]
-    let otherDesktops: Set<WindowIdentity> = [remotePeer, remote, minimizedElsewhere]
     let hiddenOrMinimized: Set<WindowIdentity> = [minimizedHere, minimizedElsewhere, hidden]
     #expect(
         orderedSwitchWindows(
             available, focused: current, recent: recent,
-            otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
-        ) == [current, currentPeer, remotePeer, remote, minimizedElsewhere, minimizedHere, hidden])
-
+            hiddenOrMinimized: hiddenOrMinimized
+        ) == [current, remotePeer, remote, currentPeer, minimizedElsewhere, minimizedHere, hidden])
+    #expect(
+        orderedSwitchWindows(
+            [current, minimizedHere, hidden, currentPeer], focused: current, recent: recent,
+            hiddenOrMinimized: hiddenOrMinimized
+        ) == [current, currentPeer, minimizedHere, hidden])
 }
 
 @Test func switcherKeepsVisibleWindowsWhenAnAppStopsRespondingDuringMinimization() throws {

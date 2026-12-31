@@ -41,6 +41,9 @@ struct SwitchCommand: Equatable {
           -hold=cmd|option         Cycle on repeat and switch on release.
           -reverse                 Start at the last card or cycle backward.
 
+        Windows in scope appear in focus order, most recent first.
+        Hidden and minimized windows come last.
+
         Appearance
           -style=STYLE             thumbnails (default), icons or list
           -thumbnail-size POINTS   Width from \(thumbnailWidths.lowerBound) to \(thumbnailWidths.upperBound) points (default \(defaultThumbnailWidth)).
