@@ -28,7 +28,7 @@ jobs:
         with:
           subject-path: build/release/winch-macos-arm64.zip
           create-storage-record: false
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: winch-release
           path: build/release/winch-macos-arm64.zip
