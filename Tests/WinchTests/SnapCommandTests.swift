@@ -218,7 +218,7 @@ func onlyANewerChangedSplitInterruptsCycling(_ side: String, _ opposite: String)
     let bounds = CGRect(x: -301, y: 24, width: 1201, height: 901)
     let first = try #require(SnapCommand(arguments: [side, "-smart", "-cycle", "-gap", "11"]))
     let second = try #require(SnapCommand(arguments: [opposite, "-smart", "-cycle", "-gap", "11"]))
-    let time = Date().addingTimeInterval(-10)
+    let time = Date(timeIntervalSince1970: 12345)  // Old splits still match and cycle.
     var history = WindowHistory()
     _ = try history.snap(first, in: bounds, for: a, now: time)
     let twoThirds = try history.snap(first, in: bounds, for: a, now: time.addingTimeInterval(1))

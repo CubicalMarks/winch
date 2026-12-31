@@ -293,7 +293,7 @@ enum CommandHelp: String, CaseIterable {
                                 Moving or resizing resets the cycle.
                   -smart        Match the opposite snap. A newer split changes
                                 the cycle only if the matching size changes.
-                                Each side lasts 3 minutes per Space and display.
+                                No timeout. Each Space and display keeps its own splits.
                   -gap POINTS   Leave space between tiles in whole points.
 
                 \(Self.arrangement)

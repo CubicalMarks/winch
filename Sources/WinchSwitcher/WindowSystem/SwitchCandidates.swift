@@ -114,23 +114,20 @@ enum SwitchAction: Equatable {
 
 func orderedSwitchWindows(
     _ available: [WindowIdentity], focused: WindowIdentity?, recent: [WindowIdentity],
-    otherDesktops: Set<WindowIdentity> = [], hiddenOrMinimized: Set<WindowIdentity> = []
+    hiddenOrMinimized: Set<WindowIdentity> = []
 ) -> [WindowIdentity] {
     var remaining = Set(available)
     let ordered = [focused].compactMap { $0 } + recent + available
-    var active: [WindowIdentity] = []
-    var inactive: [WindowIdentity] = []
+    var visible: [WindowIdentity] = []
     var offscreen: [WindowIdentity] = []
     for window in ordered where remaining.remove(window) != nil {
         if hiddenOrMinimized.contains(window) {
             offscreen.append(window)
-        } else if otherDesktops.contains(window) {
-            inactive.append(window)
         } else {
-            active.append(window)
+            visible.append(window)
         }
     }
-    return active + inactive + offscreen
+    return visible + offscreen
 }
 
 func switchDisplayIndex(focusedFrame: CGRect?, pointer: @autoclosure () -> CGPoint?, displays: [CGRect]) -> Int? {
@@ -436,7 +433,7 @@ private struct SwitchResolver {
         var presentation: [pid_t: (name: String, icon: NSImage?)] = [:]
         let candidates: [SwitchCandidate] = orderedSwitchWindows(
             available, focused: focused, recent: recent,
-            otherDesktops: otherDesktops, hiddenOrMinimized: hiddenOrMinimized
+            hiddenOrMinimized: hiddenOrMinimized
         )
         .compactMap { identity in
             guard let (window, minimized) = eligible[identity], let (app, _, kernelLaunch, hidden) = applications[identity.pid] else {

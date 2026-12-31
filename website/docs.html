@@ -376,9 +376,9 @@ winch snap topLeft -gap 12</code></pre></div>
 winch snap left -smart -cycle
 # Focus the other window.
 winch snap right -smart</code></pre></div>
-<p>Winch remembers each direction for three minutes per Space and display. After a ⅔ left snap, new <code>-smart</code> right snaps start at ⅓. Repeating with <code>-cycle</code> advances through ½, ⅔ and so on without changing the left split or timer.</p>
+<p>Winch remembers each direction per Space and display without a timeout. Older splits can drop out of the shared history. After a ⅔ left snap, new <code>-smart</code> right snaps start at ⅓. Repeating with <code>-cycle</code> advances through ½, ⅔ and so on without changing the left split.</p>
 <p>Change the left window to ¾ and the next right snap takes ¼. Press again for ⅓. A newer opposite snap interrupts cycling only if the complementary size changes.</p>
-<p>This also works vertically. Only the complementary snap needs <code>-smart</code>. Normal snapping applies if the opposite snap expired, belongs to the same window or falls outside the preset.</p>
+<p>This also works vertically. Only the complementary snap needs <code>-smart</code>. Normal snapping applies if the opposite snap is missing, belongs to the same window or falls outside the preset.</p>
 <p><code>-gap</code> sets spacing in whole points (default 0). <code>-gap 12</code> leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For <code>up</code> and <code>down</code>, gaps apply only vertically unless <code>-fill</code> adds side margins.</p>
 <h3 id="swap-two-windows"><a href="#swap-two-windows">Swap two windows</a></h3>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch swap right -smooth
@@ -446,7 +446,7 @@ winch-switch -style=list</code></pre></div>
 <ul>
 <li><code>-desktop=current</code> (default) includes active Spaces on all displays. <code>-desktop=screen</code> limits this to the picker’s display. Both include hidden apps. Selecting a window unhides its app or restores it from the Dock before focusing it.</li>
 <li><code>-desktop=all</code> uses private macOS APIs to include inactive Spaces and switch to the selection’s Space. A circled number marks windows on a single inactive Space. Only the app name may appear until macOS supplies a title or preview. <strong>W</strong> closes without switching Spaces if the close button is accessible. Otherwise nothing changes.</li>
-<li>Visible windows on active Spaces come first, then visible windows elsewhere, then minimized and hidden windows. Groups sort by focus, recency and macOS stacking order. <code>-app</code> keeps each app’s top window. Shared memory tracks 32 recent window identities per login.</li>
+<li>The focused window comes first, then the most recently focused windows across the selected Spaces. With <code>-desktop=all</code>, the previous window can be on another Space. Windows without history follow in discovery order. Hidden and minimized windows come last, also by recency. <code>-app</code> keeps each app’s top window. Shared memory tracks 32 recent window identities per login.</li>
 </ul>
 <p><strong>Appearance and permissions</strong></p>
 <ul>

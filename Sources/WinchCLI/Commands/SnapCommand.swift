@@ -70,7 +70,7 @@ struct SnapCommand: Equatable {
         -> SnapCycleProgress?
     {
         guard smart, let window, let desktopID, let opposite = settings.placement.opposite,
-            let last = history.recentSnap(opposite, on: desktopID, in: bounds), last.window != window
+            let last = history.lastSnap(opposite, on: desktopID, in: bounds), last.window != window
         else { return nil }
         return last
     }

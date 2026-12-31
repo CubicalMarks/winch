@@ -325,7 +325,7 @@ func constrainedWindowsAdvanceIndependentlyAcrossBatches(_ side: String) throws 
     }
 }
 
-@Test func recentSnapsAreScopedToTheDesktopAndDisplayAndExpire() throws {
+@Test func lastSnapsSurviveAcrossTimeAndStayScopedToDesktopAndDisplay() throws {
     let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
     let other = bounds.offsetBy(dx: 1200, dy: 0)
     let now = Date(timeIntervalSince1970: 12345)
@@ -344,7 +344,8 @@ func constrainedWindowsAdvanceIndependentlyAcrossBatches(_ side: String) throws 
             window: .init(pid: 1, id: 4, launchedAt: now), command: right, bounds: bounds,
             fraction: .half, applied: bounds, desktopID: 1, now: now.addingTimeInterval(60)))
     history = try JSONDecoder().decode(WindowHistory.self, from: JSONEncoder().encode(history))
-    #expect(history.recentSnap(.left, on: 1, in: bounds, now: now.addingTimeInterval(179))?.window.id == 1)
-    #expect(history.recentSnap(.left, on: 1, in: bounds, now: now.addingTimeInterval(180)) == nil)
-    #expect(history.recentSnap(.right, on: 1, in: bounds, now: now.addingTimeInterval(180))?.window.id == 4)
+    #expect(history.lastSnap(.left, on: 1, in: bounds)?.window.id == 1)
+    #expect(history.lastSnap(.left, on: 2, in: bounds)?.window.id == 2)
+    #expect(history.lastSnap(.left, on: 1, in: other)?.window.id == 3)
+    #expect(history.lastSnap(.right, on: 1, in: bounds)?.window.id == 4)
 }
