@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+## 0.6.1 - 2026-12-31
+
 ### Added
 
 - Use `winch focus last -visible` to return to the previous window across displays without switching Spaces.
+
+### Changed
+
+- Smart snaps remember the last split in each direction per Space and display without a timeout. Older splits can still drop out of history.
+- `winch-switch -desktop=all` now ranks windows by recent focus across Spaces, so you can switch straight back to a window on another Space. Hidden and minimized windows still come last.
 
 ## 0.6.0 - 2026-12-30
 
