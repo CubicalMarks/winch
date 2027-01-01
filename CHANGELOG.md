@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Snapping a window to the opposite side clears its previous split on that axis. If the window that set the last opposite split closes, new smart snaps start at ½. Hidden and minimized windows still count.
+
 ## 0.6.1 - 2026-12-31
 
 ### Added
