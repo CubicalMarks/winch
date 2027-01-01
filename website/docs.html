@@ -376,7 +376,7 @@ winch snap topLeft -gap 12</code></pre></div>
 winch snap left -smart -cycle
 # Focus the other window.
 winch snap right -smart</code></pre></div>
-<p>Winch remembers each direction per Space and display without a timeout. Older splits can drop out of the shared history. After a ⅔ left snap, new <code>-smart</code> right snaps start at ⅓. Repeating with <code>-cycle</code> advances through ½, ⅔ and so on without changing the left split.</p>
+<p>Winch remembers splits per Space and display without a timeout. Snapping a window right clears its left snap, and vice versa. The same applies to up and down. Older splits can drop out of the shared history. After a ⅔ left snap, new <code>-smart</code> right snaps start at ⅓. Repeating with <code>-cycle</code> advances through ½, ⅔ and so on without changing the left split.</p>
 <p>Change the left window to ¾ and the next right snap takes ¼. Press again for ⅓. A newer opposite snap interrupts cycling only if the complementary size changes.</p>
 <p>This also works vertically. Only the complementary snap needs <code>-smart</code>. Normal snapping applies if the opposite snap is missing, belongs to the same window or falls outside the preset.</p>
 <p><code>-gap</code> sets spacing in whole points (default 0). <code>-gap 12</code> leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For <code>up</code> and <code>down</code>, gaps apply only vertically unless <code>-fill</code> adds side margins.</p>

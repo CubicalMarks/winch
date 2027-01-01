@@ -1,18 +1,6 @@
 import CoreGraphics
 import Winch
 
-extension SnapSettings.Placement {
-    fileprivate var opposite: Self? {
-        switch self {
-        case .left: .right
-        case .right: .left
-        case .up: .down
-        case .down: .up
-        default: nil
-        }
-    }
-}
-
 struct SnapCommand: Equatable {
     static let usage = """
         winch snap POSITION [-smart] [-fill] [-gap POINTS]

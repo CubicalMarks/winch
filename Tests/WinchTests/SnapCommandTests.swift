@@ -267,3 +267,20 @@ func onlyANewerChangedSplitInterruptsCycling(_ side: String, _ opposite: String)
     #expect(try history.snap(right, in: bounds, for: b).width == 300)
     #expect(try history.snap(right, in: bounds, for: a).width == 600)
 }
+
+@Test(arguments: [("left", "right"), ("right", "left"), ("up", "down"), ("down", "up")])
+func crossingToTheOppositeSideClearsOnlyThatWindowsSplit(_ side: String, _ opposite: String) throws {
+    let a = WindowIdentity(pid: 1, id: 1, launchedAt: .distantPast)
+    let b = WindowIdentity(pid: 1, id: 2, launchedAt: .distantPast)
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 900)
+    let first = try #require(SnapCommand(arguments: [side, "-cycle"]))
+    let second = try #require(SnapCommand(arguments: [opposite, "-smart"]))
+    var history = WindowHistory()
+    for _ in 1...2 { _ = try history.snap(first, in: bounds, for: a) }
+    _ = try history.snap(second, in: bounds, for: a)
+    _ = try history.snap(second, in: bounds, for: b)
+    #expect(history.snapCycle(for: b)?.fraction == .half)
+
+    _ = try history.snap(first, in: bounds, for: a)
+    #expect(history.lastSnap(second.settings.placement, on: 1, in: bounds)?.window == b)
+}

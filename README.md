@@ -303,7 +303,7 @@ winch snap left -smart -cycle
 winch snap right -smart
 ```
 
-Winch remembers each direction per Space and display without a timeout. Older splits can drop out of the shared history. After a ⅔ left snap, new `-smart` right snaps start at ⅓. Repeating with `-cycle` advances through ½, ⅔ and so on without changing the left split.
+Winch remembers splits per Space and display without a timeout. Snapping a window right clears its left snap, and vice versa. The same applies to up and down. Older splits can drop out of the shared history. After a ⅔ left snap, new `-smart` right snaps start at ⅓. Repeating with `-cycle` advances through ½, ⅔ and so on without changing the left split.
 
 Change the left window to ¾ and the next right snap takes ¼. Press again for ⅓. A newer opposite snap interrupts cycling only if the complementary size changes.
 
