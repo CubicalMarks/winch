@@ -56,6 +56,20 @@ extension WindowIdentity {
         return app
     }
 
+    @MainActor
+    package var isOpen: Bool {
+        guard (try? owner()) != nil else { return false }
+        // WindowServer can retain closed windows and omit minimized ones.
+        let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
+        if let info = list?.first, info[kCGWindowOwnerPID as String] as? pid_t == pid,
+            info[kCGWindowIsOnscreen as String] as? Bool == true
+        {
+            return true
+        }
+        let budget = AccessibilityReadBudget(duration: .milliseconds(25))
+        return Desktop.readAccessibleWindows(for: pid, budget: budget)?.contains { $0.id == id } == true
+    }
+
     enum MissingWindow {
         case gone, offscreen, unknown
     }

@@ -448,6 +448,8 @@ With
 start at the complementary size if another window was last snapped to
 the opposite side on this Space and display.
 Snapping a window to the opposite side clears its previous snap on that axis.
+If that window closes, new snaps start at half size without consulting older splits.
+Hidden and minimized windows still count.
 Splits have no timeout but can drop out of the shared history.
 For example, after snapping a window to the left two thirds,
 .Cm snap right Fl smart

@@ -307,7 +307,7 @@ Winch remembers splits per Space and display without a timeout. Snapping a windo
 
 Change the left window to ¾ and the next right snap takes ¼. Press again for ⅓. A newer opposite snap interrupts cycling only if the complementary size changes.
 
-This also works vertically. Only the complementary snap needs `-smart`. Normal snapping applies if the opposite snap is missing, belongs to the same window or falls outside the preset.
+This also works vertically. Only the complementary snap needs `-smart`. Normal snapping applies if the opposite snap is missing, belongs to the same window or falls outside the preset. If the last opposite window closes, new snaps start at ½ without looking back to older splits. Hidden and minimized windows still count.
 
 `-gap` sets spacing in whole points (default 0). `-gap 12` leaves 12 points between tiles with matching gaps and along the left, right and bottom edges. The top stays flush. For `up` and `down`, gaps apply only vertically unless `-fill` adds side margins.
 
