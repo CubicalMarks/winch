@@ -1,18 +1,6 @@
 import CoreGraphics
 import Winch
 
-extension SnapSettings.Placement {
-    fileprivate var opposite: Self? {
-        switch self {
-        case .left: .right
-        case .right: .left
-        case .up: .down
-        case .down: .up
-        default: nil
-        }
-    }
-}
-
 struct SnapCommand: Equatable {
     static let usage = """
         winch snap POSITION [-smart] [-fill] [-gap POINTS]
@@ -77,9 +65,10 @@ struct SnapCommand: Equatable {
 
     func target(
         in bounds: CGRect, from original: CGRect?, for window: WindowIdentity?,
-        history: WindowHistory, desktopID: UInt64?
+        history: WindowHistory, desktopID: UInt64?, isOpen: (WindowIdentity) -> Bool = { _ in true }
     ) -> Target? {
         let opposite = oppositeSnap(in: history, for: window, on: desktopID, bounds: bounds)
+            .flatMap { isOpen($0.window) ? $0 : nil }
         let start = opposite?.fraction.complement
         let fractions: [Fraction] =
             switch settings.cycle {
@@ -162,7 +151,7 @@ struct SnapCommand: Equatable {
             let desktopID = tracksSnap ? identity.flatMap { Spaces()?.desktopID(for: $0.id) } : nil
             guard
                 let (target, fraction) = target(
-                    in: bounds, from: original, for: identity, history: history, desktopID: desktopID)
+                    in: bounds, from: original, for: identity, history: history, desktopID: desktopID, isOpen: { $0.isOpen })
             else {
                 throw WinchError("The gap leaves no room for one or more snap regions on this display.")
             }

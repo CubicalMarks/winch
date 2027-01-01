@@ -5,6 +5,16 @@ import Foundation
 package struct SnapSettings: Codable, Equatable {
     package enum Placement: String, Codable {
         case left, center, right, up, down, topLeft, topRight, bottomLeft, bottomRight, fill
+
+        package var opposite: Self? {
+            switch self {
+            case .left: .right
+            case .right: .left
+            case .up: .down
+            case .down: .up
+            default: nil
+            }
+        }
     }
 
     package enum Cycle: String, Codable {

@@ -291,8 +291,8 @@ enum CommandHelp: String, CaseIterable {
                   -fill         Use the full width for up or down.
                   -cycle        Cycle sides or center through ½, ⅔, ¾, ¼, ⅓.
                                 Moving or resizing resets the cycle.
-                  -smart        Match the opposite snap. A newer split changes
-                                the cycle only if the matching size changes.
+                  -smart        Match the last opposite snap if its window is still open.
+                                A newer split changes the cycle only if the size changes.
                                 No timeout. Each Space and display keeps its own splits.
                   -gap POINTS   Leave space between tiles in whole points.
 

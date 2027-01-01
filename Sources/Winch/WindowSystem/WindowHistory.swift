@@ -142,8 +142,11 @@ package struct WindowHistory: Codable, Equatable {
         if let original, original != progress.applied {
             append(FrameChange(window: progress.window, frame: original, desktopID: nil))
         }
-        // Only the latest entry for a window drives cycling. Keep its other sides for smart snaps.
-        snapCycles.removeAll { $0.window == progress.window && $0.command.placement == progress.command.placement }
+        // Keep the window’s split on the other axis for smart snaps.
+        let side = progress.command.placement
+        snapCycles.removeAll {
+            $0.window == progress.window && ($0.command.placement == side || $0.command.placement == side.opposite)
+        }
         snapCycles.append(progress)
         if snapCycles.count > Self.frameLimit { snapCycles.removeFirst() }
     }
