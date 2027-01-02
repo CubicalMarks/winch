@@ -247,15 +247,16 @@ func alignmentRequiresHalfTheShorterCrossAxis(_ direction: Direction) {
 @Test(arguments: directions)
 func traversalDistinguishesNearbyWindowsFromStackPeers(_ direction: Direction) {
     let focus = direction.window(1, 0, 0, 100, 100)
-    func traversal(offset: CGFloat) -> WindowHistory.FocusStackTraversal {
-        let target = direction.window(2, -offset, 0, 100, 100)
+    func traversal(overlap: CGFloat) -> WindowHistory.FocusStackTraversal {
+        // Unequal widths distinguish overlap relative to the larger window from containment.
+        let target = direction.window(2, overlap - 95, 0, 95, 100)
         let plan = focusPlan(in: [focus, target], from: focus.frame, toward: direction, focusedWindowID: focus.id)
         return plan.traversal(to: target)
     }
-    #expect(traversal(offset: 10).cycle == [1, 2])
-    #expect(traversal(offset: 11).cycle == nil)
-    #expect(traversal(offset: 50).entryID == 1)
-    #expect(traversal(offset: 51).entryID == 2)
+    #expect(traversal(overlap: 90).cycle == [1, 2])
+    #expect(traversal(overlap: 89).cycle == nil)
+    #expect(traversal(overlap: 50).entryID == 1)
+    #expect(traversal(overlap: 49).entryID == 2)
 }
 
 @Test(arguments: directions)
