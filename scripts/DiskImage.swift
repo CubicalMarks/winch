@@ -26,7 +26,14 @@ func text(_ title: String, y: Int, size: CGFloat, weight: NSFont.Weight) {
 func draw() {
     box(0, 0, width, height, NSColor(srgbRed: 0.988, green: 0.984, blue: 0.937, alpha: 1))
     NSGraphicsContext.current?.imageInterpolation = .none
-    landscape.draw(in: NSRect(x: 0, y: 0, width: width, height: 146 + finderBars))
+    // Join the outer hills before the transparent valley reaches the bottom of the window.
+    let hillWidth = landscape.size.width * 0.4
+    for side in 0...1 {
+        landscape.draw(
+            in: NSRect(x: side * width / 2, y: 0, width: width / 2, height: 146 + finderBars),
+            from: NSRect(x: CGFloat(side) * (landscape.size.width - hillWidth), y: 0, width: hillWidth, height: landscape.size.height),
+            operation: .sourceOver, fraction: 1)
+    }
     NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: CGFloat(finderBars))
 
     // Lowercase pixel lettering with a terminal cursor.
