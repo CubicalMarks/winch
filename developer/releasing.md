@@ -64,14 +64,26 @@ Run `make dmg-tools` before signing if you skipped the preview.
 Keep the certificate's private key and Apple credentials off GitHub. Repeat
 the Git configuration step for a new clone. The Keychain profile is per user.
 
+## CI and branch protection
+
+Use pull requests for all changes to `main`. The **Protect main** ruleset
+requires an up-to-date branch and both GitHub Actions checks,
+`check-changes` and `test-and-build`. Merging does not start another CI run.
+
+Only a PR changing exactly `VERSION` and `CHANGELOG.md` skips the Mac job.
+`check-changes` validates the version format and checks that `## Unreleased`
+is followed by a matching dated release heading. The skipped `test-and-build`
+job satisfies its required check. All other PRs run the full macOS suite. A version tag
+always runs the full release workflow, including packaging and attestation.
+
 ## Prepare a version
 
 1. Set `VERSION` to the intended release number. Move the Unreleased entries in
    [CHANGELOG.md](../CHANGELOG.md) under a dated version heading and leave a new
-   Unreleased section at the top. Commit these changes before tagging.
-   Review the release commit, including the workflow, installer template and
-   signing scripts. Start from a clean checkout with that commit already on
-   GitHub. Run `make test-release`.
+   Unreleased section at the top. Use `## X.Y.Z - YYYY-MM-DD` for the release.
+   Open a PR with those two files. After checks pass, merge it and fast-forward
+   your local `main`. Review the release commit, including the workflow, installer
+   template and signing scripts. Run `make test-release` from the clean checkout.
 2. **When ready to create a draft**, use an unused tag matching `VERSION`. Packaging and local signing reject a mismatch. These commands
    create a tag and trigger the [release workflow](../.github/workflows/release.yml).
 
