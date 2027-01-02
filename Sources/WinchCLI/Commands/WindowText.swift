@@ -32,9 +32,16 @@ struct WindowText {
     }
 
     private static func fuzzyScore(_ needle: String, in value: String) -> Int? {
-        if value == needle { return 400 }
-        if value.hasPrefix(needle) { return 300 }
-        if value.contains(needle) { return 200 }
+        let exactScore = 400
+        let prefixScore = 300
+        let substringScore = 200
+        let scatteredScore = 100
+        let bonusWeight = 50
+        let maxGapPenalty = scatteredScore - 1
+
+        if value == needle { return exactScore }
+        if value.hasPrefix(needle) { return prefixScore }
+        if value.contains(needle) { return substringScore }
 
         // Scan left to right, rewarding consecutive letters and word starts.
         var remaining = needle[...]
@@ -48,7 +55,7 @@ struct WindowText {
                 if previous?.isLetter != true && previous?.isNumber != true { bonus += 1 }
                 remaining.removeFirst()
                 if remaining.isEmpty {
-                    return 100 + 50 * bonus / needle.count - min(gaps, 99)
+                    return scatteredScore + bonusWeight * bonus / needle.count - min(gaps, maxGapPenalty)
                 }
                 consecutive = true
             } else {

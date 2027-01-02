@@ -16,7 +16,7 @@ struct WindowQuery {
 
     private(set) var includeInactive = false
 
-    init?(arguments: [String]) {
+    init?(arguments: [String]) throws(WinchError) {
         output = arguments.first == "find" ? .ids : .tsv
         var options = arguments.dropFirst()
         var seen = Set<String>()
@@ -64,11 +64,15 @@ struct WindowQuery {
         }
         guard mode == nil || app != nil || title != nil || text != nil else { return nil }
         fuzzy = mode == .fuzzy
-        do {
-            self.app = try app.map { try WindowText($0, mode: mode) }
-            self.title = try title.map { try WindowText($0, mode: mode) }
-            self.text = try text.map { try WindowText($0, mode: mode) }
-        } catch { return nil }
+        func matcher(_ value: String?) throws(WinchError) -> WindowText? {
+            guard let value else { return nil }
+            do { return try WindowText(value, mode: mode) } catch {
+                throw WinchError("Invalid regular expression: \(value.debugDescription)")
+            }
+        }
+        self.app = try matcher(app)
+        self.title = try matcher(title)
+        self.text = try matcher(text)
     }
 
     private func applicationScore(_ name: String, _ bundleID: String?) -> Int? {
