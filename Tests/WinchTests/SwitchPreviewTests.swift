@@ -161,7 +161,7 @@ private func previewJPEG(blank: Bool = false) throws -> Data {
     #expect(usablePreview(cached, provisional: true) == nil)
 }
 
-@Test @MainActor func offscreenPreviewsAreCapturedOnceAndRefreshedOnReturn() throws {
+@Test @MainActor func inactiveSpacePreviewsRefreshAfterTwoSecondsAndOnReturn() throws {
     let name = "/winch-p-test-\(UUID().uuidString.prefix(12))"
     defer { _ = shm_unlink(name) }
     let cache = try SharedSwitchPreviewCache(name: name)
@@ -174,6 +174,11 @@ private func previewJPEG(blank: Bool = false) throws -> Data {
         }
     }
     #expect(try session(.otherDesktop).pendingCaptures == [id])
+    cache.save(data, for: id, provisional: true, now: Date().addingTimeInterval(-2))
+    let stale = try session(.otherDesktop)
+    #expect(stale.openingPreviews[id] != nil)
+    #expect(stale.pendingCaptures == [id])
+    #expect(try session(.hiddenOrMinimized).pendingCaptures.isEmpty)
     let gray = try previewJPEG(blank: true)
     cache.save(gray, for: id)
     #expect(try session(.otherDesktop).openingPreviews[id] != nil)
@@ -214,8 +219,8 @@ private func previewJPEG(blank: Bool = false) throws -> Data {
     cache.save(data, for: focused, now: now.addingTimeInterval(-2))
     cache.save(data, for: fresh, now: now.addingTimeInterval(-1.99))
     let entries = cache.entries(for: [fresh, stale], now: now)
-    #expect(entries[fresh]?.state == .fresh)
-    #expect(entries[stale]?.state == .stale)
+    #expect(entries[fresh]?.fresh == true)
+    #expect(entries[stale]?.fresh == false)
     cache.save(data, for: fresh)
     cache.save(data, for: later)
     cache.save(data, for: resized)
@@ -225,8 +230,9 @@ private func previewJPEG(blank: Bool = false) throws -> Data {
         SwitchPreviewRequest(identity: $0, pixelSize: CGSize(width: $0 == resized ? 64 : 32, height: 32), wasFocused: $0 == focused)
     }
     let away = SwitchPreviewRequest(identity: stale, pixelSize: CGSize(width: 32, height: 32), visibility: .otherDesktop)
-    let offscreen = SwitchPreviewSession(requests: [away], visible: [stale], selected: stale, cache: cache) { _ in }
-    #expect(offscreen.pendingCaptures.isEmpty)
+    let local = SwitchPreviewRequest(identity: focused, pixelSize: away.pixelSize)
+    let offscreen = SwitchPreviewSession(requests: [away, local], visible: [stale, focused], selected: stale, cache: cache) { _ in }
+    #expect(offscreen.pendingCaptures == [focused, stale])
     let mixed = SwitchPreviewSession(requests: requests, visible: visible, selected: fresh, cache: cache) { _ in }
     #expect(Set(mixed.openingPreviews.keys) == [fresh, stale, focused])
     #expect(mixed.pendingCaptures == [focused, missing, broken, resized, stale])

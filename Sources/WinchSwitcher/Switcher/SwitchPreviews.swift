@@ -208,9 +208,13 @@ final class SwitchPreviewSession {
         for (identity, entry) in cache?.entries(for: unread) ?? [:] {
             guard let request = requests[identity] else { continue }
             let decoded = decodeSwitchPreview(entry.data, fitting: request.pixelSize)
-            guard let image = usablePreview(decoded, provisional: entry.state == .provisional) else { continue }
+            guard let image = usablePreview(decoded, provisional: entry.provisional) else { continue }
             cached[identity] = image
-            if entry.state == .fresh || request.visibility != .onScreen { handled.insert(identity) }
+            switch request.visibility {
+            case .onScreen where entry.provisional: break
+            case .hiddenOrMinimized: handled.insert(identity)
+            default: if entry.fresh { handled.insert(identity) }
+            }
         }
         return cached
     }
@@ -224,9 +228,13 @@ final class SwitchPreviewSession {
     }
 
     var pendingCaptures: [WindowIdentity] {
-        batch.capturePriority(for: visible, prefetch: prefetch, focused: focused).filter {
-            !handled.contains($0) && requests[$0] != nil
+        var current: [WindowIdentity] = []
+        var other: [WindowIdentity] = []
+        for id in batch.capturePriority(for: visible, prefetch: prefetch, focused: focused) {
+            guard !handled.contains(id), let request = requests[id] else { continue }
+            if request.visibility == .otherDesktop { other.append(id) } else { current.append(id) }
         }
+        return current + other
     }
 
     private func scheduleCaptures() {
@@ -245,7 +253,7 @@ final class SwitchPreviewSession {
             handled.insert(identity)
             // Hidden and minimized windows can also be off-screen on the current desktop.
             let provisional = !window.isOnScreen || request.visibility != .onScreen
-            if provisional && batch.hasPreview(identity) { continue }
+            if provisional && request.visibility != .otherDesktop && batch.hasPreview(identity) { continue }
             let wasVisible = batch.displayed[identity] != nil
             activeCaptures += 1
             Task { [weak self] in

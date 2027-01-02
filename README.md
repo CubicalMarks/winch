@@ -392,9 +392,9 @@ After **A**, release the modifier and edit as in `winch alias -prompt`. Return s
 
 Cached thumbnails or icons appear first. The first batch appears together after capture or 100 ms, whichever comes first. Later previews appear as they’re ready. Scrolling loads visible rows and prefetches one row above and below.
 
-Background refresh starts with the previously focused window, then prioritizes missing previews over stale ones. Winch skips captures under two seconds old. New previews fade in unless Reduce Motion is on.
+When the picker opens, Winch refreshes previews at least two seconds old. It starts with the previously focused window, then prioritizes missing previews over stale ones. New previews fade in unless Reduce Motion is on.
 
-For off-screen windows, Winch keeps cached thumbnails and tries to capture missing ones. It refreshes off-screen, hidden and minimized previews when windows return on-screen.
+Windows on inactive Spaces come last. Winch keeps the cached thumbnail if capture fails or returns a blank image. Hidden and minimized windows keep their cached previews until they return on-screen.
 
 Shared memory holds 64 compressed previews per login session, evicting the oldest capture first.
 
