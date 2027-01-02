@@ -1,9 +1,13 @@
 import CoreGraphics
 import Winch
 
-private let margin: CGFloat = 16
+private let edgeMarginPoints: CGFloat = 16
 
 private struct Overlap {
+    private static let nearbyFractionOfLarger: CGFloat = 0.5
+    private static let stackFractionOfLarger: CGFloat = 0.9
+    private static let containedFractionOfInner: CGFloat = 0.99
+
     let area: CGFloat
     private let fraction: CGFloat
 
@@ -14,13 +18,13 @@ private struct Overlap {
         fraction = larger > 0 ? area / larger : 0
     }
 
-    var nearby: Bool { fraction >= 0.5 }
-    var sameStack: Bool { fraction >= 0.9 }
+    var nearby: Bool { fraction >= Self.nearbyFractionOfLarger }
+    var sameStack: Bool { fraction >= Self.stackFractionOfLarger }
 
     // Stack peers are never treated as nested windows.
     func contains(_ inner: CGRect) -> Bool {
         let innerArea = inner.width * inner.height
-        return innerArea > 0 && area >= 0.99 * innerArea && !sameStack
+        return innerArea > 0 && area >= Self.containedFractionOfInner * innerArea && !sameStack
     }
 }
 
@@ -160,9 +164,10 @@ private func directionalPlan(
     let center = direction.centerPosition(of: frame)
     func edge(_ w: Window) -> CGFloat { direction.edgePosition(of: w.frame) }
     func end(_ w: Window) -> CGFloat { direction.farEdgePosition(of: w.frame) }
-    func aligned(_ w: Window) -> Bool { alignment(frame, w.frame, toward: direction) >= 0.5 }
+    let minimumCrossAxisOverlap: CGFloat = 0.5
+    func aligned(_ w: Window) -> Bool { alignment(frame, w.frame, toward: direction) >= minimumCrossAxisOverlap }
     func nearby(_ w: Window) -> Bool { Overlap(frame, w.frame).nearby }
-    func crosses(_ w: Window) -> Bool { edge(w) <= far + margin && end(w) >= far + margin }
+    func crosses(_ w: Window) -> Bool { edge(w) <= far + edgeMarginPoints && end(w) >= far + edgeMarginPoints }
     func byEdge(_ a: Window, _ b: Window) -> Bool { (edge(a), a.id) < (edge(b), b.id) }
 
     var peers: [Window] = []
@@ -183,7 +188,8 @@ private func directionalPlan(
     let front = local.first { edge($0) > near && aligned($0) && crosses($0) }
     let continuing = local.contains { $0.id == history?.entryID && $0.id != focus.id && nearby($0) }
     let stay = continuing || front.map(nearby) == true
-    let advance = (far - near) * 0.1
+    let centerAdvanceFraction: CGFloat = 0.1
+    let advance = (far - near) * centerAdvanceFraction
     func shift(_ w: Window) -> CGFloat { direction.centerPosition(of: w.frame) - center }
 
     var ahead = [(window: Window, priority: (Int, CGFloat))]()
@@ -192,7 +198,7 @@ private func directionalPlan(
     var flush = [Window]()
     for (w, overlap) in others {
         let overlaps = overlap.area > 0
-        if overlaps && abs(edge(w) - near) + abs(end(w) - far) < margin {
+        if overlaps && abs(edge(w) - near) + abs(end(w) - far) < edgeMarginPoints {
             flush.append(w)
         } else if edge(w) > near {
             if overlap.contains(w.frame) && shift(w) < 0 { continue }

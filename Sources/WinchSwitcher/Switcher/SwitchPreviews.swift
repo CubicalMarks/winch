@@ -88,6 +88,7 @@ struct SwitchPreviewRequest {
 
 @MainActor
 final class SwitchPreviewSession {
+    private static let maximumConcurrentCaptures = 3
     private static let initialPreviewBatchDelay: Duration = .milliseconds(100)
 
     private var requests: [WindowIdentity: SwitchPreviewRequest] = [:]
@@ -255,7 +256,7 @@ final class SwitchPreviewSession {
             prepareWindows()
         }
         for identity in priority {
-            guard activeCaptures < 3 else { return }
+            guard activeCaptures < Self.maximumConcurrentCaptures else { return }
             guard let request = requests[identity], let window = windows[identity.id],
                 window.owningApplication?.processID == identity.pid
             else { continue }
@@ -351,6 +352,7 @@ func usablePreview(_ image: CGImage?, provisional: Bool) -> CGImage? {
         context.fill(bounds)
         context.draw(image, in: bounds)
         // Rounded corners expose the matte even on a blank window.
+        let compressionNoiseLimit: UInt8 = 3
         let corner = 4
         var low = UInt8.max
         var high = UInt8.min
@@ -360,7 +362,7 @@ func usablePreview(_ image: CGImage?, provisional: Bool) -> CGImage? {
                 let value = pixels[y * side + x]
                 low = min(low, value)
                 high = max(high, value)
-                if high - low > 3 { return image }
+                if high - low > compressionNoiseLimit { return image }
             }
         }
         return nil

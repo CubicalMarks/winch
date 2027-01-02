@@ -31,7 +31,10 @@ package struct Window: Sendable {
 }
 
 extension CGRect {
-    package var isNavigationSize: Bool { width > 50 && height > 50 }
+    package var isNavigationSize: Bool {
+        let cutoffPoints: CGFloat = 50
+        return width > cutoffPoints && height > cutoffPoints
+    }
 }
 
 extension NSRunningApplication {

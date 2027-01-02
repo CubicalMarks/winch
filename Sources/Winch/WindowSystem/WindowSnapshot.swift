@@ -76,7 +76,9 @@ struct WindowSnapshot {
             image = await capture.value
             finished = true
         }
-        guard confirmAccessibilityChange(timeout: .milliseconds(250), interval: 0.001, processEvents: true, { finished }),
+        let captureTimeout: Duration = .milliseconds(250)
+        let capturePollInterval: TimeInterval = 0.001
+        guard confirmAccessibilityChange(timeout: captureTimeout, interval: capturePollInterval, processEvents: true, { finished }),
             let image, let desktop = Desktop(), desktop.focusedWindowIdentity == target
         else { return nil }
 
@@ -104,10 +106,12 @@ extension Desktop {
     }
 
     func dismissZenOverlay(_ panel: NSPanel) {
+        let fadeDuration: TimeInterval = 0.08
+        let fadeStepInterval: TimeInterval = 0.008
         let start = CACurrentMediaTime()
         while panel.alphaValue > 0 {
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.008))
-            panel.alphaValue = max(0, 1 - (CACurrentMediaTime() - start) / 0.08)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: fadeStepInterval))
+            panel.alphaValue = max(0, 1 - (CACurrentMediaTime() - start) / fadeDuration)
         }
         panel.orderOut(nil)
     }

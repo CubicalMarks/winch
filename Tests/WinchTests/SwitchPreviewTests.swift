@@ -126,6 +126,8 @@ import Testing
     cache.save(Data([1]), for: first, now: base)
     cache.save(Data([2]), for: second, now: base.addingTimeInterval(1))
     cache.save(Data([3]), for: first, now: base.addingTimeInterval(2))
+    #expect(cache.entries(for: [first], now: base.addingTimeInterval(3.99))[first]?.fresh == true)
+    #expect(cache.entries(for: [first], now: base.addingTimeInterval(4))[first]?.fresh == false)
 
     let reopened = try SharedSwitchPreviewCache(name: name)
     #expect(reopened.entry(for: first)?.data == Data([3]))
@@ -155,6 +157,12 @@ private func previewJPEG(blank: Bool = false) throws -> Data {
     }
     let image = try #require(context.makeImage())
     return try #require(encodeSwitchPreview(image))
+}
+
+@Test func cachedPreviewRequiresLessThanFivePercentAspectRatioDrift() throws {
+    let square = try previewJPEG()
+    #expect(decodeSwitchPreview(square, fitting: CGSize(width: 100, height: 104)) != nil)
+    #expect(decodeSwitchPreview(square, fitting: CGSize(width: 100, height: 105)) == nil)
 }
 
 @Test func roundedCornersDoNotCountAsPreviewContent() throws {

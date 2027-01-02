@@ -185,10 +185,11 @@ enum DesktopShortcut {
             }
         }
         guard let keys = keys() else { throw WinchError.desktopMoveBlocked("Could not create the desktop move events.") }
+        let keyEventSpacingMicroseconds: useconds_t = 3_000
         for event in keys {
             event.timestamp = DispatchTime.now().uptimeNanoseconds
             event.post(tap: .cghidEventTap)
-            usleep(3_000)
+            usleep(keyEventSpacingMicroseconds)
         }
     }
 }
@@ -220,7 +221,8 @@ struct DockCarry {
         send(end, 0)  // Clear a stale hold left by a killed command.
         send(start, id)
         defer { send(end, id) }
-        usleep(10_000)
+        let carryStartDelayMicroseconds: useconds_t = 10_000
+        usleep(carryStartDelayMicroseconds)
         var current = source
         for step in route {
             try perform(current, step)

@@ -311,6 +311,7 @@ func windowSearch(command: String) throws {
     #expect(window(300, 40)?.id == 42)
     #expect(window(0, 300) == nil)
     #expect(window(50, 300, forNavigation: true) == nil)
+    #expect(window(300, 50, forNavigation: true) == nil)
     #expect(window(300, 40, forNavigation: true) == nil)
     #expect(window(51, 51, forNavigation: true)?.id == 42)
 }

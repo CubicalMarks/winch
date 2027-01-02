@@ -87,7 +87,8 @@ enum SwitchAction: Equatable {
 
     @concurrent
     private static func isClosed(_ target: SwitchAccessibilityWindow, pid: pid_t, unlisted: Bool, remaining: Duration) async -> Bool {
-        let budget = AccessibilityReadBudget(duration: min(remaining, .milliseconds(100)))
+        let closeCheckLimit: Duration = .milliseconds(100)
+        let budget = AccessibilityReadBudget(duration: min(remaining, closeCheckLimit))
         // Absence from AXWindows proves nothing if the window was never listed.
         if unlisted { return target.window.isInvalid(budget: budget) }
         return confirmsClose(of: target.window, in: Desktop.readAccessibleWindows(for: pid, budget: budget))
@@ -101,12 +102,14 @@ enum SwitchAction: Equatable {
 
     @MainActor
     private static func waitForConfirmation(_ confirmed: @MainActor (Duration) async -> Bool) async -> Outcome {
-        let deadline = ContinuousClock.now + .seconds(2)
+        let confirmationTimeout: Duration = .seconds(2)
+        let pollInterval: Duration = .milliseconds(50)
+        let deadline = ContinuousClock.now + confirmationTimeout
         while !Task.isCancelled {
             let remaining = ContinuousClock.now.duration(to: deadline)
             guard remaining > .zero else { break }
             if await confirmed(remaining) { return .confirmed }
-            try? await Task.sleep(until: min(deadline, ContinuousClock.now + .milliseconds(50)), clock: .continuous)
+            try? await Task.sleep(until: min(deadline, ContinuousClock.now + pollInterval), clock: .continuous)
         }
         return .timedOut
     }

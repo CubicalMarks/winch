@@ -25,6 +25,7 @@ final class SharedSwitchPreviewCache {
         }
     }
 
+    private static let freshnessInterval: TimeInterval = 2
     static let capacity = 64
     static let imageLimit = 256 * 1024
     private static let legacyCapacity = 24
@@ -79,7 +80,7 @@ final class SharedSwitchPreviewCache {
             guard isValid(header, length: length, now: now), remaining.remove(identity) != nil else { continue }
             images[identity] = Entry(
                 data: Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length)), provisional: state == .provisional,
-                fresh: state != .stale && now.timeIntervalSinceReferenceDate - header.captured < 2)
+                fresh: state != .stale && now.timeIntervalSinceReferenceDate - header.captured < Self.freshnessInterval)
             if remaining.isEmpty { break }
         }
         return images
@@ -204,5 +205,6 @@ func decodeSwitchPreview(_ data: Data, fitting size: CGSize) -> CGImage? {
     else { return nil }
     let sourceRatio = CGFloat(image.width) / CGFloat(image.height)
     let requestedRatio = size.width / size.height
-    return abs(sourceRatio / requestedRatio - 1) < 0.05 ? image : nil
+    let aspectRatioTolerance: CGFloat = 0.05
+    return abs(sourceRatio / requestedRatio - 1) < aspectRatioTolerance ? image : nil
 }
