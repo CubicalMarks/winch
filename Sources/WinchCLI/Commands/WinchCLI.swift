@@ -31,7 +31,7 @@ enum WinchEntryPoint {
                 return 0
             }
             if arguments.first == "list" || arguments.first == "find" {
-                guard let query = WindowQuery(arguments: arguments) else { throw WinchError(CommandHelp.usageError(arguments.first)) }
+                guard let query = try WindowQuery(arguments: arguments) else { throw WinchError(CommandHelp.usageError(arguments.first)) }
                 guard accessibility(true) else { throw WinchError(windowControlHint) }
                 let visible = WindowRead { Desktop.windowList(onScreenOnly: true, forNavigation: false) }
                 let spaces = loadSpaces()

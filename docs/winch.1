@@ -1,4 +1,4 @@
-.Dd December 20, 2026
+.Dd December 31, 2026
 .Dt WINCH 1
 .Os
 .Sh NAME
@@ -9,9 +9,11 @@
 .Cm list
 .Op Fl json
 .Op Ar filters ...
+.Op Ar text
 .Nm
 .Cm find
 .Op Ar filters ...
+.Op Ar text
 .Nm
 .Cm id Op Ar name
 .Nm
@@ -155,13 +157,40 @@ and minimized windows reported by regular applications.
 If macOS Space information is unavailable, queries with
 .Fl desktop
 fail.
-The focused window comes first, followed by on-screen windows from front
+By default the focused window comes first, followed by on-screen windows from front
 to back and remaining windows in ID order.
+.Pp
+Text searches ignore case and match literal substrings by default.
+Choose at most one mode for all text searches:
+.Bl -tag -width "-exact"
+.It Fl exact
+Match the entire field.
+.It Fl regex
+Match a regular expression anywhere in the field.
+.It Fl fuzzy
+Match characters in order with gaps allowed.
+Return all matches, ranking whole fields before prefixes, then
+substrings, then scattered letters.
+A bare search takes the better of the app and title scores.
+Scores for separate text filters add up.
+Ties keep the usual window order.
+.El
+.Pp
+For a full application name and a partial title, anchor only the name:
+.Bd -literal -offset indent
+winch find -regex -app '^Safari$' -title GitHub
+.Ed
+.Pp
 .Bl -tag -width "-desktop number"
-.It Fl app Ar name
-Match the full application name, ignoring case.
+.It Ar text
+Search the application name or window title.
+.It Fl app Ar text
+Search the application name.
+Use
+.Fl exact
+for the previous full-name behavior.
 .It Fl title Ar text
-Match part of the window title, ignoring case.
+Search the window title.
 .It Fl bundle Ar id
 Match an exact bundle identifier.
 .It Fl pid Ar pid

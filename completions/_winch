@@ -86,7 +86,11 @@ case $words[1] in
       '-w:width:' '-h:height:' '(-header -json)-print' '(-print -json)-header' '(-print -header)-json')
     (( ${words[(I)(-x|-right|-y|-bottom|-w|-h)]} )) && specs+=(-force '-smooth::milliseconds:') ;;
   list|find)
-    specs+=('-app:name:' '-bundle:bundle ID:' '-title:text:' '-pid:process ID:'
+    specs+=('1:app name or window title:'
+      '(-exact -regex -fuzzy)-exact[match the whole field]'
+      '(-exact -regex -fuzzy)-regex[search by regular expression]'
+      '(-exact -regex -fuzzy)-fuzzy[match characters in order, best matches first]'
+      '-app:app name:' '-bundle:bundle ID:' '-title:window title:' '-pid:process ID:'
       '-display:display number:' '-desktop:desktop:(all)' -visible -hidden -minimized)
     [[ $words[1] == list ]] && specs+=(-json) ;;
   desktop)

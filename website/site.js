@@ -388,7 +388,7 @@ for (const button of filters.children) {
     const ids = []
     for (const row of rows) {
       const [id, app] = row.children
-      const matched = app.textContent === button.textContent
+      const matched = app.textContent.toLowerCase().includes(button.textContent.toLowerCase())
       row.classList.toggle('matched', matched)
       if (matched) ids.push(id.textContent)
     }
