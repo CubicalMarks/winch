@@ -494,8 +494,10 @@ On another Space, `close` can work without switching desktops if macOS exposes t
 Preview matches with `winch list` (ID, app and title). Pipe `winch find` results (one ID per line) into another command.
 
 ```sh
-winch list
-winch find -app Safari -title GitHub
+winch list github
+winch list -fuzzy vsc
+winch find -regex -app '^(Safari|Firefox)$'
+winch find -exact -app Safari
 winch find -app Safari -title GitHub | winch snap left
 winch find -app Terminal -visible | winch move right
 winch id | winch inspect
@@ -514,12 +516,23 @@ IDs are temporary. Winch checks ID, owner and app launch time during a batch. ma
 
 **Filters**
 
-`list` and `find` require all supplied filters to match.
+`list` and `find` search the app name or title for a case-insensitive substring. Use `-app` or `-title` to narrow the search. All supplied filters must match.
+
+**Script compatibility** — `-app Safari` now also matches Safari Technology Preview. Use `-exact -app Safari` for the previous full-name match.
+
+Choose at most one mode for all text arguments. By default, `*` and `?` are literal.
+
+- `-exact` matches the entire field.
+- `-regex` searches anywhere in the field. Use `^` and `$` to anchor the pattern.
+- `-fuzzy` matches characters in order, allowing gaps (`vsc` matches Visual Studio Code). It returns **all** matches, ranking whole fields, prefixes, substrings and scattered letters in that order. Ties keep the usual window order.
+
+All modes ignore case for app names and titles. Bundle IDs and other filters are unchanged.
 
 | Filter | Match |
 | --- | --- |
-| `-app NAME` | Full app name, ignoring case |
-| `-title TEXT` | Part of the window title, ignoring case |
+| `TEXT` | App name or window title |
+| `-app TEXT` | App name |
+| `-title TEXT` | Window title |
 | `-bundle ID`, `-pid PID` | Exact bundle identifier or process ID |
 | `-display N` | Display containing most of the window, numbered from 1 in the active display list |
 | `-desktop N` | Space number on its display, including inactive Spaces. Combine with `-display` to narrow it down |
@@ -529,7 +542,7 @@ IDs are temporary. Winch checks ID, owner and app launch time during a batch. ma
 
 `-desktop` requires macOS Space information.
 
-By default, Winch searches active Spaces across displays, including hidden and minimized windows reported by regular apps. The focused window comes first, then on-screen windows front to back, then others by ID. Slow apps may omit results. On inactive Spaces, missing titles or Accessibility controls may require `focus` before geometry changes.
+By default, Winch searches active Spaces across displays, including hidden and minimized windows reported by regular apps. In the usual order, the focused window comes first, then on-screen windows front to back, then others by ID. Slow apps may omit results. On inactive Spaces, missing titles or Accessibility controls may require `focus` before geometry changes.
 
 **Pipelines**
 

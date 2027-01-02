@@ -71,8 +71,8 @@ enum CommandHelp: String, CaseIterable {
             """
         case .displays: "winch displays [-header | -json]"
         case .desktops: "winch desktops [-display N] [-header | -json]"
-        case .list: "winch list [-json] [FILTERS]"
-        case .find: "winch find [FILTERS]"
+        case .list: "winch list [-json] [FILTERS] [TEXT]"
+        case .find: "winch find [FILTERS] [TEXT]"
         case .focused: "winch focused"
         case .alias: "winch alias [-prompt | NAME [-id ID | -alias NAME | -focused]]"
         case .unalias: "winch unalias NAME"
@@ -94,8 +94,9 @@ enum CommandHelp: String, CaseIterable {
 
     private static let filters = """
         Filters (all must match)
-          -app NAME     Full app name, ignoring case
-          -title TEXT   Part of the title, ignoring case
+          TEXT          App name or title
+          -app TEXT     App name
+          -title TEXT   Window title
           -bundle ID    Exact bundle identifier
           -pid PID      Process ID
           -display N    Display number, starting at 1
@@ -104,6 +105,11 @@ enum CommandHelp: String, CaseIterable {
           -visible      On screen, even if covered
           -hidden       App is hidden
           -minimized    Window is minimized
+
+        TEXT matches substrings, ignoring case. Pick one mode for all text:
+          -exact        Whole field
+          -regex        Regular expression anywhere in the field
+          -fuzzy        Characters in order, best matches first
         """
 
     private static let targets = """
@@ -181,7 +187,9 @@ enum CommandHelp: String, CaseIterable {
                 \(Self.filters)
 
                 Examples
-                  winch find -app Safari -title GitHub
+                  winch find github
+                  winch find -regex -app '^(Safari|Firefox)$'
+                  winch find -exact -app Safari
                   winch find -app Safari -visible | winch snap left
                 """
         case .list:
@@ -191,7 +199,7 @@ enum CommandHelp: String, CaseIterable {
                 \(Self.filters)
 
                 Examples
-                  winch list -visible
+                  winch list -visible -fuzzy vsc
                   winch list -json | jq '.[].frame'
                 """
         case .id, .focused:

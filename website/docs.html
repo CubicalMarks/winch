@@ -550,8 +550,10 @@ winch find -hidden | winch unhide</code></pre></div>
 <p>On another Space, <code>close</code> can work without switching desktops if macOS exposes the window’s close button.</p>
 <h3 id="find-and-target-windows"><a href="#find-and-target-windows">Find and target windows</a></h3>
 <p>Preview matches with <code>winch list</code> (ID, app and title). Pipe <code>winch find</code> results (one ID per line) into another command.</p>
-<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch list
-winch find -app Safari -title GitHub
+<div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-sh">winch list github
+winch list -fuzzy vsc
+winch find -regex -app &#39;^(Safari|Firefox)$&#39;
+winch find -exact -app Safari
 winch find -app Safari -title GitHub | winch snap left
 winch find -app Terminal -visible | winch move right
 winch id | winch inspect</code></pre></div>
@@ -562,7 +564,15 @@ winch undo -id &quot;$id&quot;
 winch focus -id &quot;$id&quot;</code></pre></div>
 <p>IDs are temporary. Winch checks ID, owner and app launch time during a batch. macOS can reuse IDs after windows close.</p>
 <p><strong>Filters</strong></p>
-<p><code>list</code> and <code>find</code> require all supplied filters to match.</p>
+<p><code>list</code> and <code>find</code> search the app name or title for a case-insensitive substring. Use <code>-app</code> or <code>-title</code> to narrow the search. All supplied filters must match.</p>
+<p><strong>Script compatibility</strong> — <code>-app Safari</code> now also matches Safari Technology Preview. Use <code>-exact -app Safari</code> for the previous full-name match.</p>
+<p>Choose at most one mode for all text arguments. By default, <code>*</code> and <code>?</code> are literal.</p>
+<ul>
+<li><code>-exact</code> matches the entire field.</li>
+<li><code>-regex</code> searches anywhere in the field. Use <code>^</code> and <code>$</code> to anchor the pattern.</li>
+<li><code>-fuzzy</code> matches characters in order, allowing gaps (<code>vsc</code> matches Visual Studio Code). It returns <strong>all</strong> matches, ranking whole fields, prefixes, substrings and scattered letters in that order. Ties keep the usual window order.</li>
+</ul>
+<p>All modes ignore case for app names and titles. Bundle IDs and other filters are unchanged.</p>
 <table>
 <thead>
 <tr>
@@ -571,12 +581,16 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>-app NAME</code></td>
-<td>Full app name, ignoring case</td>
+<td><code>TEXT</code></td>
+<td>App name or window title</td>
+</tr>
+<tr>
+<td><code>-app TEXT</code></td>
+<td>App name</td>
 </tr>
 <tr>
 <td><code>-title TEXT</code></td>
-<td>Part of the window title, ignoring case</td>
+<td>Window title</td>
 </tr>
 <tr>
 <td><code>-bundle ID</code>, <code>-pid PID</code></td>
@@ -604,7 +618,7 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 </tr>
 </tbody></table>
 <p><code>-desktop</code> requires macOS Space information.</p>
-<p>By default, Winch searches active Spaces across displays, including hidden and minimized windows reported by regular apps. The focused window comes first, then on-screen windows front to back, then others by ID. Slow apps may omit results. On inactive Spaces, missing titles or Accessibility controls may require <code>focus</code> before geometry changes.</p>
+<p>By default, Winch searches active Spaces across displays, including hidden and minimized windows reported by regular apps. In the usual order, the focused window comes first, then on-screen windows front to back, then others by ID. Slow apps may omit results. On inactive Spaces, missing titles or Accessibility controls may require <code>focus</code> before geometry changes.</p>
 <p><strong>Pipelines</strong></p>
 <p>Pipe IDs to <code>inspect</code>, <code>geometry</code>, <code>move</code>, <code>summon</code>, <code>grow</code>, <code>shrink</code>, <code>snap</code>, <code>undo</code> or the <a href="#manage-windows-and-apps">window and app actions</a>. Direct <code>focus</code> requires one distinct ID and can restore minimized or hidden windows. Directional focus, <code>focus last</code>, <code>swap</code>, <code>zen</code> and desktop navigation ignore stdin. On macOS 27.3 and later, <code>move desktop</code> requires the focused window.</p>
 <p>Winch reads pipes and stream sockets to EOF before acting. Send one positive decimal ID per line. Malformed input rejects the batch. Duplicates run once in first-seen order. Empty pipes change nothing. Winch reports unavailable IDs on stderr and continues. Success is silent.</p>
@@ -952,7 +966,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.</p>
-
 
     </article>
   </main>

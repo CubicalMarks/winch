@@ -156,11 +156,44 @@ func invalidLineRejectsWholeSelection(_ line: String) {
 @Test func applicationFiltersMatchBeforeReadingWindows() throws {
     let query = try #require(WindowQuery(arguments: ["find", "-app", "Editor", "-bundle", "org.editor", "-title", "Document"]))
     #expect(query.matchesApplication(name: "EDITOR", bundleID: "org.editor"))
-    #expect(!query.matchesApplication(name: "Editor Pro", bundleID: "org.editor"))
+    #expect(query.matchesApplication(name: "Editor Pro", bundleID: "org.editor"))
     #expect(!query.matchesApplication(name: "Editor", bundleID: "org.Editor"))
     #expect(!query.matchesApplication(name: "Editor", bundleID: nil))
     let nameOnly = try #require(WindowQuery(arguments: ["list", "-app", "Editor"]))
     #expect(nameOnly.matchesApplication(name: "editor", bundleID: nil))
+}
+
+@Test(arguments: ["find", "list"])
+func windowSearch(command: String) throws {
+    func window(_ id: UInt32, _ app: String, _ title: String? = nil) -> WindowInfo {
+        WindowInfo(
+            id: id, pid: 42, app: app, bundle: nil, title: title, frame: nil, display: nil, desktop: nil,
+            focused: false, visible: true, hidden: false, minimized: false, fullscreen: nil)
+    }
+    let rows = [window(1, "Google Chrome", "GitHub?"), window(2, "Safari", "Chrome"), window(3, "Chrome")]
+    func ids(_ args: String...) throws -> [UInt32] {
+        let query = try #require(WindowQuery(arguments: [command] + args))
+        return query.results(rows).map { $0.id }
+    }
+    #expect(try ids("-visible", "chROme") == [1, 2, 3])
+    #expect(try ids("-app", "chr") == [1, 3])
+    #expect(try ids("chrome", "-app", "saf") == [2])
+    #expect(try ids("-app", "chrome", "-exact") == [3])
+    #expect(try ids("-exact", "chrome") == [2, 3])
+    #expect(try ids("-title", "hub?") == [1])
+    #expect(try ids("*chrome*") == [])
+    #expect(try ids("-regex", "-app", "^(google|safari)", "-title", "hub|^chr") == [1, 2])
+    #expect(try ids("-fuzzy", "-app", "gchr", "-title", "gthb") == [1])
+    #expect(try ids("-fuzzy", "rhcg") == [])
+    let fuzzy = try #require(WindowQuery(arguments: [command, "-fuzzy", "term"]))
+    let ranked = [
+        window(1, "T___e___r___m"), window(2, "iTerm2"), window(3, "Terminal"),
+        window(4, "Shell", "Term"), window(5, "Terminal"), window(6, "Te rm"),
+    ]
+    #expect(fuzzy.results(ranked).map { $0.id } == [4, 3, 5, 2, 6, 1])
+    for args in [["a", "b"], [""], ["-unknown"], ["-regex", "["], ["-exact", "-fuzzy", "x"], ["-fuzzy", "-visible"]] {
+        #expect(WindowQuery(arguments: [command] + args) == nil)
+    }
 }
 
 @Test func discoveryMatchesAllFiltersAndEscapesMetadata() throws {
@@ -182,7 +215,8 @@ func invalidLineRejectsWholeSelection(_ line: String) {
     #expect(rows.first?["title"] as? String == row.title)
     #expect((rows.first?["frame"] as? [String: Int])?["x"] == -10)
     for args in [
-        ["-app", "Edit"], ["-title", "X"], ["-bundle", "org.Editor"], ["-app", "Editor", "-hidden"], ["-minimized"], ["-pid", "56"],
+        ["-exact", "-app", "Edit"], ["-title", "X"], ["-bundle", "org.Editor"], ["-app", "Editor", "-hidden"], ["-minimized"],
+        ["-pid", "56"],
         ["-desktop", "4"], ["-display", "1"],
     ] {
         #expect(WindowQuery(arguments: ["list"] + args)?.matches(row) == false)

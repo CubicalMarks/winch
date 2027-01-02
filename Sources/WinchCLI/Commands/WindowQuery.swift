@@ -5,7 +5,9 @@ import WinchOutput
 struct WindowQuery {
     enum Output { case ids, tsv, json }
     private var output: Output
-    private var app, bundle, title: String?
+    private let app, title, text: WindowText?
+    private let fuzzy: Bool
+    private var bundle: String?
     private(set) var pid: pid_t?
     private var desktop, display: Int?
     private var visible = false
@@ -18,7 +20,21 @@ struct WindowQuery {
         output = arguments.first == "find" ? .ids : .tsv
         var options = arguments.dropFirst()
         var seen = Set<String>()
+        var mode: WindowText.Mode?
+        var app: String?
+        var title: String?
+        var text: String?
         while let option = options.popFirst() {
+            if !option.hasPrefix("-") {
+                guard text == nil, !option.isEmpty else { return nil }
+                text = option
+                continue
+            }
+            if let selected = WindowText.Mode(rawValue: option) {
+                guard mode == nil else { return nil }
+                mode = selected
+                continue
+            }
             guard seen.insert(option).inserted else { return nil }
             switch option {
             case "-json" where output == .tsv: output = .json
@@ -46,24 +62,53 @@ struct WindowQuery {
                 }
             }
         }
+        guard mode == nil || app != nil || title != nil || text != nil else { return nil }
+        fuzzy = mode == .fuzzy
+        do {
+            self.app = try app.map { try WindowText($0, mode: mode) }
+            self.title = try title.map { try WindowText($0, mode: mode) }
+            self.text = try text.map { try WindowText($0, mode: mode) }
+        } catch { return nil }
+    }
+
+    private func applicationScore(_ name: String, _ bundleID: String?) -> Int? {
+        if let bundle, bundleID != bundle { return nil }
+        guard let app else { return 0 }
+        return app.score(name)
     }
 
     func matchesApplication(name: String, bundleID: String?) -> Bool {
-        if let app, name.caseInsensitiveCompare(app) != .orderedSame { return false }
-        if let bundle, bundleID != bundle { return false }
-        return true
+        applicationScore(name, bundleID) != nil
     }
 
     func matches(_ row: WindowInfo) -> Bool {
-        guard matchesApplication(name: row.app, bundleID: row.bundle) else { return false }
-        if let title, row.title?.range(of: title, options: .caseInsensitive) == nil { return false }
-        if let pid, row.pid != pid { return false }
-        if let display, row.display != display { return false }
-        if let desktop, row.desktop != desktop { return false }
-        if visible && !row.visible { return false }
-        if hidden && !row.hidden { return false }
-        if minimized && row.minimized != true { return false }
-        return true
+        score(row) != nil
+    }
+
+    private func score(_ row: WindowInfo) -> Int? {
+        if let pid, row.pid != pid { return nil }
+        if let display, row.display != display { return nil }
+        if let desktop, row.desktop != desktop { return nil }
+        if visible && !row.visible { return nil }
+        if hidden && !row.hidden { return nil }
+        if minimized && row.minimized != true { return nil }
+        guard var total = applicationScore(row.app, row.bundle) else { return nil }
+        if let title {
+            guard let score = title.score(row.title) else { return nil }
+            total += score
+        }
+        if let text {
+            guard let best = [text.score(row.app), text.score(row.title)].compactMap({ $0 }).max() else { return nil }
+            total += best
+        }
+        return total
+    }
+
+    func results(_ windows: [WindowInfo]) -> [WindowInfo] {
+        guard fuzzy else { return windows.filter(matches) }
+        return windows.compactMap { row in score(row).map { (row, $0) } }
+            .sorted { $0.1 > $1.1 }
+            .map { $0.0 }
     }
 
     @MainActor
@@ -104,7 +149,7 @@ struct WindowQuery {
     }
 
     func run(_ windows: [WindowInfo]) throws(WinchError) -> Int32 {
-        let rows = windows.filter(matches)
+        let rows = results(windows)
         if output == .ids {
             for row in rows { print(row.id) }
             return rows.isEmpty ? 1 : 0

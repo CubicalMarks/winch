@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const read = path => readFileSync(path, 'utf8')
 const check = process.argv.includes('--check')
@@ -26,10 +28,16 @@ const markdown = [
   hotkeys,
   readme.slice(licenseStart),
 ].join('\n\n')
-const rendered = execFileSync('npx', ['--yes', 'marked@15.0.12'], {
-  input: markdown,
-  encoding: 'utf8',
-})
+// The marked CLI can exit before a large stdout pipe has drained on macOS.
+const temp = mkdtempSync(join(tmpdir(), 'winch-docs-'))
+let rendered
+try {
+  const output = join(temp, 'docs.html')
+  execFileSync('npx', ['--yes', 'marked@15.0.12', '-o', output], { input: markdown })
+  rendered = read(output)
+} finally {
+  rmSync(temp, { recursive: true })
+}
 
 const navigation = []
 const ids = new Set()
