@@ -51,17 +51,29 @@ struct SwitchPreviewBatch<Image> {
         displayed[id] != nil || ready[id] != nil
     }
 
-    func capturePriority(for visible: [WindowIdentity], prefetch: [WindowIdentity] = [], focused: WindowIdentity? = nil) -> [WindowIdentity]
-    {
+    func capturePriority(
+        for visible: [WindowIdentity], prefetch: [WindowIdentity] = [], focused: WindowIdentity? = nil,
+        isOtherDesktop: (WindowIdentity) -> Bool = { _ in false }
+    ) -> [WindowIdentity] {
         let candidates = [selected] + visible.filter { $0 != selected }
         var priority = candidates.filter { !hasPreview($0) } + candidates.filter(hasPreview)
         if let focused, visible.contains(focused) {
             priority.removeAll { $0 == focused }
             priority.insert(focused, at: 0)
         }
-        // Never delay the first reveal for a neighboring row.
-        if revealed { priority += prefetch.filter { $0 != selected } }
-        return priority
+        func activeSpaceFirst(_ ids: [WindowIdentity]) -> [WindowIdentity] {
+            var current: [WindowIdentity] = []
+            var other: [WindowIdentity] = []
+            for id in ids {
+                if isOtherDesktop(id) { other.append(id) } else { current.append(id) }
+            }
+            return current + other
+        }
+
+        // Prefetch must never jump ahead of a visible card on another Space.
+        let cards = activeSpaceFirst(priority)
+        guard revealed, !prefetch.isEmpty else { return cards }
+        return cards + activeSpaceFirst(prefetch.filter { $0 != selected })
     }
 }
 
@@ -228,13 +240,11 @@ final class SwitchPreviewSession {
     }
 
     var pendingCaptures: [WindowIdentity] {
-        var current: [WindowIdentity] = []
-        var other: [WindowIdentity] = []
-        for id in batch.capturePriority(for: visible, prefetch: prefetch, focused: focused) {
-            guard !handled.contains(id), let request = requests[id] else { continue }
-            if request.visibility == .otherDesktop { other.append(id) } else { current.append(id) }
+        batch.capturePriority(
+            for: visible, prefetch: prefetch, focused: focused, isOtherDesktop: { requests[$0]?.visibility == .otherDesktop }
+        ).filter {
+            !handled.contains($0) && requests[$0] != nil
         }
-        return current + other
     }
 
     private func scheduleCaptures() {

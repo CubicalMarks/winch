@@ -78,6 +78,19 @@ import Testing
     #expect(batch.capturePriority(for: visible) == [other, cold])
 }
 
+@Test func visiblePreviewsPrecedePrefetchAcrossSpaces() {
+    let local = previewIdentity(1)
+    let away = previewIdentity(2)
+    let nearbyLocal = previewIdentity(3)
+    let nearbyAway = previewIdentity(4)
+    var batch = SwitchPreviewBatch<String>(selected: away)
+    batch.reveal()
+    let order = batch.capturePriority(for: [away, local], prefetch: [nearbyAway, nearbyLocal]) {
+        $0 == away || $0 == nearbyAway
+    }
+    #expect(order == [local, away, nearbyLocal, nearbyAway])
+}
+
 @Test func largerPreviewCacheKeepsCompatibleCapturesFromTheOldRegion() throws {
     let token = UUID().uuidString.prefix(12)
     let oldName = "/wp-old-\(token)"
