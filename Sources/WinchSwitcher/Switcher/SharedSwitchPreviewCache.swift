@@ -58,7 +58,8 @@ final class SharedSwitchPreviewCache {
             case provisional = 2
             case stale = 3
         }
-        let state: State
+        let provisional: Bool
+        let fresh: Bool
     }
 
     func entry(for identity: WindowIdentity) -> Entry? {
@@ -72,12 +73,13 @@ final class SharedSwitchPreviewCache {
         for index in 0..<Self.capacity {
             let slot = pointer(to: index)
             let length = slot.load(as: UInt32.self)
-            guard length > 0, var state = storedState(in: slot) else { continue }
+            guard length > 0, let state = storedState(in: slot) else { continue }
             let header = slot.load(fromByteOffset: Self.headerOffset, as: Header.self)
             let identity = header.identity
             guard isValid(header, length: length, now: now), remaining.remove(identity) != nil else { continue }
-            if state == .fresh && now.timeIntervalSinceReferenceDate - header.captured >= 2 { state = .stale }
-            images[identity] = Entry(data: Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length)), state: state)
+            images[identity] = Entry(
+                data: Data(bytes: slot.advanced(by: Self.bytesOffset), count: Int(length)), provisional: state == .provisional,
+                fresh: state != .stale && now.timeIntervalSinceReferenceDate - header.captured < 2)
             if remaining.isEmpty { break }
         }
         return images

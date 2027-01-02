@@ -4,6 +4,7 @@
 
 ### Changed
 
+- `winch-switch -desktop=all` now refreshes previews on inactive Spaces when they’re at least two seconds old. Window order still follows recent focus across Spaces.
 - Snapping a window to the opposite side clears its previous split on that axis. If the window that set the last opposite split closes, new smart snaps start at ½. Hidden and minimized windows still count.
 
 ## 0.6.1 - 2026-12-31
