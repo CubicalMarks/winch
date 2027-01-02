@@ -26,7 +26,8 @@ struct HotkeySession {
                 if !retryingValidator { wait(.waitingForValidator, at: marker, error: error) }
                 retryingValidator = true
                 // A failed shell launch says nothing about the bindings. Retry even without edits.
-                for _ in 0..<10 {
+                let pollsBeforeValidatorRetry = 10
+                for _ in 0..<pollsBeforeValidatorRetry {
                     try pause()
                     if snapshot() != input { break }
                 }

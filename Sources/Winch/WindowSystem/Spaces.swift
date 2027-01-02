@@ -197,10 +197,14 @@ package final class Spaces {
         from source: UInt64, to destination: Destination, moving window: CGWindowID?,
         timeout: Duration = .milliseconds(700), onMove: (UInt64) -> Void
     ) throws(WinchError) {
+        let switchPollInterval: TimeInterval = 0.02
+        let transferPollInterval: TimeInterval = 0.001
         var moved = window == nil
         var recordedMove = false
         var arrived = false
-        _ = confirmAccessibilityChange(timeout: timeout, interval: window == nil ? 0.02 : 0.001, processEvents: true) {
+        _ = confirmAccessibilityChange(
+            timeout: timeout, interval: window == nil ? switchPollInterval : transferPollInterval, processEvents: true
+        ) {
             if let window {
                 moved = desktopIDs(for: window) == [destination.id]
                 // Record undo once, even if a later membership read fails while waiting for the switch.
@@ -320,11 +324,12 @@ extension Spaces {
             events = Self.legacySwipe(next: steps > 0)
         }
         guard let events else { return false }
+        let finalSwipeHoldMicroseconds: useconds_t = 30_000
         let count = abs(steps)
         for index in 0..<count {
             events.began.post(tap: .cgSessionEventTap)
             // Hold only the final swipe to reduce flashes of the original desktop.
-            if movingWindow && index == count - 1 { usleep(30_000) }
+            if movingWindow && index == count - 1 { usleep(finalSwipeHoldMicroseconds) }
             events.ended.post(tap: .cgSessionEventTap)
         }
         return true

@@ -233,6 +233,43 @@ func visitsStaggeredWindowsOneStepAtATime(_ direction: Direction, _ reverseDepth
 }
 
 @Test(arguments: directions)
+func alignmentRequiresHalfTheShorterCrossAxis(_ direction: Direction) {
+    let focus = direction.window(1, 0, 0, 100, 200)
+    let farther = direction.window(3, -300, 0, 100, 100)
+    func order(at y: CGFloat) -> [CGWindowID] {
+        let closer = direction.window(2, -120, y, 100, 100)
+        return rankedIDs(in: [focus, closer, farther], from: focus, toward: direction)
+    }
+    #expect(order(at: 150) == [2, 3])
+    #expect(order(at: 151) == [3, 2])
+}
+
+@Test(arguments: directions)
+func traversalDistinguishesNearbyWindowsFromStackPeers(_ direction: Direction) {
+    let focus = direction.window(1, 0, 0, 100, 100)
+    func traversal(offset: CGFloat) -> WindowHistory.FocusStackTraversal {
+        let target = direction.window(2, -offset, 0, 100, 100)
+        let plan = focusPlan(in: [focus, target], from: focus.frame, toward: direction, focusedWindowID: focus.id)
+        return plan.traversal(to: target)
+    }
+    #expect(traversal(offset: 10).cycle == [1, 2])
+    #expect(traversal(offset: 11).cycle == nil)
+    #expect(traversal(offset: 50).entryID == 1)
+    #expect(traversal(offset: 51).entryID == 2)
+}
+
+@Test(arguments: directions)
+func nestedCycleRequiresNinetyNinePercentOfTheInnerWindow(_ direction: Direction) {
+    let outer = direction.window(1, 0, 0, 200, 200)
+    func cycle(overhang: CGFloat) -> [CGWindowID]? {
+        let inner = direction.window(2, 50, -overhang, 100, 100)
+        return focusPlan(in: [outer, inner], from: outer.frame, toward: direction, focusedWindowID: outer.id).cycle
+    }
+    #expect(cycle(overhang: 1) == [1, 2])
+    #expect(cycle(overhang: 2) == nil)
+}
+
+@Test(arguments: directions)
 func keepsForwardPeersTogetherAcrossTheStackBoundary(_ direction: Direction) {
     let frame = CGRect(x: 100, y: 100, width: 1000, height: 800)
     let sign: CGFloat = direction == .left || direction == .up ? -1 : 1

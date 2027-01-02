@@ -154,9 +154,10 @@ extension Desktop {
             visibleWindows().contains { $0.id == identity.id && $0.pid == identity.pid }
         }
 
+        let visibilityPollInterval: TimeInterval = 0.02
         var target: AccessibleWindow?
         if onOtherSpace {
-            let ready = confirmAccessibilityChange(timeout: .milliseconds(300), interval: 0.02, processEvents: true) {
+            let ready = confirmAccessibilityChange(timeout: .milliseconds(300), interval: visibilityPollInterval, processEvents: true) {
                 if target == nil { target = findWindow(id: identity.id, pid: identity.pid) }
                 guard let target else { return false }
                 return target.isMinimized || isVisible()
@@ -170,7 +171,7 @@ extension Desktop {
         if target.isMinimized {
             guard restore else { throw .windowNotShown }
             guard target.restore(),
-                confirmAccessibilityChange(timeout: .milliseconds(500), interval: 0.02, processEvents: true, isVisible)
+                confirmAccessibilityChange(timeout: .milliseconds(500), interval: visibilityPollInterval, processEvents: true, isVisible)
             else {
                 throw WinchError("The selected window could not be restored.")
             }

@@ -192,7 +192,8 @@ struct PickerGrid: View {
             Image(systemName: "eye.slash").foregroundStyle(.secondary)
         }
         if let number = candidate.inactiveDesktopNumber {
-            if number <= 50 {
+            let largestNumberedCircleSymbol = 50
+            if number <= largestNumberedCircleSymbol {
                 Image(systemName: "\(number).circle")
                     .font(.system(size: 14))
                     .frame(width: 16, height: 16)

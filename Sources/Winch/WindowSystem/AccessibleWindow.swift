@@ -14,7 +14,8 @@ package struct AccessibilityReadBudget: Sendable {
     func prepare(_ element: AXUIElement) -> Bool {
         let remaining = ContinuousClock.now.duration(to: deadline)
         guard remaining > .zero else { return false }
-        let time = min(remaining, .milliseconds(25)).components
+        let perMessageLimit: Duration = .milliseconds(25)
+        let time = min(remaining, perMessageLimit).components
         let seconds = Float(time.attoseconds) / 1e18
         return AXUIElementSetMessagingTimeout(element, seconds) == .success
     }
