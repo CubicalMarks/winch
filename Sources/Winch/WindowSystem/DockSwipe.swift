@@ -19,6 +19,9 @@ extension SkyLight {
         else { return nil }
 
         let direction: Double = next == natural ? -1 : 1
+        // One 16.16 fixed-point step keeps direction without drawing a full slide.
+        // Release velocity drives the switch.
+        let minimumProgress = 1.0 / 65_536.0
         let swipe: UInt32 = 23
         let velocity: UInt32 = 9
         func event(phase: UInt32) -> CGEvent? {
@@ -27,7 +30,7 @@ extension SkyLight {
             else { return nil }
             setInteger(hid, swipe << 16 | 1, 1)  // horizontal
             setInteger(hid, swipe << 16 | 5, 3)  // primary Dock gesture
-            setDouble(hid, swipe << 16 | 2, direction)
+            setDouble(hid, swipe << 16 | 2, direction * minimumProgress)
             if phase == 4 {
                 guard let speed = create(nil, velocity, 0, 0)?.takeRetainedValue() else { return nil }
                 setDouble(speed, velocity << 16, direction * 9_999)

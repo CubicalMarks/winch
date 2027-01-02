@@ -200,8 +200,9 @@ import Testing
         let began = try #require(copy(start)?.takeRetainedValue())
         let ended = try #require(copy(end)?.takeRetainedValue())
         #expect(phase(began) == 1 && phase(ended) == 4)
-        #expect(value(began, 23 << 16 | 2) == sign)
-        #expect(value(ended, 23 << 16 | 2) == sign)
+        let expectedProgress = sign / 65_536.0
+        #expect(value(began, 23 << 16 | 2) == expectedProgress)
+        #expect(value(ended, 23 << 16 | 2) == expectedProgress)
     }
 }
 
