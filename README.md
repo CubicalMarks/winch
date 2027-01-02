@@ -98,7 +98,7 @@ autoload -Uz compinit
 compinit
 ```
 
-In a new terminal, press **Tab** after `winch snap `, `winch focus `, `winch swap `, `winch-hotkey -menu ` or `winch-switch -style=`. With [window control](#window-control), zsh suggests aliases after `-alias`, `winch id` and `winch unalias`.
+In a new terminal, press **Tab** after `winch find -`, `winch list -`, `winch snap `, `winch focus `, `winch swap `, `winch-hotkey -menu ` or `winch-switch -style=`. With [window control](#window-control), zsh suggests aliases after `-alias`, `winch id` and `winch unalias`.
 
 ### Window control
 
@@ -518,15 +518,15 @@ IDs are temporary. Winch checks ID, owner and app launch time during a batch. ma
 
 `list` and `find` search the app name or title for a case-insensitive substring. Use `-app` or `-title` to narrow the search. All supplied filters must match.
 
-**Script compatibility** — `-app Safari` now also matches Safari Technology Preview. Use `-exact -app Safari` for the previous full-name match.
+**Script compatibility** — `-app Safari` now also matches Safari Technology Preview. Use `-exact -app Safari` for a full name. Since `-exact` also applies to titles, use `winch find -regex -app '^Safari$' -title GitHub` to keep a partial title match.
 
-Choose at most one mode for all text arguments. By default, `*` and `?` are literal.
+Choose at most one mode for all text arguments. Each ignores case. By default, `*` and `?` are literal.
 
 - `-exact` matches the entire field.
 - `-regex` searches anywhere in the field. Use `^` and `$` to anchor the pattern.
 - `-fuzzy` matches characters in order, allowing gaps (`vsc` matches Visual Studio Code). It returns **all** matches, ranking whole fields, prefixes, substrings and scattered letters in that order. Ties keep the usual window order.
 
-All modes ignore case for app names and titles. Bundle IDs and other filters are unchanged.
+For a bare fuzzy search, the better of the app and title scores wins. With multiple text filters, Winch adds their scores. Other filters never affect ranking.
 
 | Filter | Match |
 | --- | --- |

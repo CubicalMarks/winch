@@ -22,8 +22,8 @@ struct WindowText {
                 regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) == nil ? nil : 0
             }
         case .fuzzy:
-            let needle = text.lowercased()
-            match = { Self.fuzzyScore(needle, in: $0.lowercased()) }
+            let needle = text.folding(options: .caseInsensitive, locale: nil)
+            match = { Self.fuzzyScore(needle, in: $0.folding(options: .caseInsensitive, locale: nil)) }
         }
     }
 

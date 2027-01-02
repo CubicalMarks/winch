@@ -132,7 +132,7 @@ make install</code></pre></div>
 <div class="snippet"><button hidden aria-live="polite">Copy</button><pre><code class="language-zsh">fpath+=(&quot;$HOME/.local/share/zsh/site-functions&quot;)
 autoload -Uz compinit
 compinit</code></pre></div>
-<p>In a new terminal, press <strong>Tab</strong> after <code>winch snap </code>, <code>winch focus </code>, <code>winch swap </code>, <code>winch-hotkey -menu </code> or <code>winch-switch -style=</code>. With <a href="#window-control">window control</a>, zsh suggests aliases after <code>-alias</code>, <code>winch id</code> and <code>winch unalias</code>.</p>
+<p>In a new terminal, press <strong>Tab</strong> after <code>winch find -</code>, <code>winch list -</code>, <code>winch snap </code>, <code>winch focus </code>, <code>winch swap </code>, <code>winch-hotkey -menu </code> or <code>winch-switch -style=</code>. With <a href="#window-control">window control</a>, zsh suggests aliases after <code>-alias</code>, <code>winch id</code> and <code>winch unalias</code>.</p>
 <h3 id="window-control"><a href="#window-control">Window control</a></h3>
 <p>In <strong>System Settings → Privacy &amp; Security</strong>, enable <strong>Winch</strong> for shortcuts. For direct commands, enable your terminal or shortcut runner separately.</p>
 <ul>
@@ -565,14 +565,14 @@ winch focus -id &quot;$id&quot;</code></pre></div>
 <p>IDs are temporary. Winch checks ID, owner and app launch time during a batch. macOS can reuse IDs after windows close.</p>
 <p><strong>Filters</strong></p>
 <p><code>list</code> and <code>find</code> search the app name or title for a case-insensitive substring. Use <code>-app</code> or <code>-title</code> to narrow the search. All supplied filters must match.</p>
-<p><strong>Script compatibility</strong> — <code>-app Safari</code> now also matches Safari Technology Preview. Use <code>-exact -app Safari</code> for the previous full-name match.</p>
-<p>Choose at most one mode for all text arguments. By default, <code>*</code> and <code>?</code> are literal.</p>
+<p><strong>Script compatibility</strong> — <code>-app Safari</code> now also matches Safari Technology Preview. Use <code>-exact -app Safari</code> for a full name. Since <code>-exact</code> also applies to titles, use <code>winch find -regex -app &#39;^Safari$&#39; -title GitHub</code> to keep a partial title match.</p>
+<p>Choose at most one mode for all text arguments. Each ignores case. By default, <code>*</code> and <code>?</code> are literal.</p>
 <ul>
 <li><code>-exact</code> matches the entire field.</li>
 <li><code>-regex</code> searches anywhere in the field. Use <code>^</code> and <code>$</code> to anchor the pattern.</li>
 <li><code>-fuzzy</code> matches characters in order, allowing gaps (<code>vsc</code> matches Visual Studio Code). It returns <strong>all</strong> matches, ranking whole fields, prefixes, substrings and scattered letters in that order. Ties keep the usual window order.</li>
 </ul>
-<p>All modes ignore case for app names and titles. Bundle IDs and other filters are unchanged.</p>
+<p>For a bare fuzzy search, the better of the app and title scores wins. With multiple text filters, Winch adds their scores. Other filters never affect ranking.</p>
 <table>
 <thead>
 <tr>

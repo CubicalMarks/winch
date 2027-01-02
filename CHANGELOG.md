@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Search app names and window titles with `winch list TEXT` or `winch find TEXT`. Choose `-exact`, `-regex` or `-fuzzy` for all text filters. Fuzzy searches return every match, best first.
+
 ### Changed
+
+- **Script compatibility** — `-app` now matches case-insensitive substrings. Use `-exact -app Safari` for a full name, or `-regex -app '^Safari$' -title GitHub` to keep a partial title match.
 
 - `winch-switch -desktop=all` now refreshes previews on inactive Spaces when they’re at least two seconds old. Window order still follows recent focus across Spaces.
 - Snapping a window to the opposite side clears its previous split on that axis. If the window that set the last opposite split closes, new smart snaps start at ½. Hidden and minimized windows still count.

@@ -78,7 +78,7 @@ enum CommandHelp: String, CaseIterable {
         case .unalias: "winch unalias NAME"
         case .id: "winch id [NAME]"
         case .inspect: "winch inspect [-json] [-id ID | -alias NAME | -focused]"
-        case .focus: "\(FocusCommand.usage)\n       winch focus -id ID | -alias NAME\n       winch find [FILTERS] | winch focus"
+        case .focus: "\(FocusCommand.usage)\n       winch focus -id ID | -alias NAME\n       winch find [FILTERS] [TEXT] | winch focus"
         case .desktop: DesktopCommand.usage
         case .move: MoveCommand.usage
         case .summon: "winch summon [-smooth [MS]]"
@@ -106,7 +106,7 @@ enum CommandHelp: String, CaseIterable {
           -hidden       App is hidden
           -minimized    Window is minimized
 
-        TEXT matches substrings, ignoring case. Pick one mode for all text:
+        Text matches substrings. All modes ignore case. Optional, for all text:
           -exact        Whole field
           -regex        Regular expression anywhere in the field
           -fuzzy        Characters in order, best matches first
@@ -188,7 +188,7 @@ enum CommandHelp: String, CaseIterable {
 
                 Examples
                   winch find github
-                  winch find -regex -app '^(Safari|Firefox)$'
+                  winch find -regex -app '^Safari$' -title GitHub
                   winch find -exact -app Safari
                   winch find -app Safari -visible | winch snap left
                 """

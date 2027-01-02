@@ -171,8 +171,16 @@ Match a regular expression anywhere in the field.
 Match characters in order with gaps allowed.
 Return all matches, ranking whole fields before prefixes, then
 substrings, then scattered letters.
+A bare search takes the better of the app and title scores.
+Scores for separate text filters add up.
 Ties keep the usual window order.
 .El
+.Pp
+For a full application name and a partial title, anchor only the name:
+.Bd -literal -offset indent
+winch find -regex -app '^Safari$' -title GitHub
+.Ed
+.Pp
 .Bl -tag -width "-desktop number"
 .It Ar text
 Search the application name or window title.

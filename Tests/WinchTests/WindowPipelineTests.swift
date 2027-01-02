@@ -186,6 +186,8 @@ func windowSearch(command: String) throws {
     #expect(try ids("-fuzzy", "-app", "gchr", "-title", "gthb") == [1])
     #expect(try ids("-fuzzy", "rhcg") == [])
     let fuzzy = try #require(WindowQuery(arguments: [command, "-fuzzy", "term"]))
+    let folded = try #require(WindowQuery(arguments: [command, "-fuzzy", "STRASSE"]))
+    #expect(folded.matches(window(7, "Straße")))
     let ranked = [
         window(1, "T___e___r___m"), window(2, "iTerm2"), window(3, "Terminal"),
         window(4, "Shell", "Term"), window(5, "Terminal"), window(6, "Te rm"),
